@@ -91,6 +91,8 @@ func (s *Service) List(ctx context.Context, orgID string) ([]*domain.WebhookEndp
 			continue
 		}
 		_ = json.Unmarshal(eventsJSON, &ep.Events)
+		// Never return the secret in list responses
+		ep.Secret = ""
 		endpoints = append(endpoints, ep)
 	}
 	return endpoints, nil

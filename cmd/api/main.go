@@ -78,6 +78,7 @@ func main() {
 	)
 	webhookHandler := handlers.NewWebhookHandler(webhookSvc)
 	policyHandler := handlers.NewPolicyHandler(pool)
+	authHandler := handlers.NewAuthHandler(apiKeySvc, jwtSvc, pool)
 
 	// Router
 	router := api.SetupRouter(api.RouterDeps{
@@ -86,6 +87,7 @@ func main() {
 		TrustHandler:   trustHandler,
 		WebhookHandler: webhookHandler,
 		PolicyHandler:  policyHandler,
+		AuthHandler:    authHandler,
 		APIKeySvc:      apiKeySvc,
 		JWTSvc:         jwtSvc,
 		Redis:          rdb,

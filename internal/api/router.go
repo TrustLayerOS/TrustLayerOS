@@ -18,6 +18,7 @@ type RouterDeps struct {
 	TrustHandler   *handlers.TrustHandler
 	WebhookHandler *handlers.WebhookHandler
 	PolicyHandler  *handlers.PolicyHandler
+	AuthHandler    *handlers.AuthHandler
 	APIKeySvc      *auth.APIKeyService
 	JWTSvc         *auth.JWTService
 	Redis          *redis.Client
@@ -45,6 +46,15 @@ func SetupRouter(deps RouterDeps) *gin.Engine {
 		rateMW := middleware.RateLimit(deps.Redis, deps.RateLimit, time.Minute)
 
 		v1.Use(authMW, rateMW)
+
+		// Auth — key management & token issuance (requires secret key)
+		authRoutes := v1.Group("/auth")
+		authRoutes.Use(middleware.RequireSecretKey())
+		{
+			authRoutes.POST("/keys", deps.AuthHandler.GenerateKeys)
+			authRoutes.POST("/keys/rotate", deps.AuthHandler.RotateKeys)
+			authRoutes.POST("/token", deps.AuthHandler.IssueToken)
+		}
 
 		// Sessions
 		v1.POST("/sessions", deps.SessionHandler.CreateSession)
@@ -75,6 +85,7 @@ func SetupRouter(deps RouterDeps) *gin.Engine {
 		{
 			policies.POST("", deps.PolicyHandler.Create)
 			policies.GET("", deps.PolicyHandler.List)
+			policies.PUT("/:id", deps.PolicyHandler.Update)
 			policies.DELETE("/:id", deps.PolicyHandler.Delete)
 		}
 	}

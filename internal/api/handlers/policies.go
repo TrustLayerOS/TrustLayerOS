@@ -126,3 +126,75 @@ func (h *PolicyHandler) Delete(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, gin.H{"deleted": true, "id": policyID})
 }
+
+// Update PUT /v1/policies/:id
+func (h *PolicyHandler) Update(c *gin.Context) {
+	orgID := middleware.GetOrgID(c)
+	policyID := c.Param("id")
+
+	var req struct {
+		Name           string                   `json:"name"`
+		Conditions     []domain.PolicyCondition `json:"conditions"`
+		ConditionLogic string                   `json:"condition_logic"`
+		Action         string                   `json:"action"`
+		Priority       int                      `json:"priority"`
+		Enabled        *bool                    `json:"enabled"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request", "message": err.Error()})
+		return
+	}
+
+	now := time.Now().UTC()
+
+	// Fetch current version
+	var currentVersion int
+	row := h.db.QueryRow(c.Request.Context(),
+		"SELECT version FROM policies WHERE id = $1 AND organization_id = $2",
+		policyID, orgID,
+	)
+	if err := row.Scan(&currentVersion); err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "policy_not_found"})
+		return
+	}
+
+	// Build dynamic update
+	condJSON, _ := json.Marshal(req.Conditions)
+
+	enabled := true
+	if req.Enabled != nil {
+		enabled = *req.Enabled
+	}
+
+	logic := req.ConditionLogic
+	if logic == "" {
+		logic = "AND"
+	}
+
+	_, err := h.db.Exec(c.Request.Context(), `
+		UPDATE policies
+		SET name = COALESCE(NULLIF($1,''), name),
+		    conditions = CASE WHEN $2::text != '[]' THEN $2::jsonb ELSE conditions END,
+		    condition_logic = $3,
+		    action = CASE WHEN $4 != '' THEN $4 ELSE action END,
+		    priority = CASE WHEN $5 > 0 THEN $5 ELSE priority END,
+		    enabled = $6,
+		    version = $7,
+		    updated_at = $8
+		WHERE id = $9 AND organization_id = $10`,
+		req.Name, string(condJSON), logic, req.Action,
+		req.Priority, enabled, currentVersion+1, now,
+		policyID, orgID,
+	)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "update_failed", "message": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"id":         policyID,
+		"version":    currentVersion + 1,
+		"updated_at": now.Format(time.RFC3339),
+		"updated":    true,
+	})
+}
