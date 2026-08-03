@@ -1,0 +1,351 @@
+"""
+ML inference endpoints.
+
+Each endpoint accepts feature vectors and returns model predictions.
+The current implementations use heuristic scoring — swap in real
+scikit-learn / ONNX / PyTorch models in the _model_* functions.
+"""
+
+import math
+import statistics
+from typing import Optional
+
+import numpy as np
+from fastapi import APIRouter
+from pydantic import BaseModel, Field
+
+router = APIRouter()
+
+
+# ─── Request / Response Models ────────────────────────────────────────────────
+
+
+class DeepfakeRequest(BaseModel):
+    session_id: str = ""
+    audio_features: list[float] = Field(default_factory=list)
+    video_features: list[float] = Field(default_factory=list)
+
+
+class DeepfakeResponse(BaseModel):
+    deepfake_probability: float
+    confidence: float
+    status: str  # likely_real | suspicious | likely_deepfake
+
+
+class FraudRequest(BaseModel):
+    session_id: str = ""
+    signals: dict = Field(default_factory=dict)
+    """
+    Expected signal keys (all optional):
+      device_age_days: int
+      new_device: bool
+      failed_logins: int
+      vpn_detected: bool
+      tor_detected: bool
+      transaction_amount: float
+      account_age_days: int
+      location_changed: bool
+    """
+
+
+class FraudResponse(BaseModel):
+    fraud_probability: float
+    risk_factors: list[str]
+    confidence: float
+
+
+class BotRequest(BaseModel):
+    session_id: str = ""
+    behavior_signals: dict = Field(default_factory=dict)
+    """
+    Expected signal keys (all optional):
+      mouse_events: int
+      keystroke_events: int
+      avg_typing_speed: float       (chars/sec)
+      cadence_variance: float       (0=perfect, 1=very human)
+      velocity_variance: float
+      automation_framework: bool
+      session_duration_ms: int
+    """
+
+
+class BotResponse(BaseModel):
+    bot_probability: float
+    human_probability: float
+    is_bot: bool
+    confidence: float
+    signals: list[str]
+
+
+class AnomalyRequest(BaseModel):
+    session_id: str = ""
+    current_behavior: dict = Field(default_factory=dict)
+    baseline: Optional[dict] = None
+    """
+    Behavior dict keys (all optional):
+      login_time_hour: int          (0-23)
+      device_id: str
+      country_code: str
+      transaction_count: int
+      avg_transaction_amount: float
+    """
+
+
+class AnomalyResponse(BaseModel):
+    anomaly_score: float
+    is_anomaly: bool
+    deviations: list[str]
+    confidence: float
+
+
+# ─── Endpoints ────────────────────────────────────────────────────────────────
+
+
+@router.post("/deepfake", response_model=DeepfakeResponse)
+async def detect_deepfake(req: DeepfakeRequest) -> DeepfakeResponse:
+    """Detect whether media is synthetic/manipulated."""
+    prob = _model_deepfake(req.video_features, req.audio_features)
+    confidence = _feature_confidence(
+        len(req.video_features) + len(req.audio_features), min_for_high=20
+    )
+
+    if prob < 0.20:
+        status = "likely_real"
+    elif prob < 0.60:
+        status = "suspicious"
+    else:
+        status = "likely_deepfake"
+
+    return DeepfakeResponse(
+        deepfake_probability=round(prob, 4),
+        confidence=round(confidence, 3),
+        status=status,
+    )
+
+
+@router.post("/fraud", response_model=FraudResponse)
+async def detect_fraud(req: FraudRequest) -> FraudResponse:
+    """Detect fraud probability from session signals."""
+    prob, factors = _model_fraud(req.signals)
+    confidence = _feature_confidence(len(req.signals), min_for_high=5)
+
+    return FraudResponse(
+        fraud_probability=round(prob, 4),
+        risk_factors=factors,
+        confidence=round(confidence, 3),
+    )
+
+
+@router.post("/bot", response_model=BotResponse)
+async def detect_bot(req: BotRequest) -> BotResponse:
+    """Detect whether the session is driven by a bot."""
+    bot_prob, signals = _model_bot(req.behavior_signals)
+    confidence = _feature_confidence(len(req.behavior_signals), min_for_high=5)
+    is_bot = bot_prob >= 0.60
+
+    return BotResponse(
+        bot_probability=round(bot_prob, 4),
+        human_probability=round(1.0 - bot_prob, 4),
+        is_bot=is_bot,
+        confidence=round(confidence, 3),
+        signals=signals,
+    )
+
+
+@router.post("/anomaly", response_model=AnomalyResponse)
+async def detect_anomaly(req: AnomalyRequest) -> AnomalyResponse:
+    """Detect behavioral anomalies compared to baseline."""
+    score, deviations = _model_anomaly(req.current_behavior, req.baseline or {})
+    confidence = 0.75 if req.baseline else 0.50
+
+    return AnomalyResponse(
+        anomaly_score=round(score, 2),
+        is_anomaly=score >= 40.0,
+        deviations=deviations,
+        confidence=confidence,
+    )
+
+
+# ─── Model Implementations ────────────────────────────────────────────────────
+# These are heuristic placeholders. Replace with real model.predict() calls.
+
+
+def _model_deepfake(
+    video_features: list[float], audio_features: list[float]
+) -> float:
+    """
+    Heuristic deepfake scorer.
+    Real model: CNN on facial landmarks / spectrogram features.
+    """
+    if not video_features and not audio_features:
+        return 0.05  # no data — assume real
+
+    score = 0.05
+
+    if video_features:
+        arr = np.array(video_features)
+        # High variance in features can indicate artifacts
+        variance = float(np.var(arr)) if len(arr) > 1 else 0.0
+        # Clip variance contribution
+        score += min(0.4, variance * 0.1)
+
+        # Check for suspiciously uniform values (synthetic faces often have lower variance)
+        if variance < 0.001 and len(arr) > 5:
+            score += 0.3
+
+    if audio_features:
+        arr = np.array(audio_features)
+        variance = float(np.var(arr)) if len(arr) > 1 else 0.0
+        score += min(0.3, variance * 0.05)
+
+        # Perfect spectral uniformity = synthetic
+        if variance < 0.0001 and len(arr) > 5:
+            score += 0.25
+
+    return min(1.0, score)
+
+
+def _model_fraud(signals: dict) -> tuple[float, list[str]]:
+    """
+    Heuristic fraud scorer.
+    Real model: gradient boosted trees on tabular features.
+    """
+    score = 0.05
+    factors: list[str] = []
+
+    if signals.get("new_device"):
+        score += 0.20
+        factors.append("new_device")
+
+    device_age = signals.get("device_age_days", 999)
+    if isinstance(device_age, (int, float)) and device_age < 7:
+        score += 0.15
+        factors.append("very_new_device")
+
+    failed_logins = signals.get("failed_logins", 0)
+    if isinstance(failed_logins, (int, float)) and failed_logins >= 3:
+        score += min(0.30, failed_logins * 0.08)
+        factors.append("multiple_failed_logins")
+
+    if signals.get("vpn_detected"):
+        score += 0.12
+        factors.append("vpn_detected")
+
+    if signals.get("tor_detected"):
+        score += 0.35
+        factors.append("tor_network")
+
+    if signals.get("location_changed"):
+        score += 0.10
+        factors.append("location_change")
+
+    amount = signals.get("transaction_amount", 0)
+    if isinstance(amount, (int, float)) and amount > 5000:
+        score += 0.10
+        factors.append("high_value_transaction")
+
+    account_age = signals.get("account_age_days", 999)
+    if isinstance(account_age, (int, float)) and account_age < 3:
+        score += 0.20
+        factors.append("new_account")
+
+    return min(1.0, score), factors
+
+
+def _model_bot(behavior: dict) -> tuple[float, list[str]]:
+    """
+    Heuristic bot scorer based on behavioral signals.
+    Real model: LSTM on interaction event sequences.
+    """
+    score = 0.05
+    signals: list[str] = []
+
+    if behavior.get("automation_framework"):
+        score += 0.60
+        signals.append("automation_framework_detected")
+
+    cadence_var = behavior.get("cadence_variance", 0.5)
+    if isinstance(cadence_var, (int, float)):
+        if cadence_var < 0.02:
+            score += 0.40
+            signals.append("perfect_typing_cadence")
+        elif cadence_var < 0.1:
+            score += 0.15
+            signals.append("low_typing_variance")
+
+    velocity_var = behavior.get("velocity_variance", 0.5)
+    if isinstance(velocity_var, (int, float)):
+        if velocity_var < 0.02:
+            score += 0.30
+            signals.append("uniform_mouse_velocity")
+
+    mouse_events = behavior.get("mouse_events", 0)
+    session_ms = behavior.get("session_duration_ms", 1)
+    if isinstance(mouse_events, (int, float)) and isinstance(session_ms, (int, float)):
+        if session_ms > 10000 and mouse_events == 0:
+            score += 0.25
+            signals.append("no_mouse_activity")
+
+    avg_speed = behavior.get("avg_typing_speed", 5.0)
+    if isinstance(avg_speed, (int, float)) and avg_speed > 15:
+        # >15 chars/sec is superhuman
+        score += 0.20
+        signals.append("superhuman_typing_speed")
+
+    return min(1.0, score), signals
+
+
+def _model_anomaly(current: dict, baseline: dict) -> tuple[float, list[str]]:
+    """
+    Heuristic anomaly scorer comparing current behavior to baseline.
+    Real model: Isolation Forest or autoencoder on behavioral features.
+    """
+    if not baseline:
+        # No baseline — low anomaly score (can't compare)
+        return 10.0, []
+
+    score = 0.0
+    deviations: list[str] = []
+
+    # Login time deviation
+    cur_hour = current.get("login_time_hour")
+    base_hour = baseline.get("login_time_hour")
+    if isinstance(cur_hour, (int, float)) and isinstance(base_hour, (int, float)):
+        diff = min(abs(cur_hour - base_hour), 24 - abs(cur_hour - base_hour))
+        if diff > 8:
+            score += 20.0
+            deviations.append("unusual_login_time")
+
+    # Device change
+    if current.get("device_id") and baseline.get("device_id"):
+        if current["device_id"] != baseline["device_id"]:
+            score += 25.0
+            deviations.append("new_device")
+
+    # Location change
+    if current.get("country_code") and baseline.get("country_code"):
+        if current["country_code"] != baseline["country_code"]:
+            score += 30.0
+            deviations.append("geographic_anomaly")
+
+    # Transaction volume spike
+    cur_txn = current.get("transaction_count", 0)
+    base_txn = baseline.get("transaction_count", 1)
+    if isinstance(cur_txn, (int, float)) and isinstance(base_txn, (int, float)) and base_txn > 0:
+        ratio = cur_txn / base_txn
+        if ratio > 5:
+            score += 20.0
+            deviations.append("transaction_volume_spike")
+
+    return min(100.0, score), deviations
+
+
+def _feature_confidence(n_features: int, min_for_high: int = 10) -> float:
+    """Returns confidence score based on how many features were provided."""
+    if n_features == 0:
+        return 0.40
+    if n_features < min_for_high // 2:
+        return 0.60
+    if n_features < min_for_high:
+        return 0.75
+    return 0.90
