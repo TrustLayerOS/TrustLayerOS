@@ -46,6 +46,12 @@ app.add_middleware(
 
 app.include_router(inference.router, prefix="/ml", tags=["inference"])
 
+from routers import models as models_router
+from routers import training as training_router
+
+app.include_router(models_router.router, prefix="/ml", tags=["models"])
+app.include_router(training_router.router, prefix="/ml", tags=["training"])
+
 
 @app.get("/health")
 async def health():

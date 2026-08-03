@@ -1,9 +1,12 @@
 package handlers
 
 import (
+	"fmt"
 	"net/http"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/trustlayer/trustlayeros/internal/api/middleware"
 	"github.com/trustlayer/trustlayeros/internal/domain"
 	"github.com/trustlayer/trustlayeros/internal/engine/policy"
@@ -24,6 +27,7 @@ type SessionHandler struct {
 	policyEngine  *policy.Engine
 	reputationSvc *reputation.Service
 	webhookSvc    *webhook.Service
+	db            *pgxpool.Pool
 }
 
 func NewSessionHandler(
@@ -34,6 +38,7 @@ func NewSessionHandler(
 	policyEngine *policy.Engine,
 	reputationSvc *reputation.Service,
 	webhookSvc *webhook.Service,
+	db *pgxpool.Pool,
 ) *SessionHandler {
 	return &SessionHandler{
 		sessionSvc:    sessionSvc,
@@ -43,7 +48,77 @@ func NewSessionHandler(
 		policyEngine:  policyEngine,
 		reputationSvc: reputationSvc,
 		webhookSvc:    webhookSvc,
+		db:            db,
 	}
+}
+
+// ListSessions GET /v1/sessions
+func (h *SessionHandler) ListSessions(c *gin.Context) {
+	orgID := middleware.GetOrgID(c)
+
+	limit := 50
+	offset := 0
+	if l := c.Query("limit"); l != "" {
+		if v, err := strconv.Atoi(l); err == nil && v > 0 && v <= 200 {
+			limit = v
+		}
+	}
+	if o := c.Query("offset"); o != "" {
+		if v, err := strconv.Atoi(o); err == nil {
+			offset = v
+		}
+	}
+	statusFilter := c.Query("status")
+
+	baseQuery := `SELECT id, organization_id, user_id, type, status,
+	              risk_threshold, trust_score, risk_score, created_at, completed_at
+	              FROM sessions WHERE organization_id = $1`
+	args := []interface{}{orgID}
+
+	if statusFilter != "" {
+		args = append(args, statusFilter)
+		baseQuery += fmt.Sprintf(" AND status = $%d", len(args))
+	}
+	baseQuery += fmt.Sprintf(" ORDER BY created_at DESC LIMIT $%d OFFSET $%d", len(args)+1, len(args)+2)
+	args = append(args, limit, offset)
+
+	rows, err := h.db.Query(c.Request.Context(), baseQuery, args...)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "query_failed", "message": err.Error()})
+		return
+	}
+	defer rows.Close()
+
+	type sessionRow struct {
+		ID             string   `json:"id"`
+		OrganizationID string   `json:"organization_id"`
+		UserID         *string  `json:"user_id,omitempty"`
+		Type           string   `json:"type"`
+		Status         string   `json:"status"`
+		RiskThreshold  int      `json:"risk_threshold"`
+		TrustScore     *float64 `json:"trust_score,omitempty"`
+		RiskScore      *float64 `json:"risk_score,omitempty"`
+		CreatedAt      string   `json:"created_at"`
+		CompletedAt    *string  `json:"completed_at,omitempty"`
+	}
+
+	var sessions []sessionRow
+	for rows.Next() {
+		var s sessionRow
+		if err := rows.Scan(
+			&s.ID, &s.OrganizationID, &s.UserID, &s.Type, &s.Status,
+			&s.RiskThreshold, &s.TrustScore, &s.RiskScore,
+			&s.CreatedAt, &s.CompletedAt,
+		); err != nil {
+			continue
+		}
+		sessions = append(sessions, s)
+	}
+
+	if sessions == nil {
+		sessions = []sessionRow{}
+	}
+	c.JSON(http.StatusOK, gin.H{"sessions": sessions, "count": len(sessions)})
 }
 
 // CreateSession POST /v1/sessions
@@ -103,7 +178,6 @@ func (h *SessionHandler) CompleteSession(c *gin.Context) {
 		return
 	}
 
-	// Compute final evaluation
 	evts, _ := h.eventsSvc.GetBySession(ctx, sessionID)
 	rep, _ := h.reputationSvc.Get(ctx, domain.ReputationEntityUser, sess.UserID)
 
@@ -112,14 +186,9 @@ func (h *SessionHandler) CompleteSession(c *gin.Context) {
 	decision, _ := h.policyEngine.Evaluate(ctx, orgID, trustScore, riskScore)
 
 	result := buildEvaluationResult(sess, trustScore, riskScore, decision)
-
-	// Update session scores
 	_ = h.sessionSvc.UpdateScores(ctx, sessionID, &trustScore, &riskScore)
-
-	// Adjust reputation
 	_ = h.reputationSvc.AdjustAfterSession(ctx, sess.UserID, trustScore.Score, riskScore.Score)
 
-	// Dispatch webhook
 	h.webhookSvc.Dispatch(ctx, orgID, "session.completed", map[string]interface{}{
 		"session_id":  sessionID,
 		"trust_score": trustScore.Score,
@@ -129,18 +198,16 @@ func (h *SessionHandler) CompleteSession(c *gin.Context) {
 	c.JSON(http.StatusOK, result)
 }
 
-func buildEvaluationResult(sess *domain.Session, trust domain.TrustScore, risk domain.RiskScore, decision domain.PolicyDecision) domain.EvaluationResult {
+func buildEvaluationResult(sess *domain.Session, ts domain.TrustScore, rs domain.RiskScore, decision domain.PolicyDecision) domain.EvaluationResult {
 	rec := domainRecommendation(decision.Action)
-	explanation := trust.Reasons
-
-	if len(risk.PrimaryFactors) > 0 {
-		explanation = append(explanation, risk.PrimaryFactors...)
+	explanation := append([]string{}, ts.Reasons...)
+	if len(rs.PrimaryFactors) > 0 {
+		explanation = append(explanation, rs.PrimaryFactors...)
 	}
-
 	return domain.EvaluationResult{
 		SessionID:      sess.ID,
-		TrustScore:     trust,
-		RiskScore:      risk,
+		TrustScore:     ts,
+		RiskScore:      rs,
 		Recommendation: rec,
 		Explanation:    explanation,
 		PolicyActions:  []domain.PolicyAction{decision.Action},

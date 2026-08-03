@@ -107,6 +107,50 @@ func (s *Service) Delete(ctx context.Context, orgID, webhookID string) error {
 	return err
 }
 
+// ListDeliveries returns paginated delivery history for a webhook.
+func (s *Service) ListDeliveries(ctx context.Context, orgID, webhookID string, limit, offset int) ([]*domain.WebhookDelivery, error) {
+	// First verify the webhook belongs to this org
+	var count int
+	err := s.db.QueryRow(ctx,
+		"SELECT COUNT(*) FROM webhooks WHERE id = $1 AND organization_id = $2",
+		webhookID, orgID,
+	).Scan(&count)
+	if err != nil || count == 0 {
+		return nil, fmt.Errorf("webhook not found")
+	}
+
+	rows, err := s.db.Query(ctx, `
+		SELECT id, webhook_id, event_type, payload, status, attempts, last_attempt, created_at
+		FROM webhook_deliveries
+		WHERE webhook_id = $1
+		ORDER BY created_at DESC
+		LIMIT $2 OFFSET $3`,
+		webhookID, limit, offset,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var deliveries []*domain.WebhookDelivery
+	for rows.Next() {
+		d := &domain.WebhookDelivery{}
+		var payloadJSON []byte
+		if err := rows.Scan(
+			&d.ID, &d.WebhookID, &d.EventType,
+			&payloadJSON, &d.Status, &d.Attempts,
+			&d.LastAttempt, &d.CreatedAt,
+		); err != nil {
+			continue
+		}
+		if len(payloadJSON) > 0 {
+			_ = json.Unmarshal(payloadJSON, &d.Payload)
+		}
+		deliveries = append(deliveries, d)
+	}
+	return deliveries, nil
+}
+
 // Dispatch sends a webhook event to all matching endpoints for an org.
 func (s *Service) Dispatch(ctx context.Context, orgID, eventType string, payload map[string]interface{}) {
 	endpoints, err := s.List(ctx, orgID)

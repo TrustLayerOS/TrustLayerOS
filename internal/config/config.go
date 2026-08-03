@@ -50,6 +50,7 @@ func Load() (*Config, error) {
 	v.SetDefault("DATABASE_URL", "postgres://postgres:password@localhost:5432/trustlayer?sslmode=disable")
 	v.SetDefault("REDIS_URL", "redis://localhost:6379")
 	v.SetDefault("ML_SERVICE_URL", "http://localhost:8001")
+	v.SetDefault("CLICKHOUSE_URL", "http://localhost:8123")
 	v.SetDefault("RATE_LIMIT_REQUESTS", 100)
 	v.SetDefault("RATE_LIMIT_WINDOW_SECONDS", 60)
 	v.SetDefault("SESSION_TTL_HOURS", 24)

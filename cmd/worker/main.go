@@ -2,12 +2,16 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
+	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
+	"github.com/trustlayer/trustlayeros/internal/analytics"
 	"github.com/trustlayer/trustlayeros/internal/config"
 	"github.com/trustlayer/trustlayeros/internal/db"
 	"github.com/trustlayer/trustlayeros/internal/domain"
@@ -47,14 +51,29 @@ func main() {
 	defer rdb.Close()
 
 	// Services
-	eventsSvc := events.NewService(pool, rdb, logger)
-	sessionSvc := session.NewService(pool)
+	eventsSvc     := events.NewService(pool, rdb, logger)
+	sessionSvc    := session.NewService(pool)
 	reputationSvc := reputation.NewService(pool)
-	trustScorer := trust.NewScorer()
-	riskScorer := risk.NewScorer()
+	trustScorer   := trust.NewScorer()
+	riskScorer    := risk.NewScorer()
+	chWriter       := analytics.NewWriter(cfg.ClickHouseURL, logger)
 
-	// Event handler: update session scores in real-time after each event
+	// Event handler: update session scores + write to ClickHouse
 	scoreUpdater := func(ctx context.Context, event *domain.Event) error {
+		// Write raw event to ClickHouse analytics
+		dataJSON, _ := json.Marshal(event.Data)
+		chWriter.WriteEvent(ctx, analytics.EventRow{
+			ID:        event.ID,
+			SessionID: event.SessionID,
+			OrgID:     event.OrgID,
+			Type:      string(event.Type),
+			Data:      string(dataJSON),
+			Processed: true,
+			Timestamp: event.Timestamp,
+			CreatedAt: event.CreatedAt,
+		})
+
+		// Recalculate scores
 		evts, err := eventsSvc.GetBySession(ctx, event.SessionID)
 		if err != nil {
 			return fmt.Errorf("fetching session events: %w", err)
@@ -66,13 +85,24 @@ func main() {
 		}
 
 		rep, _ := reputationSvc.Get(ctx, domain.ReputationEntityUser, sess.UserID)
-
 		trustScore := trustScorer.Score(evts, rep)
-		riskScore := riskScorer.Score(evts, rep)
+		riskScore  := riskScorer.Score(evts, rep)
 
 		if err := sessionSvc.UpdateScores(ctx, event.SessionID, &trustScore, &riskScore); err != nil {
 			logger.Warn("updating session scores", zap.Error(err), zap.String("session_id", event.SessionID))
 		}
+
+		// Write trust history snapshot to ClickHouse
+		chWriter.WriteTrustHistory(ctx, analytics.TrustHistoryRow{
+			ID:          "th_" + uuid.New().String(),
+			SessionID:   event.SessionID,
+			OrgID:       event.OrgID,
+			UserID:      sess.UserID,
+			TrustScore:  trustScore.Score,
+			RiskScore:   riskScore.Score,
+			SessionType: string(sess.Type),
+			CreatedAt:   time.Now().UTC(),
+		})
 
 		logger.Debug("session scores updated",
 			zap.String("session_id", event.SessionID),
