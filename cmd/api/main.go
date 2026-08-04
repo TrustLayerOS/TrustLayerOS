@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 	"github.com/trustlayer/trustlayeros/internal/alerts"
+	"github.com/trustlayer/trustlayeros/internal/analytics"
 	"github.com/trustlayer/trustlayeros/internal/api"
 	"github.com/trustlayer/trustlayeros/internal/api/handlers"
 	"github.com/trustlayer/trustlayeros/internal/auth"
@@ -23,6 +24,7 @@ import (
 	"github.com/trustlayer/trustlayeros/internal/engine/trust"
 	"github.com/trustlayer/trustlayeros/internal/events"
 	"github.com/trustlayer/trustlayeros/internal/mail"
+	"github.com/trustlayer/trustlayeros/internal/models"
 	"github.com/trustlayer/trustlayeros/internal/reputation"
 	"github.com/trustlayer/trustlayeros/internal/security"
 	"github.com/trustlayer/trustlayeros/internal/session"
@@ -78,8 +80,14 @@ func main() {
 	auditLogger   := security.NewAuditLogger(pool, logger)
 	complianceSvc := compliance.NewService(pool)
 	alertSvc      := alerts.NewService(pool, webhookSvc, logger)
+	analyticsQuery := analytics.NewQueryService(pool)
+	modelsSvc      := models.NewService(pool, cfg.MLServiceURL)
 
 	_ = replaySvc // used by middleware in production
+
+	if err := modelsSvc.EnsureDefaults(ctx); err != nil {
+		logger.Warn("seeding model registry", zap.Error(err))
+	}
 
 	// ── Handlers ──────────────────────────────────────────────────────────────
 	sessionHandler := handlers.NewSessionHandler(
@@ -96,6 +104,8 @@ func main() {
 	streamHandler     := handlers.NewStreamHandler(sessionSvc, eventsSvc, trustScorer, riskScorer, policyEngine, reputationSvc)
 	alertHandler      := handlers.NewAlertHandler(alertSvc)
 	complianceHandler := handlers.NewComplianceHandler(complianceSvc, auditLogger)
+	analyticsHandler  := handlers.NewAnalyticsHandler(analyticsQuery)
+	modelsHandler     := handlers.NewModelsHandler(modelsSvc)
 
 	router := api.SetupRouter(api.RouterDeps{
 		SessionHandler:    sessionHandler,
@@ -109,6 +119,8 @@ func main() {
 		StreamHandler:     streamHandler,
 		AlertHandler:      alertHandler,
 		ComplianceHandler: complianceHandler,
+		AnalyticsHandler:  analyticsHandler,
+		ModelsHandler:     modelsHandler,
 		APIKeySvc:         apiKeySvc,
 		JWTSvc:            jwtSvc,
 		Redis:             rdb,

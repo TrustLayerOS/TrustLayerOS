@@ -24,6 +24,8 @@ type RouterDeps struct {
 	StreamHandler     *handlers.StreamHandler
 	AlertHandler      *handlers.AlertHandler
 	ComplianceHandler *handlers.ComplianceHandler
+	AnalyticsHandler  *handlers.AnalyticsHandler
+	ModelsHandler     *handlers.ModelsHandler
 	APIKeySvc         *auth.APIKeyService
 	JWTSvc            *auth.JWTService
 	Redis             *redis.Client
@@ -132,6 +134,13 @@ func SetupRouter(deps RouterDeps) *gin.Engine {
 			alerts.GET("", middleware.RequireAnyRole(auth.RolesAll...), deps.AlertHandler.List)
 			alerts.POST("/:id/resolve", middleware.RequireAnyRole(auth.RolesOpsWrite...), deps.AlertHandler.Resolve)
 		}
+
+		// ── Analytics ─────────────────────────────────────────────────────
+		v1.GET("/analytics/overview", middleware.RequireAnyRole(auth.RolesAll...), deps.AnalyticsHandler.Overview)
+
+		// ── ML Model Registry ─────────────────────────────────────────────
+		v1.GET("/models", middleware.RequireAnyRole(auth.RolesAll...), deps.ModelsHandler.List)
+		v1.GET("/models/metrics/summary", middleware.RequireAnyRole(auth.RolesAll...), deps.ModelsHandler.MetricsSummary)
 
 		// ── Compliance ────────────────────────────────────────────────────
 		compliance := v1.Group("/compliance")

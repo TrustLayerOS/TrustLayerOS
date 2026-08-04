@@ -6,7 +6,6 @@
 import { getAuthHeader } from "@/lib/auth";
 
 const BASE = "/api/v1";
-const ML_BASE = "/api/ml";
 
 async function request<T>(
   path: string,
@@ -262,6 +261,52 @@ export function listAuditLogs(params?: { limit?: number; offset?: number }) {
   );
 }
 
+// ─── Analytics ────────────────────────────────────────────────────────────────
+
+export interface AnalyticsSummary {
+  avg_trust: number;
+  avg_trust_delta: number;
+  avg_risk: number;
+  verified_users: number;
+  verified_pct: number;
+  risk_events: number;
+  risk_events_delta_pct: number;
+  high_risk_sessions: number;
+  total_sessions: number;
+  completed_sessions: number;
+}
+
+export interface AnalyticsTrendPoint {
+  date: string;
+  label: string;
+  avg_trust: number;
+  avg_risk: number;
+  sessions: number;
+}
+
+export interface AnalyticsModule {
+  module: string;
+  flagged: number;
+  total: number;
+}
+
+export interface AnalyticsSignal {
+  name: string;
+  count: number;
+}
+
+export interface AnalyticsOverview {
+  summary: AnalyticsSummary;
+  trend: AnalyticsTrendPoint[];
+  modules: AnalyticsModule[];
+  top_signals: AnalyticsSignal[];
+  period_days: number;
+}
+
+export function getAnalyticsOverview(days = 7) {
+  return request<AnalyticsOverview>(`${BASE}/analytics/overview?days=${days}`);
+}
+
 // ─── ML Models ────────────────────────────────────────────────────────────────
 
 export interface ModelVersion {
@@ -274,6 +319,9 @@ export interface ModelVersion {
   auc_roc?: number;
   false_pos_rate?: number;
   created_at: string;
+  deployed_at?: string;
+  artifact_path?: string;
+  implementation?: string;
 }
 
 export interface ModelData {
@@ -281,12 +329,19 @@ export interface ModelData {
   versions: ModelVersion[];
 }
 
+export interface ModelsResponse {
+  models: ModelData[];
+  ml_service_online: boolean;
+  ml_service_url?: string;
+}
+
 export function listModels() {
-  return request<ModelData[]>(`${ML_BASE}/models`);
+  return request<ModelsResponse>(`${BASE}/models`);
 }
 
 export function getModelMetrics() {
-  return request<{ models: Record<string, unknown>; count: number }>(
-    `${ML_BASE}/models/metrics/summary`
-  );
+  return request<{
+    models: Record<string, Record<string, unknown>>;
+    count: number;
+  }>(`${BASE}/models/metrics/summary`);
 }

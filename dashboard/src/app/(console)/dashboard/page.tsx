@@ -6,8 +6,6 @@ import {
   AlertTriangle,
   Zap,
   Users,
-  TrendingUp,
-  Activity,
 } from "lucide-react";
 import {
   AreaChart,
@@ -22,31 +20,14 @@ import {
   Cell,
 } from "recharts";
 import { StatCard } from "@/components/ui/StatCard";
-import { Badge, severityVariant, statusVariant, recommendationVariant } from "@/components/ui/Badge";
+import { Badge, severityVariant, statusVariant } from "@/components/ui/Badge";
 import { ScoreRing } from "@/components/ui/ScoreRing";
-import { formatDate, trustColor, riskColor } from "@/lib/utils";
-import { listSessions, listAlerts } from "@/lib/api";
+import { formatDate } from "@/lib/utils";
+import { listSessions, listAlerts, getAnalyticsOverview } from "@/lib/api";
 
 const fetcher = () => listSessions({ limit: 20 });
 const alertFetcher = () => listAlerts({ status: "open", limit: 10 });
-
-// Mock trend data (in production these would come from ClickHouse analytics API)
-const trustTrend = [
-  { time: "00:00", trust: 88, risk: 14 },
-  { time: "04:00", trust: 85, risk: 18 },
-  { time: "08:00", trust: 91, risk: 11 },
-  { time: "12:00", trust: 87, risk: 20 },
-  { time: "16:00", trust: 93, risk: 9 },
-  { time: "20:00", trust: 89, risk: 15 },
-  { time: "Now",   trust: 92, risk: 12 },
-];
-
-const riskDist = [
-  { name: "Low",      value: 65, color: "#34d399" },
-  { name: "Moderate", value: 22, color: "#fbbf24" },
-  { name: "High",     value: 10, color: "#fb923c" },
-  { name: "Critical", value: 3,  color: "#f87171" },
-];
+const analyticsFetcher = () => getAnalyticsOverview(7);
 
 export default function DashboardPage() {
   const { data: sessions, isLoading: sessLoading } = useSWR("sessions", fetcher, {
@@ -55,13 +36,44 @@ export default function DashboardPage() {
   const { data: alerts } = useSWR("alerts-open", alertFetcher, {
     refreshInterval: 15000,
   });
+  const { data: analytics } = useSWR("analytics-overview", analyticsFetcher, {
+    refreshInterval: 30000,
+  });
 
   const totalSessions = sessions?.count ?? 0;
   const activeSessions = sessions?.sessions.filter((s) => s.status === "active").length ?? 0;
+  const scored = sessions?.sessions.filter((s) => s.trust_score != null) ?? [];
   const avgTrust =
-    sessions?.sessions.reduce((acc, s) => acc + (s.trust_score ?? 80), 0) /
-    Math.max(sessions?.sessions.length ?? 1, 1);
+    scored.length > 0
+      ? scored.reduce((acc, s) => acc + (s.trust_score ?? 0), 0) / scored.length
+      : analytics?.summary.avg_trust ?? 0;
   const openAlerts = alerts?.count ?? 0;
+
+  const trustTrend = (analytics?.trend ?? []).map((p) => ({
+    time: p.label,
+    trust: p.avg_trust,
+    risk: p.avg_risk,
+  }));
+
+  const sessList = sessions?.sessions ?? [];
+  const riskBuckets = { Low: 0, Moderate: 0, High: 0, Critical: 0 };
+  for (const s of sessList) {
+    const r = s.risk_score;
+    if (r == null) continue;
+    if (r < 30) riskBuckets.Low++;
+    else if (r < 60) riskBuckets.Moderate++;
+    else if (r < 80) riskBuckets.High++;
+    else riskBuckets.Critical++;
+  }
+  const riskTotal = Object.values(riskBuckets).reduce((a, b) => a + b, 0) || 1;
+  const riskDist = [
+    { name: "Low", value: Math.round((riskBuckets.Low / riskTotal) * 100), color: "#34d399" },
+    { name: "Moderate", value: Math.round((riskBuckets.Moderate / riskTotal) * 100), color: "#fbbf24" },
+    { name: "High", value: Math.round((riskBuckets.High / riskTotal) * 100), color: "#fb923c" },
+    { name: "Critical", value: Math.round((riskBuckets.Critical / riskTotal) * 100), color: "#f87171" },
+  ];
+
+  const trustDelta = analytics?.summary.avg_trust_delta ?? 0;
 
   return (
     <div className="space-y-6 max-w-7xl">
@@ -77,9 +89,13 @@ export default function DashboardPage() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
           label="Trust Health"
-          value={`${Math.round(avgTrust ?? 88)}%`}
-          delta="↑ 3% from yesterday"
-          positive={true}
+          value={`${Math.round(avgTrust)}%`}
+          delta={
+            trustDelta === 0
+              ? "No change vs prior period"
+              : `${trustDelta > 0 ? "↑" : "↓"} ${Math.abs(trustDelta).toFixed(1)} pts vs prior period`
+          }
+          positive={trustDelta >= 0}
           icon={ShieldCheck}
           iconColor="text-emerald-400"
         />
@@ -101,7 +117,7 @@ export default function DashboardPage() {
         <StatCard
           label="Total Sessions"
           value={totalSessions.toLocaleString()}
-          delta="Last 24 hours"
+          delta={`${analytics?.summary.total_sessions ?? 0} in last 7 days`}
           icon={Users}
           iconColor="text-purple-400"
         />
@@ -113,7 +129,7 @@ export default function DashboardPage() {
         <div className="card p-5 col-span-2">
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-sm font-medium text-zinc-300">
-              Trust & Risk Trend (24h)
+              Trust & Risk Trend (7d)
             </h2>
             <div className="flex items-center gap-4 text-xs text-zinc-500">
               <span className="flex items-center gap-1.5">
@@ -126,6 +142,9 @@ export default function DashboardPage() {
               </span>
             </div>
           </div>
+          {trustTrend.length === 0 ? (
+            <p className="text-sm text-zinc-600 py-16 text-center">No trend data yet</p>
+          ) : (
           <ResponsiveContainer width="100%" height={200}>
             <AreaChart data={trustTrend}>
               <defs>
@@ -150,6 +169,7 @@ export default function DashboardPage() {
               <Area type="monotone" dataKey="risk"  stroke="#f87171" fill="url(#gRisk)"  strokeWidth={2} dot={false} />
             </AreaChart>
           </ResponsiveContainer>
+          )}
         </div>
 
         {/* Risk distribution */}

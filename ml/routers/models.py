@@ -18,73 +18,66 @@ from pydantic import BaseModel, Field
 
 router = APIRouter()
 
-# ─── In-memory model registry (replace with DB in production) ─────────────────
-# In production this would be backed by PostgreSQL model_registry table.
+# In-memory fallback removed from the dashboard path.
+# Dashboard reads model_registry via TrustLayerOS GET /v1/models.
+# This module remains for direct ML-service tooling / evaluate APIs.
+
+# ─── In-memory model registry (legacy; prefer Postgres model_registry) ────────
+# Kept so evaluate/traffic endpoints still work when calling the ML service
+# directly. Fake polished metrics were removed — entries mirror the DB seed.
 _MODEL_REGISTRY: dict[str, list[dict]] = {
     "fraud_detector": [
         {
-            "version": "v1.0.0",
+            "version": "heuristic-0.1.0",
             "status": "production",
-            "traffic_weight": 95.0,
-            "precision_score": 0.94,
-            "recall_score": 0.91,
-            "f1_score": 0.925,
-            "auc_roc": 0.97,
-            "false_pos_rate": 0.04,
+            "traffic_weight": 100.0,
+            "precision_score": None,
+            "recall_score": None,
+            "f1_score": None,
+            "auc_roc": None,
+            "false_pos_rate": None,
             "created_at": "2026-08-01T00:00:00Z",
             "deployed_at": "2026-08-01T12:00:00Z",
-        },
-        {
-            "version": "v1.1.0",
-            "status": "canary",
-            "traffic_weight": 5.0,
-            "precision_score": 0.96,
-            "recall_score": 0.93,
-            "f1_score": 0.945,
-            "auc_roc": 0.98,
-            "false_pos_rate": 0.03,
-            "created_at": "2026-08-03T00:00:00Z",
-            "deployed_at": None,
         },
     ],
     "bot_detector": [
         {
-            "version": "v1.0.0",
+            "version": "heuristic-0.1.0",
             "status": "production",
             "traffic_weight": 100.0,
-            "precision_score": 0.97,
-            "recall_score": 0.95,
-            "f1_score": 0.960,
-            "auc_roc": 0.99,
-            "false_pos_rate": 0.02,
+            "precision_score": None,
+            "recall_score": None,
+            "f1_score": None,
+            "auc_roc": None,
+            "false_pos_rate": None,
             "created_at": "2026-08-01T00:00:00Z",
             "deployed_at": "2026-08-01T12:00:00Z",
         }
     ],
     "deepfake_detector": [
         {
-            "version": "v1.0.0",
+            "version": "heuristic-0.1.0",
             "status": "production",
             "traffic_weight": 100.0,
-            "precision_score": 0.92,
-            "recall_score": 0.89,
-            "f1_score": 0.905,
-            "auc_roc": 0.96,
-            "false_pos_rate": 0.06,
+            "precision_score": None,
+            "recall_score": None,
+            "f1_score": None,
+            "auc_roc": None,
+            "false_pos_rate": None,
             "created_at": "2026-08-01T00:00:00Z",
             "deployed_at": "2026-08-01T12:00:00Z",
         }
     ],
     "anomaly_detector": [
         {
-            "version": "v1.0.0",
+            "version": "heuristic-0.1.0",
             "status": "production",
             "traffic_weight": 100.0,
-            "precision_score": 0.88,
-            "recall_score": 0.85,
-            "f1_score": 0.865,
-            "auc_roc": 0.93,
-            "false_pos_rate": 0.09,
+            "precision_score": None,
+            "recall_score": None,
+            "f1_score": None,
+            "auc_roc": None,
+            "false_pos_rate": None,
             "created_at": "2026-08-01T00:00:00Z",
             "deployed_at": "2026-08-01T12:00:00Z",
         }
