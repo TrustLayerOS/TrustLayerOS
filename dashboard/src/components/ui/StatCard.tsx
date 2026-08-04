@@ -17,7 +17,7 @@ export function StatCard({
   delta,
   positive,
   icon: Icon,
-  iconColor = "text-brand-400",
+  iconColor = "text-foreground",
   className,
 }: StatCardProps) {
   return (
@@ -25,8 +25,8 @@ export function StatCard({
       <div className="flex items-start justify-between">
         <span className="stat-label">{label}</span>
         {Icon && (
-          <div className={cn("p-1.5 rounded-lg bg-zinc-800", iconColor)}>
-            <Icon className="w-3.5 h-3.5" />
+          <div className={cn("rounded-md border border-border bg-surface-2 p-1.5", iconColor)}>
+            <Icon className="h-3.5 w-3.5 opacity-70" />
           </div>
         )}
       </div>
@@ -35,7 +35,11 @@ export function StatCard({
         <span
           className={cn(
             "stat-delta",
-            positive === true ? "text-emerald-400" : positive === false ? "text-red-400" : "text-zinc-500"
+            positive === true
+              ? "text-success"
+              : positive === false
+                ? "text-danger"
+                : "text-muted"
           )}
         >
           {delta}

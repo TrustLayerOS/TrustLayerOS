@@ -1,6 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/utils";
+import { useChartTheme } from "@/lib/chartTheme";
 
 interface ScoreRingProps {
   score: number;
@@ -19,28 +20,24 @@ export function ScoreRing({
   type = "trust",
   className,
 }: ScoreRingProps) {
+  const theme = useChartTheme();
   const r = (size - strokeWidth) / 2;
   const circ = 2 * Math.PI * r;
-  // trust: high = good; risk: low = good
   const pct = type === "trust" ? score / 100 : (100 - score) / 100;
   const dash = circ * pct;
 
   const color =
     type === "trust"
-      ? score >= 90
-        ? "#34d399"
-        : score >= 70
-        ? "#4ade80"
+      ? score >= 70
+        ? theme.primary
         : score >= 40
-        ? "#fbbf24"
-        : "#f87171"
-      : score <= 20
-      ? "#34d399"
-      : score <= 50
-      ? "#fbbf24"
-      : score <= 80
-      ? "#fb923c"
-      : "#f87171";
+          ? "#a3a3a3"
+          : "#737373"
+      : score <= 30
+        ? theme.primary
+        : score <= 60
+          ? "#a3a3a3"
+          : "#525252";
 
   return (
     <div
@@ -53,16 +50,14 @@ export function ScoreRing({
         className="-rotate-90"
         style={{ overflow: "visible" }}
       >
-        {/* Track */}
         <circle
           cx={size / 2}
           cy={size / 2}
           r={r}
           fill="none"
-          stroke="#27272a"
+          stroke={theme.track}
           strokeWidth={strokeWidth}
         />
-        {/* Progress */}
         <circle
           cx={size / 2}
           cy={size / 2}
@@ -76,9 +71,11 @@ export function ScoreRing({
         />
       </svg>
       <div className="absolute flex flex-col items-center leading-none">
-        <span className="text-lg font-bold text-white">{Math.round(score)}</span>
+        <span className="text-lg font-semibold text-foreground">
+          {Math.round(score)}
+        </span>
         {label && (
-          <span className="text-[9px] text-zinc-500 uppercase tracking-wider mt-0.5">
+          <span className="mt-0.5 text-[9px] uppercase tracking-wider text-muted">
             {label}
           </span>
         )}

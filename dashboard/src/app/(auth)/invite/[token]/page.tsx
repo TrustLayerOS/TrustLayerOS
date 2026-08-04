@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { ShieldCheck } from "lucide-react";
+import { Shield } from "lucide-react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import type { AuthResponse } from "@/lib/auth";
 import { roleLabel } from "@/lib/auth";
@@ -38,7 +38,9 @@ export default function AcceptInvitePage() {
         if (!res.ok) throw new Error(data.message || "Invalid invitation");
         setInfo(data);
       })
-      .catch((err) => setLoadError(err instanceof Error ? err.message : "Failed to load invite"));
+      .catch((err) =>
+        setLoadError(err instanceof Error ? err.message : "Failed to load invite")
+      );
   }, [token]);
 
   async function onSubmit(e: FormEvent) {
@@ -49,16 +51,10 @@ export default function AcceptInvitePage() {
       const res = await fetch(`/api/v1/account/invites/${token}/accept`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(
-          needsAccount ? { name, password } : {}
-        ),
+        body: JSON.stringify(needsAccount ? { name, password } : {}),
       });
       const data = await res.json();
       if (!res.ok) {
-        // If user already exists, retry without password by flipping mode
-        if (data.error === "weak_password" || (data.message || "").includes("password")) {
-          setNeedsAccount(true);
-        }
         throw new Error(data.message || "Could not accept invitation");
       }
       await applyAuth(data as AuthResponse);
@@ -72,10 +68,10 @@ export default function AcceptInvitePage() {
 
   if (loadError) {
     return (
-      <div className="w-full max-w-md card p-8 text-center space-y-4">
-        <h1 className="text-lg font-semibold text-white">Invitation unavailable</h1>
-        <p className="text-sm text-zinc-400">{loadError}</p>
-        <Link href="/signup" className="btn-primary inline-block">
+      <div className="card w-full max-w-md space-y-4 p-8 text-center">
+        <h1 className="text-lg font-semibold text-foreground">Invitation unavailable</h1>
+        <p className="text-sm text-muted">{loadError}</p>
+        <Link href="/signup" className="btn-primary inline-flex">
           Create a new organization
         </Link>
       </div>
@@ -83,27 +79,27 @@ export default function AcceptInvitePage() {
   }
 
   if (!info) {
-    return (
-      <div className="text-sm text-zinc-500">Loading invitation…</div>
-    );
+    return <div className="text-sm text-muted">Loading invitation…</div>;
   }
 
   return (
-    <div className="w-full max-w-md">
-      <Link href="/" className="flex items-center gap-2 justify-center mb-8">
-        <div className="w-8 h-8 rounded-lg bg-brand-500 flex items-center justify-center">
-          <ShieldCheck className="w-4 h-4 text-white" />
+    <div className="w-full max-w-md animate-fade-up">
+      <Link href="/" className="mb-8 flex items-center justify-center gap-2">
+        <div className="flex h-8 w-8 items-center justify-center rounded-md bg-accent text-accent-foreground">
+          <Shield className="h-4 w-4" />
         </div>
-        <span className="font-semibold text-white">TrustLayer</span>
+        <span className="font-semibold tracking-tight text-foreground">TrustLayer</span>
       </Link>
 
-      <div className="card p-8 space-y-6">
+      <div className="card space-y-6 p-8">
         <div className="space-y-2 text-center">
-          <h1 className="text-xl font-semibold text-white">Join {info.org_name}</h1>
-          <p className="text-sm text-zinc-500">
+          <h1 className="text-xl font-semibold tracking-tight text-foreground">
+            Join {info.org_name}
+          </h1>
+          <p className="text-sm text-muted">
             {info.invited_by || "Someone"} invited{" "}
-            <span className="text-zinc-300">{info.email}</span> as{" "}
-            <span className="text-brand-400">{roleLabel(info.role)}</span>
+            <span className="text-foreground">{info.email}</span> as{" "}
+            <span className="text-foreground">{roleLabel(info.role)}</span>
           </p>
         </div>
 
@@ -111,10 +107,10 @@ export default function AcceptInvitePage() {
           <button
             type="button"
             onClick={() => setNeedsAccount(true)}
-            className={`flex-1 py-2 rounded-lg border transition-colors ${
+            className={`flex-1 rounded-md border py-2 transition-colors ${
               needsAccount
-                ? "border-brand-500 text-brand-400 bg-brand-500/10"
-                : "border-zinc-700 text-zinc-500"
+                ? "border-foreground bg-surface-2 text-foreground"
+                : "border-border text-muted"
             }`}
           >
             New account
@@ -122,10 +118,10 @@ export default function AcceptInvitePage() {
           <button
             type="button"
             onClick={() => setNeedsAccount(false)}
-            className={`flex-1 py-2 rounded-lg border transition-colors ${
+            className={`flex-1 rounded-md border py-2 transition-colors ${
               !needsAccount
-                ? "border-brand-500 text-brand-400 bg-brand-500/10"
-                : "border-zinc-700 text-zinc-500"
+                ? "border-foreground bg-surface-2 text-foreground"
+                : "border-border text-muted"
             }`}
           >
             Existing account
@@ -136,47 +132,43 @@ export default function AcceptInvitePage() {
           {needsAccount && (
             <>
               <div className="space-y-1.5">
-                <label className="text-xs text-zinc-400">Your name</label>
+                <label className="text-xs text-muted">Your name</label>
                 <input
                   required
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2.5 text-sm text-zinc-100 focus:outline-none focus:border-brand-500"
+                  className="input"
                 />
               </div>
               <div className="space-y-1.5">
-                <label className="text-xs text-zinc-400">Create password</label>
+                <label className="text-xs text-muted">Create password</label>
                 <input
                   type="password"
                   required
                   minLength={8}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2.5 text-sm text-zinc-100 focus:outline-none focus:border-brand-500"
+                  className="input"
                 />
               </div>
             </>
           )}
 
           {!needsAccount && (
-            <p className="text-xs text-zinc-500">
+            <p className="text-xs text-muted">
               If you already have a TrustLayer account with{" "}
-              <span className="text-zinc-300">{info.email}</span>, accept to join
-              this organization. You can sign in afterward with your existing password.
+              <span className="text-foreground">{info.email}</span>, accept to join
+              this organization.
             </p>
           )}
 
           {error && (
-            <p className="text-sm text-red-400 bg-red-950/40 border border-red-900/50 rounded-lg px-3 py-2">
+            <p className="rounded-md border border-border bg-surface-2 px-3 py-2 text-sm text-danger">
               {error}
             </p>
           )}
 
-          <button
-            type="submit"
-            disabled={loading}
-            className="btn-primary w-full py-2.5 disabled:opacity-50"
-          >
+          <button type="submit" disabled={loading} className="btn-primary w-full py-2.5">
             {loading ? "Joining…" : "Accept invitation"}
           </button>
         </form>

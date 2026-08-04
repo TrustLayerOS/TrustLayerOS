@@ -141,26 +141,26 @@ export default function TeamPage() {
   return (
     <div className="space-y-6 max-w-3xl">
       <div>
-        <h1 className="text-xl font-semibold text-white">Team</h1>
-        <p className="text-sm text-zinc-500 mt-0.5">
+        <h1 className="text-xl font-semibold text-foreground">Team</h1>
+        <p className="text-sm text-muted mt-0.5">
           {session?.organization.name ?? "Organization"} · manage members and roles
         </p>
       </div>
 
       {error && (
-        <p className="text-sm text-red-400 bg-red-950/40 border border-red-900/50 rounded-lg px-3 py-2">
+        <p className="text-sm text-danger rounded-md border border-border bg-surface-2 px-3 py-2">
           {error}
         </p>
       )}
       {notice && (
-        <p className="text-sm text-emerald-400 bg-emerald-950/30 border border-emerald-900/40 rounded-lg px-3 py-2">
+        <p className="text-sm text-success rounded-md border border-border bg-surface-2 px-3 py-2">
           {notice}
         </p>
       )}
 
       {isAdmin && (
         <div className="card p-5 space-y-4">
-          <h2 className="text-sm font-medium text-white flex items-center gap-2">
+          <h2 className="text-sm font-medium text-foreground flex items-center gap-2">
             <UserPlus className="w-4 h-4 text-brand-400" />
             Invite teammate
           </h2>
@@ -171,12 +171,12 @@ export default function TeamPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="colleague@company.com"
-              className="flex-1 bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-100 focus:outline-none focus:border-brand-500"
+              className="input flex-1"
             />
             <select
               value={role}
               onChange={(e) => setRole(e.target.value as Role)}
-              className="bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-200 focus:outline-none focus:border-brand-500"
+              className="bg-surface-2 border border-border rounded-lg px-3 py-2 text-sm text-foreground focus:outline-none focus:border-brand-500"
             >
               {ROLES.map((r) => (
                 <option key={r} value={r}>
@@ -192,13 +192,13 @@ export default function TeamPage() {
               {loading ? "Sending…" : "Send invite"}
             </button>
           </form>
-          <p className="text-[11px] text-zinc-600">
+          <p className="text-[11px] text-muted">
             Emails go through Mailpit in development — open{" "}
             <a
               href="http://localhost:8025"
               target="_blank"
               rel="noreferrer"
-              className="text-zinc-400 underline"
+              className="text-muted-foreground underline"
             >
               localhost:8025
             </a>
@@ -207,29 +207,29 @@ export default function TeamPage() {
       )}
 
       <div className="card overflow-hidden">
-        <div className="px-5 py-3 border-b border-zinc-800 flex items-center gap-2">
-          <Users className="w-4 h-4 text-zinc-500" />
-          <h2 className="text-sm font-medium text-white">Members</h2>
-          <span className="text-xs text-zinc-600 ml-auto">{members.length}</span>
+        <div className="px-5 py-3 border-b border-border flex items-center gap-2">
+          <Users className="w-4 h-4 text-muted" />
+          <h2 className="text-sm font-medium text-foreground">Members</h2>
+          <span className="text-xs text-muted ml-auto">{members.length}</span>
         </div>
-        <ul className="divide-y divide-zinc-800">
+        <ul className="divide-y divide-border">
           {members.map((m) => (
             <li
               key={m.id}
               className="px-5 py-3 flex items-center gap-3 text-sm"
             >
-              <div className="w-8 h-8 rounded-full bg-brand-600/80 flex items-center justify-center text-xs font-medium text-white shrink-0">
+              <div className="w-8 h-8 rounded-full bg-brand-600/80 flex items-center justify-center text-xs font-medium text-foreground shrink-0">
                 {(m.user_name || m.user_email || "?").charAt(0).toUpperCase()}
               </div>
               <div className="min-w-0 flex-1">
-                <p className="text-zinc-200 truncate">{m.user_name}</p>
-                <p className="text-xs text-zinc-500 truncate">{m.user_email}</p>
+                <p className="text-foreground truncate">{m.user_name}</p>
+                <p className="text-xs text-muted truncate">{m.user_email}</p>
               </div>
               {isAdmin && m.user_id !== session?.user.id ? (
                 <select
                   value={m.role}
                   onChange={(e) => updateRole(m.id, e.target.value as Role)}
-                  className="bg-zinc-900 border border-zinc-700 rounded-lg px-2 py-1 text-xs text-zinc-300"
+                  className="bg-surface-2 border border-border rounded-lg px-2 py-1 text-xs text-foreground"
                 >
                   {ROLES.map((r) => (
                     <option key={r} value={r}>
@@ -243,7 +243,7 @@ export default function TeamPage() {
               {isAdmin && m.user_id !== session?.user.id && (
                 <button
                   onClick={() => removeMember(m.id)}
-                  className="p-1.5 text-zinc-500 hover:text-red-400"
+                  className="p-1.5 text-muted hover:text-red-400"
                   title="Remove"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
@@ -252,7 +252,7 @@ export default function TeamPage() {
             </li>
           ))}
           {members.length === 0 && (
-            <li className="px-5 py-8 text-center text-sm text-zinc-600">
+            <li className="px-5 py-8 text-center text-sm text-muted">
               No members yet
             </li>
           )}
@@ -261,32 +261,32 @@ export default function TeamPage() {
 
       {isAdmin && (
         <div className="card overflow-hidden">
-          <div className="px-5 py-3 border-b border-zinc-800 flex items-center gap-2">
-            <Mail className="w-4 h-4 text-zinc-500" />
-            <h2 className="text-sm font-medium text-white">Pending invites</h2>
+          <div className="px-5 py-3 border-b border-border flex items-center gap-2">
+            <Mail className="w-4 h-4 text-muted" />
+            <h2 className="text-sm font-medium text-foreground">Pending invites</h2>
           </div>
-          <ul className="divide-y divide-zinc-800">
+          <ul className="divide-y divide-border">
             {invites.map((inv) => (
               <li
                 key={inv.id}
                 className="px-5 py-3 flex items-center gap-3 text-sm"
               >
                 <div className="min-w-0 flex-1">
-                  <p className="text-zinc-200 truncate">{inv.email}</p>
-                  <p className="text-xs text-zinc-500">
+                  <p className="text-foreground truncate">{inv.email}</p>
+                  <p className="text-xs text-muted">
                     {roleLabel(inv.role)} · expires {formatDate(inv.expires_at)}
                   </p>
                 </div>
                 <button
                   onClick={() => revokeInvite(inv.id)}
-                  className="text-xs text-zinc-500 hover:text-red-400"
+                  className="text-xs text-muted hover:text-red-400"
                 >
                   Revoke
                 </button>
               </li>
             ))}
             {invites.length === 0 && (
-              <li className="px-5 py-8 text-center text-sm text-zinc-600">
+              <li className="px-5 py-8 text-center text-sm text-muted">
                 No pending invitations
               </li>
             )}

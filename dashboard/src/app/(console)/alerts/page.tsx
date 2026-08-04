@@ -39,8 +39,8 @@ export default function AlertsPage() {
   return (
     <div className="space-y-5 max-w-7xl">
       <div>
-        <h1 className="text-xl font-semibold text-white">Alerts</h1>
-        <p className="text-sm text-zinc-500 mt-0.5">
+        <h1 className="text-xl font-semibold text-foreground">Alerts</h1>
+        <p className="text-sm text-muted mt-0.5">
           Trust & risk event notifications
         </p>
       </div>
@@ -53,8 +53,8 @@ export default function AlertsPage() {
             onClick={() => setStatusTab(t)}
             className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
               statusTab === t
-                ? "bg-brand-500 text-white"
-                : "bg-zinc-800 text-zinc-400 hover:text-white"
+                ? "bg-brand-500 text-foreground"
+                : "bg-surface-2 text-muted-foreground hover:text-foreground"
             }`}
           >
             {t || "All"}
@@ -80,7 +80,7 @@ export default function AlertsPage() {
           (data?.alerts ?? []).map((alert) => (
             <div
               key={alert.id}
-              className="card p-4 flex items-start gap-4 hover:border-zinc-700 transition-colors"
+              className="card p-4 flex items-start gap-4 hover:border-border transition-colors"
             >
               <span className="text-base shrink-0 mt-0.5">{sevIcon(alert.severity)}</span>
 
@@ -90,17 +90,17 @@ export default function AlertsPage() {
                   <Badge variant={statusVariant(alert.status)}>{alert.status}</Badge>
                   <Badge variant="gray">{alert.type}</Badge>
                 </div>
-                <p className="text-sm text-zinc-200 font-medium">{alert.title}</p>
+                <p className="text-sm text-foreground font-medium">{alert.title}</p>
 
-                <div className="flex flex-wrap gap-4 mt-2 text-xs text-zinc-500">
+                <div className="flex flex-wrap gap-4 mt-2 text-xs text-muted">
                   {alert.risk_score != null && (
-                    <span>Risk: <span className="text-zinc-300">{Math.round(alert.risk_score)}</span></span>
+                    <span>Risk: <span className="text-foreground">{Math.round(alert.risk_score)}</span></span>
                   )}
                   {alert.session_id && (
-                    <span>Session: <span className="font-mono text-zinc-400">{alert.session_id}</span></span>
+                    <span>Session: <span className="font-mono text-muted-foreground">{alert.session_id}</span></span>
                   )}
                   {alert.user_id && (
-                    <span>User: <span className="text-zinc-400">{alert.user_id}</span></span>
+                    <span>User: <span className="text-muted-foreground">{alert.user_id}</span></span>
                   )}
                   <span className="flex items-center gap-1">
                     <Clock className="w-3 h-3" />
@@ -111,7 +111,7 @@ export default function AlertsPage() {
                 {alert.signals && alert.signals.length > 0 && (
                   <div className="flex flex-wrap gap-1.5 mt-2">
                     {alert.signals.slice(0, 5).map((sig) => (
-                      <span key={sig} className="px-1.5 py-0.5 bg-zinc-800 rounded text-[10px] text-zinc-400">
+                      <span key={sig} className="px-1.5 py-0.5 bg-surface-2 rounded text-[10px] text-muted-foreground">
                         {sig}
                       </span>
                     ))}

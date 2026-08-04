@@ -10,12 +10,7 @@ import { StatCard } from "@/components/ui/StatCard";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { TrendingUp, Users, ShieldAlert, CheckCircle, BarChart3 } from "lucide-react";
 import { getAnalyticsOverview } from "@/lib/api";
-
-const TOOLTIP_STYLE = {
-  contentStyle: { background: "#18181b", border: "1px solid #27272a", borderRadius: 8 },
-  labelStyle: { color: "#a1a1aa" },
-  itemStyle: { color: "#e4e4e7" },
-};
+import { chartTooltip, useChartTheme } from "@/lib/chartTheme";
 
 function formatDelta(n: number, suffix = ""): string {
   if (!Number.isFinite(n) || n === 0) return `No change${suffix}`;
@@ -30,6 +25,8 @@ function titleCase(s: string): string {
 }
 
 export default function AnalyticsPage() {
+  const chart = useChartTheme();
+  const tip = chartTooltip(chart);
   const { data, error, isLoading } = useSWR(
     "analytics-overview",
     () => getAnalyticsOverview(7),
@@ -48,15 +45,15 @@ export default function AnalyticsPage() {
   return (
     <div className="space-y-6 max-w-7xl">
       <div>
-        <h1 className="text-xl font-semibold text-white">Analytics</h1>
-        <p className="text-sm text-zinc-500 mt-0.5">
+        <h1 className="text-xl font-semibold text-foreground">Analytics</h1>
+        <p className="text-sm text-muted mt-0.5">
           Trust patterns, risk trends, and platform intelligence · last{" "}
           {data?.period_days ?? 7} days
         </p>
       </div>
 
       {error && (
-        <p className="text-sm text-red-400 bg-red-950/40 border border-red-900/50 rounded-lg px-3 py-2">
+        <p className="text-sm text-danger rounded-md border border-border bg-surface-2 px-3 py-2">
           {error instanceof Error ? error.message : "Failed to load analytics"}
         </p>
       )}
@@ -68,7 +65,7 @@ export default function AnalyticsPage() {
           delta={`${formatDelta(summary?.avg_trust_delta ?? 0, " pts")} vs prior period`}
           positive={(summary?.avg_trust_delta ?? 0) >= 0}
           icon={TrendingUp}
-          iconColor="text-emerald-400"
+          iconColor="text-foreground"
         />
         <StatCard
           label="Verified Sessions"
@@ -76,7 +73,7 @@ export default function AnalyticsPage() {
           delta={`${Math.round(summary?.verified_pct ?? 0)}% of total`}
           positive
           icon={Users}
-          iconColor="text-brand-400"
+          iconColor="text-foreground"
         />
         <StatCard
           label="Risk Events"
@@ -84,7 +81,7 @@ export default function AnalyticsPage() {
           delta={`${formatDelta(summary?.risk_events_delta_pct ?? 0, "%")} vs prior period`}
           positive={(summary?.risk_events_delta_pct ?? 0) <= 0}
           icon={ShieldAlert}
-          iconColor="text-amber-400"
+          iconColor="text-foreground"
         />
         <StatCard
           label="High-Risk Sessions"
@@ -92,7 +89,7 @@ export default function AnalyticsPage() {
           delta={`${summary?.completed_sessions ?? 0} completed`}
           positive={(summary?.high_risk_sessions ?? 0) === 0}
           icon={CheckCircle}
-          iconColor="text-green-400"
+          iconColor="text-foreground"
         />
       </div>
 
@@ -105,51 +102,51 @@ export default function AnalyticsPage() {
       ) : (
         <>
           <div className="card p-5">
-            <h2 className="text-sm font-medium text-zinc-300 mb-4">
+            <h2 className="text-sm font-medium text-foreground mb-4">
               Trust & Risk Trend
             </h2>
             <ResponsiveContainer width="100%" height={220}>
               <LineChart data={trend}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#27272a" />
-                <XAxis dataKey="label" tick={{ fill: "#71717a", fontSize: 11 }} tickLine={false} axisLine={false} />
-                <YAxis domain={[0, 100]} tick={{ fill: "#71717a", fontSize: 11 }} tickLine={false} axisLine={false} />
-                <Tooltip {...TOOLTIP_STYLE} />
-                <Legend wrapperStyle={{ fontSize: 12, color: "#71717a" }} />
-                <Line type="monotone" dataKey="avg_trust" stroke="#6366f1" strokeWidth={2} dot={false} name="Avg Trust" />
-                <Line type="monotone" dataKey="avg_risk" stroke="#f87171" strokeWidth={2} dot={false} name="Avg Risk" />
+                <CartesianGrid strokeDasharray="3 3" stroke={chart.grid} />
+                <XAxis dataKey="label" tick={{ fill: chart.axis, fontSize: 11 }} tickLine={false} axisLine={false} />
+                <YAxis domain={[0, 100]} tick={{ fill: chart.axis, fontSize: 11 }} tickLine={false} axisLine={false} />
+                <Tooltip {...tip} />
+                <Legend wrapperStyle={{ fontSize: 12, color: chart.axis }} />
+                <Line type="monotone" dataKey="avg_trust" stroke={chart.primary} strokeWidth={2} dot={false} name="Avg Trust" />
+                <Line type="monotone" dataKey="avg_risk" stroke={chart.secondary} strokeWidth={2} dot={false} name="Avg Risk" />
               </LineChart>
             </ResponsiveContainer>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <div className="card p-5">
-              <h2 className="text-sm font-medium text-zinc-300 mb-4">Session Volume</h2>
+              <h2 className="text-sm font-medium text-foreground mb-4">Session Volume</h2>
               <ResponsiveContainer width="100%" height={180}>
                 <BarChart data={trend}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#27272a" vertical={false} />
-                  <XAxis dataKey="label" tick={{ fill: "#71717a", fontSize: 11 }} tickLine={false} axisLine={false} />
-                  <YAxis tick={{ fill: "#71717a", fontSize: 11 }} tickLine={false} axisLine={false} allowDecimals={false} />
-                  <Tooltip {...TOOLTIP_STYLE} />
-                  <Bar dataKey="sessions" fill="#6366f1" radius={[4, 4, 0, 0]} name="Sessions" />
+                  <CartesianGrid strokeDasharray="3 3" stroke={chart.grid} vertical={false} />
+                  <XAxis dataKey="label" tick={{ fill: chart.axis, fontSize: 11 }} tickLine={false} axisLine={false} />
+                  <YAxis tick={{ fill: chart.axis, fontSize: 11 }} tickLine={false} axisLine={false} allowDecimals={false} />
+                  <Tooltip {...tip} />
+                  <Bar dataKey="sessions" fill={chart.primary} radius={[4, 4, 0, 0]} name="Sessions" />
                 </BarChart>
               </ResponsiveContainer>
             </div>
 
             <div className="card p-5">
-              <h2 className="text-sm font-medium text-zinc-300 mb-4">Module Flag Rates</h2>
+              <h2 className="text-sm font-medium text-foreground mb-4">Module Flag Rates</h2>
               {modules.length === 0 ? (
-                <p className="text-sm text-zinc-600 py-10 text-center">
+                <p className="text-sm text-muted py-10 text-center">
                   No module usage in this period
                 </p>
               ) : (
                 <ResponsiveContainer width="100%" height={180}>
                   <BarChart data={modules} layout="vertical">
-                    <CartesianGrid strokeDasharray="3 3" stroke="#27272a" horizontal={false} />
-                    <XAxis type="number" tick={{ fill: "#71717a", fontSize: 11 }} tickLine={false} axisLine={false} allowDecimals={false} />
-                    <YAxis dataKey="module" type="category" width={80} tick={{ fill: "#a1a1aa", fontSize: 11 }} tickLine={false} axisLine={false} />
-                    <Tooltip {...TOOLTIP_STYLE} />
-                    <Bar dataKey="flagged" fill="#f87171" radius={[0, 4, 4, 0]} name="Flagged" />
-                    <Bar dataKey="total" fill="#3f3f46" radius={[0, 4, 4, 0]} name="Total" />
+                    <CartesianGrid strokeDasharray="3 3" stroke={chart.grid} horizontal={false} />
+                    <XAxis type="number" tick={{ fill: chart.axis, fontSize: 11 }} tickLine={false} axisLine={false} allowDecimals={false} />
+                    <YAxis dataKey="module" type="category" width={80} tick={{ fill: chart.axis, fontSize: 11 }} tickLine={false} axisLine={false} />
+                    <Tooltip {...tip} />
+                    <Bar dataKey="flagged" fill={chart.secondary} radius={[0, 4, 4, 0]} name="Flagged" />
+                    <Bar dataKey="total" fill={chart.track} radius={[0, 4, 4, 0]} name="Total" />
                   </BarChart>
                 </ResponsiveContainer>
               )}
@@ -157,11 +154,11 @@ export default function AnalyticsPage() {
           </div>
 
           <div className="card p-5">
-            <h2 className="text-sm font-medium text-zinc-300 mb-4">
+            <h2 className="text-sm font-medium text-foreground mb-4">
               Top Event Signals
             </h2>
             {topSignals.length === 0 ? (
-              <p className="text-sm text-zinc-600 py-6 text-center">
+              <p className="text-sm text-muted py-6 text-center">
                 No events recorded in this period
               </p>
             ) : (
@@ -171,17 +168,17 @@ export default function AnalyticsPage() {
                   const pct = (sig.count / max) * 100;
                   return (
                     <div key={sig.name} className="flex items-center gap-3">
-                      <span className="w-4 text-xs text-zinc-600 text-right shrink-0">
+                      <span className="w-4 text-xs text-muted text-right shrink-0">
                         {i + 1}
                       </span>
                       <div className="flex-1">
                         <div className="flex items-center justify-between mb-1">
-                          <span className="text-xs text-zinc-300">{titleCase(sig.name)}</span>
-                          <span className="text-xs text-zinc-500">{sig.count}</span>
+                          <span className="text-xs text-foreground">{titleCase(sig.name)}</span>
+                          <span className="text-xs text-muted">{sig.count}</span>
                         </div>
-                        <div className="h-1.5 bg-zinc-800 rounded-full overflow-hidden">
+                        <div className="h-1.5 bg-surface-2 rounded-full overflow-hidden">
                           <div
-                            className="h-full bg-brand-500 rounded-full transition-all"
+                            className="h-full bg-foreground rounded-full transition-all"
                             style={{ width: `${pct}%` }}
                           />
                         </div>

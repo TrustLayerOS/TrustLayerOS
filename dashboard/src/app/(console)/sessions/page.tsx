@@ -27,8 +27,8 @@ export default function SessionsPage() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-semibold text-white">Sessions</h1>
-          <p className="text-sm text-zinc-500 mt-0.5">
+          <h1 className="text-xl font-semibold text-foreground">Sessions</h1>
+          <p className="text-sm text-muted mt-0.5">
             {data?.count ?? "—"} total sessions
           </p>
         </div>
@@ -46,8 +46,8 @@ export default function SessionsPage() {
             onClick={() => { setStatusFilter(s); setPage(0); }}
             className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
               statusFilter === s
-                ? "bg-brand-500 text-white"
-                : "bg-zinc-800 text-zinc-400 hover:text-white"
+                ? "bg-brand-500 text-foreground"
+                : "bg-surface-2 text-muted-foreground hover:text-foreground"
             }`}
           >
             {s || "All"}
@@ -60,21 +60,21 @@ export default function SessionsPage() {
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-zinc-800 text-left">
+              <tr className="border-b border-border text-left">
                 {["Session ID", "User", "Type", "Status", "Trust", "Risk", "Created"].map((h) => (
-                  <th key={h} className="px-4 py-3 text-xs font-medium text-zinc-500 uppercase tracking-wider">
+                  <th key={h} className="px-4 py-3 text-xs font-medium text-muted uppercase tracking-wider">
                     {h}
                   </th>
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-800">
+            <tbody className="divide-y divide-border">
               {isLoading ? (
                 Array.from({ length: 8 }).map((_, i) => (
                   <tr key={i}>
                     {Array.from({ length: 7 }).map((_, j) => (
                       <td key={j} className="px-4 py-3">
-                        <div className="h-3 bg-zinc-800 rounded animate-pulse w-20" />
+                        <div className="h-3 bg-surface-2 rounded animate-pulse w-20" />
                       </td>
                     ))}
                   </tr>
@@ -93,10 +93,10 @@ export default function SessionsPage() {
                 (data?.sessions ?? []).map((s) => (
                   <tr
                     key={s.id}
-                    className="hover:bg-zinc-800/30 transition-colors cursor-pointer"
+                    className="hover:bg-surface-2 transition-colors cursor-pointer"
                   >
-                    <td className="px-4 py-3 font-mono text-xs text-zinc-300">{s.id}</td>
-                    <td className="px-4 py-3 text-xs text-zinc-400">{s.user_id ?? "—"}</td>
+                    <td className="px-4 py-3 font-mono text-xs text-foreground">{s.id}</td>
+                    <td className="px-4 py-3 text-xs text-muted-foreground">{s.user_id ?? "—"}</td>
                     <td className="px-4 py-3">
                       <Badge variant="gray">{s.type}</Badge>
                     </td>
@@ -107,23 +107,23 @@ export default function SessionsPage() {
                       {s.trust_score != null ? (
                         <div className="flex items-center gap-2">
                           <ScoreRing score={s.trust_score} size={28} strokeWidth={3} type="trust" />
-                          <span className="text-xs text-zinc-300">{Math.round(s.trust_score)}</span>
+                          <span className="text-xs text-foreground">{Math.round(s.trust_score)}</span>
                         </div>
                       ) : (
-                        <span className="text-zinc-600 text-xs">—</span>
+                        <span className="text-muted text-xs">—</span>
                       )}
                     </td>
                     <td className="px-4 py-3">
                       {s.risk_score != null ? (
                         <div className="flex items-center gap-2">
                           <ScoreRing score={s.risk_score} size={28} strokeWidth={3} type="risk" />
-                          <span className="text-xs text-zinc-300">{Math.round(s.risk_score)}</span>
+                          <span className="text-xs text-foreground">{Math.round(s.risk_score)}</span>
                         </div>
                       ) : (
-                        <span className="text-zinc-600 text-xs">—</span>
+                        <span className="text-muted text-xs">—</span>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-xs text-zinc-500 whitespace-nowrap">
+                    <td className="px-4 py-3 text-xs text-muted whitespace-nowrap">
                       {formatDate(s.created_at)}
                     </td>
                   </tr>
@@ -135,8 +135,8 @@ export default function SessionsPage() {
 
         {/* Pagination */}
         {(data?.count ?? 0) > PAGE_SIZE && (
-          <div className="flex items-center justify-between px-4 py-3 border-t border-zinc-800">
-            <span className="text-xs text-zinc-500">
+          <div className="flex items-center justify-between px-4 py-3 border-t border-border">
+            <span className="text-xs text-muted">
               {page * PAGE_SIZE + 1}–{Math.min((page + 1) * PAGE_SIZE, data?.count ?? 0)} of {data?.count}
             </span>
             <div className="flex gap-2">

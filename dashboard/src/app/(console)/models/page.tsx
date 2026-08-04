@@ -13,13 +13,13 @@ function MetricBar({ value, max = 1 }: { value: number; max?: number }) {
     pct >= 90 ? "bg-emerald-500" : pct >= 75 ? "bg-amber-500" : "bg-red-500";
   return (
     <div className="flex items-center gap-2">
-      <div className="flex-1 h-1.5 bg-zinc-800 rounded-full overflow-hidden">
+      <div className="flex-1 h-1.5 bg-surface-2 rounded-full overflow-hidden">
         <div
           className={`h-full rounded-full transition-all ${color}`}
           style={{ width: `${pct}%` }}
         />
       </div>
-      <span className="text-xs text-zinc-300 w-10 text-right">
+      <span className="text-xs text-foreground w-10 text-right">
         {(value * 100).toFixed(1)}%
       </span>
     </div>
@@ -43,22 +43,22 @@ export default function ModelsPage() {
     <div className="space-y-6 max-w-5xl">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h1 className="text-xl font-semibold text-white">ML Models</h1>
-          <p className="text-sm text-zinc-500 mt-0.5">
+          <h1 className="text-xl font-semibold text-foreground">ML Models</h1>
+          <p className="text-sm text-muted mt-0.5">
             Model registry from Postgres · live inference service status
           </p>
         </div>
         {data && (
           <div
-            className={`flex items-center gap-2 text-xs px-3 py-1.5 rounded-lg border ${
+            className={`flex items-center gap-2 text-xs px-3 py-1.5 rounded-md border ${
               data.ml_service_online
-                ? "border-emerald-900/50 bg-emerald-950/30 text-emerald-400"
-                : "border-red-900/50 bg-red-950/30 text-red-400"
+                ? "border-border bg-surface-2 text-foreground"
+                : "border-border bg-surface-2 text-danger"
             }`}
           >
             <Circle
               className={`w-2 h-2 fill-current ${
-                data.ml_service_online ? "text-emerald-400" : "text-red-400"
+                data.ml_service_online ? "text-success" : "text-danger"
               }`}
             />
             ML service {data.ml_service_online ? "online" : "offline"}
@@ -76,13 +76,13 @@ export default function ModelsPage() {
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           {metricEntries.map(([name, m]) => (
             <div key={name} className="card p-4">
-              <p className="text-xs text-zinc-500 mb-2 capitalize">
+              <p className="text-xs text-muted mb-2 capitalize">
                 {name.replace(/_/g, " ")}
               </p>
-              <p className="text-lg font-bold text-white mb-1">
+              <p className="text-lg font-bold text-foreground mb-1">
                 {`${((m.f1_score as number) * 100).toFixed(1)}%`}
               </p>
-              <p className="text-[10px] text-zinc-600">
+              <p className="text-[10px] text-muted">
                 F1 Score · {String(m.version ?? "—")}
               </p>
             </div>
@@ -90,7 +90,7 @@ export default function ModelsPage() {
         </div>
       ) : (
         !isLoading && (
-          <div className="card px-5 py-3 text-xs text-zinc-500">
+          <div className="card px-5 py-3 text-xs text-muted">
             No evaluated metrics yet. Registered models use heuristic scorers in
             the ML service until trained artifacts are promoted.
           </div>
@@ -112,27 +112,27 @@ export default function ModelsPage() {
       ) : (
         models.map((model) => (
           <div key={model.model_name} className="card overflow-hidden">
-            <div className="px-5 py-4 border-b border-zinc-800 flex items-center gap-3">
-              <div className="p-2 rounded-lg bg-brand-500/10">
-                <Brain className="w-4 h-4 text-brand-400" />
+            <div className="px-5 py-4 border-b border-border flex items-center gap-3">
+              <div className="p-2 rounded-md border border-border bg-surface-2">
+                <Brain className="w-4 h-4 text-foreground" />
               </div>
               <div>
-                <h2 className="text-sm font-medium text-white capitalize">
+                <h2 className="text-sm font-medium text-foreground capitalize">
                   {model.model_name.replace(/_/g, " ")}
                 </h2>
-                <p className="text-xs text-zinc-500">
+                <p className="text-xs text-muted">
                   {model.versions.length} version
                   {model.versions.length !== 1 ? "s" : ""}
                 </p>
               </div>
             </div>
 
-            <div className="divide-y divide-zinc-800">
+            <div className="divide-y divide-border">
               {model.versions.map((v) => (
                 <div key={v.version} className="px-5 py-4">
                   <div className="flex items-start justify-between gap-4 mb-3">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-mono font-medium text-white">
+                      <span className="text-sm font-mono font-medium text-foreground">
                         {v.version}
                       </span>
                       <Badge variant={statusVariant(v.status)}>{v.status}</Badge>
@@ -140,13 +140,13 @@ export default function ModelsPage() {
                         <span className="badge badge-gray">{v.implementation}</span>
                       )}
                       {v.traffic_weight > 0 && (
-                        <span className="text-xs text-zinc-500 flex items-center gap-1">
+                        <span className="text-xs text-muted flex items-center gap-1">
                           <Activity className="w-3 h-3" />
                           {v.traffic_weight}% traffic
                         </span>
                       )}
                     </div>
-                    <span className="text-xs text-zinc-600 shrink-0">
+                    <span className="text-xs text-muted shrink-0">
                       {v.deployed_at
                         ? `Deployed ${formatDate(v.deployed_at)}`
                         : `Created ${formatDate(v.created_at)}`}
@@ -162,13 +162,13 @@ export default function ModelsPage() {
                         { label: "AUC-ROC", value: v.auc_roc ?? 0 },
                       ].map((m) => (
                         <div key={m.label}>
-                          <p className="text-[10px] text-zinc-600 mb-1">{m.label}</p>
+                          <p className="text-[10px] text-muted mb-1">{m.label}</p>
                           <MetricBar value={m.value} />
                         </div>
                       ))}
                     </div>
                   ) : (
-                    <p className="text-xs text-zinc-500">
+                    <p className="text-xs text-muted">
                       Active in ML service · metrics unavailable until evaluation
                       against a labeled dataset
                       {v.artifact_path ? ` · ${v.artifact_path}` : ""}
@@ -176,7 +176,7 @@ export default function ModelsPage() {
                   )}
 
                   {v.false_pos_rate != null && (
-                    <p className="text-[11px] text-zinc-600 mt-2">
+                    <p className="text-[11px] text-muted mt-2">
                       False positive rate:{" "}
                       <span
                         className={

@@ -60,31 +60,31 @@ export default function SettingsPage() {
   return (
     <div className="space-y-6 max-w-2xl">
       <div>
-        <h1 className="text-xl font-semibold text-white">Settings</h1>
-        <p className="text-sm text-zinc-500 mt-0.5">
+        <h1 className="text-xl font-semibold text-foreground">Settings</h1>
+        <p className="text-sm text-muted mt-0.5">
           Account, API keys, and dashboard configuration
         </p>
       </div>
 
       {session && (
         <div className="card p-5 space-y-2">
-          <h2 className="text-sm font-medium text-white">Signed in</h2>
-          <p className="text-sm text-zinc-300">{session.user.name}</p>
-          <p className="text-xs text-zinc-500">{session.user.email}</p>
-          <p className="text-xs text-zinc-500">
+          <h2 className="text-sm font-medium text-foreground">Signed in</h2>
+          <p className="text-sm text-foreground">{session.user.name}</p>
+          <p className="text-xs text-muted">{session.user.email}</p>
+          <p className="text-xs text-muted">
             {session.organization.name} · {session.role}
           </p>
         </div>
       )}
 
       <div className="card p-5 space-y-3">
-        <h2 className="text-sm font-medium text-white flex items-center gap-2">
+        <h2 className="text-sm font-medium text-foreground flex items-center gap-2">
           <Key className="w-4 h-4 text-brand-400" />
           Optional API Key override
         </h2>
-        <p className="text-xs text-zinc-500">
+        <p className="text-xs text-muted">
           When signed in, your session JWT is used automatically. Paste a{" "}
-          <code className="text-zinc-400">tl_secret_*</code> key here only for
+          <code className="text-muted-foreground">tl_secret_*</code> key here only for
           local API-key-only access.
         </p>
         <div className="flex gap-2">
@@ -94,18 +94,18 @@ export default function SettingsPage() {
               value={apiKey}
               onChange={(e) => saveKey(e.target.value)}
               placeholder="tl_secret_..."
-              className="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 pr-8 text-sm text-zinc-200 placeholder-zinc-600 focus:outline-none focus:border-brand-500"
+              className="w-full bg-surface-2 border border-border rounded-lg px-3 py-2 pr-8 text-sm text-foreground placeholder:text-muted focus:outline-none focus:border-brand-500"
             />
             <button
               onClick={() => setShowKey(!showKey)}
-              className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-300"
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-muted hover:text-foreground"
             >
               {showKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
             </button>
           </div>
           <button
             onClick={() => copy(apiKey)}
-            className="p-2 bg-zinc-800 hover:bg-zinc-700 rounded-lg text-zinc-400 transition-colors"
+            className="p-2 bg-surface-2 hover:bg-surface-hover rounded-lg text-muted-foreground transition-colors"
             title="Copy"
           >
             {copied ? (
@@ -118,16 +118,16 @@ export default function SettingsPage() {
       </div>
 
       <div className="card p-5 space-y-4">
-        <h2 className="text-sm font-medium text-white flex items-center gap-2">
+        <h2 className="text-sm font-medium text-foreground flex items-center gap-2">
           <RefreshCw className="w-4 h-4 text-brand-400" />
           Generate New API Key Pair
         </h2>
-        <p className="text-xs text-zinc-500">
+        <p className="text-xs text-muted">
           Creates a public + secret key pair for SDK integrations. Admin or
           Developer role required. Store the secret key securely — shown once.
         </p>
         {error && (
-          <p className="text-sm text-red-400 bg-red-950/40 border border-red-900/50 rounded-lg px-3 py-2">
+          <p className="text-sm text-danger rounded-md border border-border bg-surface-2 px-3 py-2">
             {error}
           </p>
         )}
@@ -136,7 +136,7 @@ export default function SettingsPage() {
             value={newKeyName}
             onChange={(e) => setNewKeyName(e.target.value)}
             placeholder="Key name (e.g. Production)"
-            className="flex-1 bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-200 placeholder-zinc-600 focus:outline-none focus:border-brand-500"
+            className="flex-1 bg-surface-2 border border-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-muted focus:outline-none focus:border-brand-500"
           />
           <button
             onClick={generateKeys}
@@ -148,7 +148,7 @@ export default function SettingsPage() {
         </div>
 
         {generatedKeys && (
-          <div className="bg-zinc-900 rounded-xl p-4 space-y-3">
+          <div className="bg-surface-2 rounded-xl p-4 space-y-3">
             <p className="text-xs font-medium text-amber-400">
               Save the secret key — it won&apos;t be shown again
             </p>
@@ -157,14 +157,14 @@ export default function SettingsPage() {
               { label: "Secret key (tl_secret_)", value: generatedKeys.secret_key },
             ].map((k) => (
               <div key={k.label}>
-                <p className="text-xs text-zinc-500 mb-1">{k.label}</p>
+                <p className="text-xs text-muted mb-1">{k.label}</p>
                 <div className="flex gap-2">
-                  <code className="flex-1 text-xs text-zinc-300 bg-black/30 px-3 py-2 rounded-lg font-mono break-all">
+                  <code className="flex-1 text-xs text-foreground bg-black/30 px-3 py-2 rounded-lg font-mono break-all">
                     {k.value}
                   </code>
                   <button
                     onClick={() => copy(k.value)}
-                    className="p-2 bg-zinc-800 rounded-lg text-zinc-400 shrink-0"
+                    className="p-2 bg-surface-2 rounded-lg text-muted-foreground shrink-0"
                   >
                     <Copy className="w-3.5 h-3.5" />
                   </button>
@@ -176,15 +176,15 @@ export default function SettingsPage() {
       </div>
 
       <div className="card p-5 space-y-3">
-        <h2 className="text-sm font-medium text-white">Backend Connection</h2>
+        <h2 className="text-sm font-medium text-foreground">Backend Connection</h2>
         <div className="grid grid-cols-2 gap-3 text-xs">
-          <div className="bg-zinc-900 rounded-lg p-3">
-            <p className="text-zinc-500 mb-1">API URL</p>
-            <p className="text-zinc-300 font-mono">localhost:8080</p>
+          <div className="bg-surface-2 rounded-lg p-3">
+            <p className="text-muted mb-1">API URL</p>
+            <p className="text-foreground font-mono">localhost:8080</p>
           </div>
-          <div className="bg-zinc-900 rounded-lg p-3">
-            <p className="text-zinc-500 mb-1">Mailpit UI</p>
-            <p className="text-zinc-300 font-mono">localhost:8025</p>
+          <div className="bg-surface-2 rounded-lg p-3">
+            <p className="text-muted mb-1">Mailpit UI</p>
+            <p className="text-foreground font-mono">localhost:8025</p>
           </div>
         </div>
       </div>

@@ -30,8 +30,8 @@ export default function AuditPage() {
     <div className="space-y-5 max-w-5xl">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-semibold text-white">Audit Logs</h1>
-          <p className="text-sm text-zinc-500 mt-0.5">
+          <h1 className="text-xl font-semibold text-foreground">Audit Logs</h1>
+          <p className="text-sm text-muted mt-0.5">
             Complete trail of all platform actions — SOC 2 / GDPR compliant
           </p>
         </div>
@@ -45,21 +45,21 @@ export default function AuditPage() {
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-zinc-800">
+              <tr className="border-b border-border">
                 {["Timestamp", "Actor", "Action", "Resource", "IP"].map((h) => (
-                  <th key={h} className="px-4 py-3 text-left text-xs font-medium text-zinc-500 uppercase tracking-wider">
+                  <th key={h} className="px-4 py-3 text-left text-xs font-medium text-muted uppercase tracking-wider">
                     {h}
                   </th>
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-800">
+            <tbody className="divide-y divide-border">
               {isLoading ? (
                 Array.from({ length: 10 }).map((_, i) => (
                   <tr key={i}>
                     {Array.from({ length: 5 }).map((_, j) => (
                       <td key={j} className="px-4 py-3">
-                        <div className="h-3 bg-zinc-800 rounded animate-pulse" />
+                        <div className="h-3 bg-surface-2 rounded animate-pulse" />
                       </td>
                     ))}
                   </tr>
@@ -76,28 +76,28 @@ export default function AuditPage() {
                 </tr>
               ) : (
                 (data?.logs ?? []).map((entry) => (
-                  <tr key={entry.id} className="hover:bg-zinc-800/20 transition-colors">
-                    <td className="px-4 py-3 text-xs text-zinc-500 whitespace-nowrap">
+                  <tr key={entry.id} className="hover:bg-surface-2/20 transition-colors">
+                    <td className="px-4 py-3 text-xs text-muted whitespace-nowrap">
                       {formatDate(entry.created_at)}
                     </td>
                     <td className="px-4 py-3">
-                      <div className="text-xs text-zinc-300">{entry.actor_id}</div>
-                      <div className="text-[10px] text-zinc-600">{entry.actor_type}</div>
+                      <div className="text-xs text-foreground">{entry.actor_id}</div>
+                      <div className="text-[10px] text-muted">{entry.actor_type}</div>
                     </td>
                     <td className="px-4 py-3 font-mono text-xs">
-                      <span className={ACTION_COLOR[entry.action] ?? "text-zinc-400"}>
+                      <span className={ACTION_COLOR[entry.action] ?? "text-muted-foreground"}>
                         {entry.action}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-xs text-zinc-500">
+                    <td className="px-4 py-3 text-xs text-muted">
                       {entry.resource_type && (
                         <span>{entry.resource_type}: </span>
                       )}
                       {entry.resource_id && (
-                        <span className="font-mono text-zinc-400">{entry.resource_id}</span>
+                        <span className="font-mono text-muted-foreground">{entry.resource_id}</span>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-xs text-zinc-600 font-mono">
+                    <td className="px-4 py-3 text-xs text-muted font-mono">
                       {entry.ip_address ?? "—"}
                     </td>
                   </tr>
@@ -109,8 +109,8 @@ export default function AuditPage() {
 
         {/* Pagination */}
         {(data?.count ?? 0) > PAGE_SIZE && (
-          <div className="flex items-center justify-between px-4 py-3 border-t border-zinc-800">
-            <span className="text-xs text-zinc-500">
+          <div className="flex items-center justify-between px-4 py-3 border-t border-border">
+            <span className="text-xs text-muted">
               Showing {page * PAGE_SIZE + 1}–{Math.min((page + 1) * PAGE_SIZE, data?.count ?? 0)} of {data?.count}
             </span>
             <div className="flex gap-2">

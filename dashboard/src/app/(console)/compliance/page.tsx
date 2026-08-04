@@ -93,8 +93,8 @@ export default function CompliancePage() {
   return (
     <div className="space-y-6 max-w-3xl">
       <div>
-        <h1 className="text-xl font-semibold text-white">Compliance</h1>
-        <p className="text-sm text-zinc-500 mt-0.5">
+        <h1 className="text-xl font-semibold text-foreground">Compliance</h1>
+        <p className="text-sm text-muted mt-0.5">
           GDPR · SOC 2 · Data retention · User consent management
         </p>
       </div>
@@ -108,20 +108,20 @@ export default function CompliancePage() {
       {/* Compliance badges */}
       <div className="flex flex-wrap gap-3">
         {["SOC 2 (planned)", "GDPR", "HIPAA (planned)", "ISO 27001 (planned)"].map((c) => (
-          <div key={c} className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-zinc-800/50 border border-zinc-700">
+          <div key={c} className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-surface-2 border border-border">
             <ShieldCheck className="w-3.5 h-3.5 text-brand-400" />
-            <span className="text-xs text-zinc-300">{c}</span>
+            <span className="text-xs text-foreground">{c}</span>
           </div>
         ))}
       </div>
 
       {/* Data Retention */}
       <div className="card p-5 space-y-4">
-        <h2 className="text-sm font-medium text-white flex items-center gap-2">
+        <h2 className="text-sm font-medium text-foreground flex items-center gap-2">
           <Lock className="w-4 h-4 text-brand-400" />
           Data Retention Policy
         </h2>
-        <p className="text-xs text-zinc-500">
+        <p className="text-xs text-muted">
           Configure how long different data types are retained before automatic deletion.
         </p>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -131,12 +131,12 @@ export default function CompliancePage() {
             { key: "audit_retention_days"   as const, label: "Audit logs (days)" },
           ].map(({ key, label }) => (
             <div key={key}>
-              <label className="text-xs text-zinc-500 mb-1 block">{label}</label>
+              <label className="text-xs text-muted mb-1 block">{label}</label>
               <input
                 type="number"
                 value={retForm[key]}
                 onChange={(e) => setRetForm({ ...retForm, [key]: Number(e.target.value) })}
-                className="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-200 focus:outline-none focus:border-brand-500"
+                className="w-full bg-surface-2 border border-border rounded-lg px-3 py-2 text-sm text-foreground focus:outline-none focus:border-brand-500"
               />
             </div>
           ))}
@@ -148,26 +148,26 @@ export default function CompliancePage() {
 
       {/* Consent Management */}
       <div className="card p-5 space-y-4">
-        <h2 className="text-sm font-medium text-white">User Consent Management</h2>
-        <p className="text-xs text-zinc-500">
+        <h2 className="text-sm font-medium text-foreground">User Consent Management</h2>
+        <p className="text-xs text-muted">
           Grant or revoke user consent for signal collection and data processing.
         </p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label className="text-xs text-zinc-500 mb-1 block">User ID</label>
+            <label className="text-xs text-muted mb-1 block">User ID</label>
             <input
               value={consentUserId}
               onChange={(e) => setConsentUserId(e.target.value)}
               placeholder="user_123"
-              className="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-200 placeholder-zinc-600 focus:outline-none focus:border-brand-500"
+              className="w-full bg-surface-2 border border-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-muted focus:outline-none focus:border-brand-500"
             />
           </div>
           <div>
-            <label className="text-xs text-zinc-500 mb-1 block">Consent type</label>
+            <label className="text-xs text-muted mb-1 block">Consent type</label>
             <select
               value={consentType}
               onChange={(e) => setConsentType(e.target.value)}
-              className="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-200 focus:outline-none focus:border-brand-500"
+              className="w-full bg-surface-2 border border-border rounded-lg px-3 py-2 text-sm text-foreground focus:outline-none focus:border-brand-500"
             >
               <option value="signal_collection">Signal collection</option>
               <option value="data_processing">Data processing</option>
@@ -177,17 +177,17 @@ export default function CompliancePage() {
         </div>
         <div className="flex gap-2">
           <button onClick={grantConsent} className="btn-primary text-sm">Grant Consent</button>
-          <button onClick={revokeConsent} className="btn-ghost text-sm border border-zinc-700">Revoke Consent</button>
+          <button onClick={revokeConsent} className="btn-ghost text-sm border border-border">Revoke Consent</button>
         </div>
       </div>
 
       {/* GDPR Deletion */}
       <div className="card p-5 space-y-4 border-red-950/50">
-        <h2 className="text-sm font-medium text-white flex items-center gap-2">
+        <h2 className="text-sm font-medium text-foreground flex items-center gap-2">
           <Trash2 className="w-4 h-4 text-red-400" />
           Right to Erasure (GDPR Article 17)
         </h2>
-        <p className="text-xs text-zinc-500">
+        <p className="text-xs text-muted">
           Permanently delete all data associated with a user. This action is irreversible and
           removes sessions, events, reputation, and consent records.
         </p>
@@ -196,7 +196,7 @@ export default function CompliancePage() {
             value={deleteUserId}
             onChange={(e) => setDeleteUserId(e.target.value)}
             placeholder="user_id to delete"
-            className="flex-1 bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-200 placeholder-zinc-600 focus:outline-none focus:border-red-500"
+            className="flex-1 bg-surface-2 border border-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-muted focus:outline-none focus:border-red-500"
           />
           <button
             onClick={deleteUser}
@@ -210,14 +210,14 @@ export default function CompliancePage() {
 
       {/* Export */}
       <div className="card p-5">
-        <h2 className="text-sm font-medium text-white flex items-center gap-2 mb-3">
-          <FileDown className="w-4 h-4 text-zinc-400" />
+        <h2 className="text-sm font-medium text-foreground flex items-center gap-2 mb-3">
+          <FileDown className="w-4 h-4 text-muted-foreground" />
           Compliance Reports
         </h2>
-        <p className="text-xs text-zinc-500 mb-4">
+        <p className="text-xs text-muted mb-4">
           Download audit logs and compliance reports for external review.
         </p>
-        <a href="/audit" className="btn-ghost text-sm inline-flex items-center gap-1.5 border border-zinc-700">
+        <a href="/audit" className="btn-ghost text-sm inline-flex items-center gap-1.5 border border-border">
           <FileDown className="w-3.5 h-3.5" />
           View Audit Logs
         </a>

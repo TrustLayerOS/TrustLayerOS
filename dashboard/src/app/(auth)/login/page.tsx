@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ShieldCheck } from "lucide-react";
+import { Shield } from "lucide-react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import type { AuthResponse } from "@/lib/auth";
 
@@ -49,71 +49,65 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="w-full max-w-md">
-      <Link href="/" className="flex items-center gap-2 justify-center mb-8">
-        <div className="w-8 h-8 rounded-lg bg-brand-500 flex items-center justify-center">
-          <ShieldCheck className="w-4 h-4 text-white" />
+    <div className="w-full max-w-md animate-fade-up">
+      <Link href="/" className="mb-8 flex items-center justify-center gap-2">
+        <div className="flex h-8 w-8 items-center justify-center rounded-md bg-accent text-accent-foreground">
+          <Shield className="h-4 w-4" />
         </div>
-        <span className="font-semibold text-white">TrustLayer</span>
+        <span className="font-semibold tracking-tight text-foreground">TrustLayer</span>
       </Link>
 
-      <div className="card p-8 space-y-6">
+      <div className="card space-y-6 p-8">
         <div className="space-y-1 text-center">
-          <h1 className="text-xl font-semibold text-white">Welcome back</h1>
-          <p className="text-sm text-zinc-500">Sign in to your Trust Ops console</p>
+          <h1 className="text-xl font-semibold tracking-tight text-foreground">Welcome back</h1>
+          <p className="text-sm text-muted">Sign in to your Trust Ops console</p>
         </div>
 
         <form onSubmit={onSubmit} className="space-y-4">
           <div className="space-y-1.5">
-            <label className="text-xs text-zinc-400">Email</label>
+            <label className="text-xs text-muted">Email</label>
             <input
               type="email"
               required
               autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2.5 text-sm text-zinc-100 placeholder-zinc-600 focus:outline-none focus:border-brand-500"
+              className="input"
               placeholder="you@company.com"
             />
           </div>
           <div className="space-y-1.5">
-            <label className="text-xs text-zinc-400">Password</label>
+            <label className="text-xs text-muted">Password</label>
             <input
               type="password"
               required
               autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2.5 text-sm text-zinc-100 placeholder-zinc-600 focus:outline-none focus:border-brand-500"
+              className="input"
               placeholder="••••••••"
             />
           </div>
 
           {error && (
-            <p className="text-sm text-red-400 bg-red-950/40 border border-red-900/50 rounded-lg px-3 py-2">
+            <p className="rounded-md border border-[color-mix(in_srgb,var(--danger)_30%,transparent)] bg-[color-mix(in_srgb,var(--danger)_10%,transparent)] px-3 py-2 text-sm text-danger">
               {error}
             </p>
           )}
 
-          <button
-            type="submit"
-            disabled={loading}
-            className="btn-primary w-full py-2.5 disabled:opacity-50"
-          >
+          <button type="submit" disabled={loading} className="btn-primary w-full py-2.5">
             {loading ? "Signing in…" : "Sign in"}
           </button>
         </form>
 
-        <p className="text-center text-sm text-zinc-500">
+        <p className="text-center text-sm text-muted">
           No account?{" "}
-          <Link href="/signup" className="text-brand-400 hover:text-brand-300">
+          <Link href="/signup" className="text-foreground underline-offset-4 hover:underline">
             Create organization
           </Link>
         </p>
 
-        <p className="text-center text-[11px] text-zinc-600">
-          Google sign-in coming soon
-        </p>
+        <p className="text-center text-[11px] text-muted">Google sign-in coming soon</p>
       </div>
     </div>
   );
