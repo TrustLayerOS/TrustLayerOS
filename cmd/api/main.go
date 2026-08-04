@@ -22,6 +22,7 @@ import (
 	"github.com/trustlayer/trustlayeros/internal/engine/risk"
 	"github.com/trustlayer/trustlayeros/internal/engine/trust"
 	"github.com/trustlayer/trustlayeros/internal/events"
+	"github.com/trustlayer/trustlayeros/internal/mail"
 	"github.com/trustlayer/trustlayeros/internal/reputation"
 	"github.com/trustlayer/trustlayeros/internal/security"
 	"github.com/trustlayer/trustlayeros/internal/session"
@@ -58,6 +59,14 @@ func main() {
 	// ── Core services ─────────────────────────────────────────────────────────
 	apiKeySvc     := auth.NewAPIKeyService(pool)
 	jwtSvc        := auth.NewJWTService(cfg.JWTSecret)
+	userSvc       := auth.NewUserService(pool, jwtSvc)
+	mailer        := mail.NewSender(mail.Config{
+		Host:     cfg.SMTPHost,
+		Port:     cfg.SMTPPort,
+		From:     cfg.SMTPFrom,
+		User:     cfg.SMTPUser,
+		Password: cfg.SMTPPassword,
+	})
 	sessionSvc    := session.NewService(pool)
 	eventsSvc     := events.NewService(pool, rdb, logger)
 	trustScorer   := trust.NewScorer()
@@ -77,13 +86,15 @@ func main() {
 		sessionSvc, eventsSvc, trustScorer, riskScorer,
 		policyEngine, reputationSvc, webhookSvc, pool,
 	)
-	eventHandler     := handlers.NewEventHandler(eventsSvc)
-	trustHandler     := handlers.NewTrustHandler(sessionSvc, eventsSvc, trustScorer, riskScorer, policyEngine, reputationSvc)
-	webhookHandler   := handlers.NewWebhookHandler(webhookSvc)
-	policyHandler    := handlers.NewPolicyHandler(pool)
-	authHandler      := handlers.NewAuthHandler(apiKeySvc, jwtSvc, pool)
-	streamHandler    := handlers.NewStreamHandler(sessionSvc, eventsSvc, trustScorer, riskScorer, policyEngine, reputationSvc)
-	alertHandler     := handlers.NewAlertHandler(alertSvc)
+	eventHandler      := handlers.NewEventHandler(eventsSvc)
+	trustHandler      := handlers.NewTrustHandler(sessionSvc, eventsSvc, trustScorer, riskScorer, policyEngine, reputationSvc)
+	webhookHandler    := handlers.NewWebhookHandler(webhookSvc)
+	policyHandler     := handlers.NewPolicyHandler(pool)
+	authHandler       := handlers.NewAuthHandler(apiKeySvc, jwtSvc, pool)
+	accountHandler    := handlers.NewAccountHandler(userSvc, mailer, cfg.DashboardURL, logger)
+	orgHandler        := handlers.NewOrgHandler(userSvc, mailer, cfg.DashboardURL, logger)
+	streamHandler     := handlers.NewStreamHandler(sessionSvc, eventsSvc, trustScorer, riskScorer, policyEngine, reputationSvc)
+	alertHandler      := handlers.NewAlertHandler(alertSvc)
 	complianceHandler := handlers.NewComplianceHandler(complianceSvc, auditLogger)
 
 	router := api.SetupRouter(api.RouterDeps{
@@ -93,6 +104,8 @@ func main() {
 		WebhookHandler:    webhookHandler,
 		PolicyHandler:     policyHandler,
 		AuthHandler:       authHandler,
+		AccountHandler:    accountHandler,
+		OrgHandler:        orgHandler,
 		StreamHandler:     streamHandler,
 		AlertHandler:      alertHandler,
 		ComplianceHandler: complianceHandler,

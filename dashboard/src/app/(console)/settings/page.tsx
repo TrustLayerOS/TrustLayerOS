@@ -2,43 +2,50 @@
 
 import { useState } from "react";
 import { Key, RefreshCw, Eye, EyeOff, Copy, CheckCheck } from "lucide-react";
+import { useAuth } from "@/components/auth/AuthProvider";
+import { getAuthHeader, getApiKey, setApiKey as persistApiKey } from "@/lib/auth";
 
 export default function SettingsPage() {
-  const [apiKey, setApiKey] = useState(() =>
-    typeof window !== "undefined" ? localStorage.getItem("tl_api_key") ?? "" : ""
-  );
+  const { session } = useAuth();
+  const [apiKey, setApiKey] = useState(() => getApiKey());
   const [newKeyName, setNewKeyName] = useState("");
   const [showKey, setShowKey] = useState(false);
   const [copied, setCopied] = useState(false);
   const [generating, setGenerating] = useState(false);
+  const [error, setError] = useState("");
   const [generatedKeys, setGeneratedKeys] = useState<{
-    public_key: string; secret_key: string;
+    public_key: string;
+    secret_key: string;
   } | null>(null);
 
   function saveKey(k: string) {
     setApiKey(k);
-    if (typeof window !== "undefined") {
-      localStorage.setItem("tl_api_key", k);
-    }
+    persistApiKey(k);
   }
 
   async function generateKeys() {
     if (!newKeyName) return;
     setGenerating(true);
+    setError("");
     try {
+      const auth = getAuthHeader();
       const res = await fetch("/api/v1/auth/keys", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${apiKey}`,
+          ...(auth ? { Authorization: auth } : {}),
         },
         body: JSON.stringify({ name: newKeyName }),
       });
-      if (!res.ok) throw new Error("Failed to generate keys");
       const data = await res.json();
+      if (!res.ok) throw new Error(data.message || "Failed to generate keys");
       setGeneratedKeys(data);
     } catch (err) {
-      alert("Failed to generate keys. Make sure you have a valid secret key configured.");
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to generate keys. Admin or Developer role required."
+      );
     } finally {
       setGenerating(false);
     }
@@ -54,18 +61,31 @@ export default function SettingsPage() {
     <div className="space-y-6 max-w-2xl">
       <div>
         <h1 className="text-xl font-semibold text-white">Settings</h1>
-        <p className="text-sm text-zinc-500 mt-0.5">API keys and dashboard configuration</p>
+        <p className="text-sm text-zinc-500 mt-0.5">
+          Account, API keys, and dashboard configuration
+        </p>
       </div>
 
-      {/* Active API key */}
+      {session && (
+        <div className="card p-5 space-y-2">
+          <h2 className="text-sm font-medium text-white">Signed in</h2>
+          <p className="text-sm text-zinc-300">{session.user.name}</p>
+          <p className="text-xs text-zinc-500">{session.user.email}</p>
+          <p className="text-xs text-zinc-500">
+            {session.organization.name} · {session.role}
+          </p>
+        </div>
+      )}
+
       <div className="card p-5 space-y-3">
         <h2 className="text-sm font-medium text-white flex items-center gap-2">
           <Key className="w-4 h-4 text-brand-400" />
-          Active API Key
+          Optional API Key override
         </h2>
         <p className="text-xs text-zinc-500">
-          This key is used by the dashboard to communicate with TrustLayerOS.
-          Use a secret key (<code className="text-zinc-400">tl_secret_xxx</code>) for full access.
+          When signed in, your session JWT is used automatically. Paste a{" "}
+          <code className="text-zinc-400">tl_secret_*</code> key here only for
+          local API-key-only access.
         </p>
         <div className="flex gap-2">
           <div className="relative flex-1">
@@ -88,20 +108,29 @@ export default function SettingsPage() {
             className="p-2 bg-zinc-800 hover:bg-zinc-700 rounded-lg text-zinc-400 transition-colors"
             title="Copy"
           >
-            {copied ? <CheckCheck className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
+            {copied ? (
+              <CheckCheck className="w-4 h-4 text-emerald-400" />
+            ) : (
+              <Copy className="w-4 h-4" />
+            )}
           </button>
         </div>
       </div>
 
-      {/* Generate new keys */}
       <div className="card p-5 space-y-4">
         <h2 className="text-sm font-medium text-white flex items-center gap-2">
           <RefreshCw className="w-4 h-4 text-brand-400" />
           Generate New API Key Pair
         </h2>
         <p className="text-xs text-zinc-500">
-          Creates a new public + secret key pair. Store the secret key securely — it will only be shown once.
+          Creates a public + secret key pair for SDK integrations. Admin or
+          Developer role required. Store the secret key securely — shown once.
         </p>
+        {error && (
+          <p className="text-sm text-red-400 bg-red-950/40 border border-red-900/50 rounded-lg px-3 py-2">
+            {error}
+          </p>
+        )}
         <div className="flex gap-2">
           <input
             value={newKeyName}
@@ -121,7 +150,7 @@ export default function SettingsPage() {
         {generatedKeys && (
           <div className="bg-zinc-900 rounded-xl p-4 space-y-3">
             <p className="text-xs font-medium text-amber-400">
-              ⚠ Save the secret key — it won't be shown again
+              Save the secret key — it won&apos;t be shown again
             </p>
             {[
               { label: "Public key (tl_public_)", value: generatedKeys.public_key },
@@ -133,7 +162,10 @@ export default function SettingsPage() {
                   <code className="flex-1 text-xs text-zinc-300 bg-black/30 px-3 py-2 rounded-lg font-mono break-all">
                     {k.value}
                   </code>
-                  <button onClick={() => copy(k.value)} className="p-2 bg-zinc-800 rounded-lg text-zinc-400 shrink-0">
+                  <button
+                    onClick={() => copy(k.value)}
+                    className="p-2 bg-zinc-800 rounded-lg text-zinc-400 shrink-0"
+                  >
                     <Copy className="w-3.5 h-3.5" />
                   </button>
                 </div>
@@ -143,7 +175,6 @@ export default function SettingsPage() {
         )}
       </div>
 
-      {/* Backend info */}
       <div className="card p-5 space-y-3">
         <h2 className="text-sm font-medium text-white">Backend Connection</h2>
         <div className="grid grid-cols-2 gap-3 text-xs">
@@ -152,8 +183,8 @@ export default function SettingsPage() {
             <p className="text-zinc-300 font-mono">localhost:8080</p>
           </div>
           <div className="bg-zinc-900 rounded-lg p-3">
-            <p className="text-zinc-500 mb-1">ML Service</p>
-            <p className="text-zinc-300 font-mono">localhost:8001</p>
+            <p className="text-zinc-500 mb-1">Mailpit UI</p>
+            <p className="text-zinc-300 font-mono">localhost:8025</p>
           </div>
         </div>
       </div>

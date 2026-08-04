@@ -19,6 +19,8 @@ type RouterDeps struct {
 	WebhookHandler    *handlers.WebhookHandler
 	PolicyHandler     *handlers.PolicyHandler
 	AuthHandler       *handlers.AuthHandler
+	AccountHandler    *handlers.AccountHandler
+	OrgHandler        *handlers.OrgHandler
 	StreamHandler     *handlers.StreamHandler
 	AlertHandler      *handlers.AlertHandler
 	ComplianceHandler *handlers.ComplianceHandler
@@ -40,15 +42,48 @@ func SetupRouter(deps RouterDeps) *gin.Engine {
 	r.GET("/health", handlers.Health)
 	r.GET("/", handlers.Health)
 
+	rateMW := middleware.RateLimit(deps.Redis, deps.RateLimit, time.Minute)
+	authMW := middleware.Auth(deps.APIKeySvc, deps.JWTSvc)
+
+	// ── Public account auth (no API key / JWT required) ─────────────────────
+	accountPublic := r.Group("/v1/account")
+	accountPublic.Use(rateMW)
+	{
+		accountPublic.POST("/signup", deps.AccountHandler.Signup)
+		accountPublic.POST("/login", deps.AccountHandler.Login)
+		accountPublic.GET("/invites/:token", deps.AccountHandler.GetInvite)
+		accountPublic.POST("/invites/:token/accept", deps.AccountHandler.AcceptInvite)
+	}
+
 	v1 := r.Group("/v1")
 	{
-		authMW := middleware.Auth(deps.APIKeySvc, deps.JWTSvc)
-		rateMW := middleware.RateLimit(deps.Redis, deps.RateLimit, time.Minute)
 		v1.Use(authMW, rateMW)
 
-		// ── Auth ──────────────────────────────────────────────────────────
+		// ── Account (user JWT) ────────────────────────────────────────────
+		account := v1.Group("/account")
+		account.Use(middleware.RequireUserJWT())
+		{
+			account.GET("/me", deps.AccountHandler.Me)
+			account.POST("/switch-org", deps.AccountHandler.SwitchOrg)
+		}
+
+		// ── Organization / team (user JWT + RBAC) ─────────────────────────
+		org := v1.Group("/org")
+		org.Use(middleware.RequireUserJWT())
+		{
+			org.GET("", deps.OrgHandler.GetOrg)
+			org.GET("/members", middleware.RequireAnyRole(auth.RolesAll...), deps.OrgHandler.ListMembers)
+			org.PUT("/members/:id", middleware.RequireAnyRole(auth.RolesAdmin...), deps.OrgHandler.UpdateMember)
+			org.DELETE("/members/:id", middleware.RequireAnyRole(auth.RolesAdmin...), deps.OrgHandler.RemoveMember)
+			org.GET("/invites", middleware.RequireAnyRole(auth.RolesAdmin...), deps.OrgHandler.ListInvites)
+			org.POST("/invites", middleware.RequireAnyRole(auth.RolesAdmin...), deps.OrgHandler.CreateInvite)
+			org.DELETE("/invites/:id", middleware.RequireAnyRole(auth.RolesAdmin...), deps.OrgHandler.RevokeInvite)
+		}
+
+		// ── Auth (API keys / service tokens) ──────────────────────────────
 		authRoutes := v1.Group("/auth")
 		authRoutes.Use(middleware.RequireSecretKey())
+		authRoutes.Use(middleware.RequireAnyRole(auth.RolesIntegrations...))
 		{
 			authRoutes.POST("/keys", deps.AuthHandler.GenerateKeys)
 			authRoutes.POST("/keys/rotate", deps.AuthHandler.RotateKeys)
@@ -56,58 +91,58 @@ func SetupRouter(deps RouterDeps) *gin.Engine {
 		}
 
 		// ── Sessions ──────────────────────────────────────────────────────
-		v1.GET("/sessions", deps.SessionHandler.ListSessions)
-		v1.POST("/sessions", deps.SessionHandler.CreateSession)
-		v1.GET("/sessions/:id", deps.SessionHandler.GetSession)
+		v1.GET("/sessions", middleware.RequireAnyRole(auth.RolesAll...), deps.SessionHandler.ListSessions)
+		v1.POST("/sessions", deps.SessionHandler.CreateSession) // SDK / public+secret keys
+		v1.GET("/sessions/:id", middleware.RequireAnyRole(auth.RolesAll...), deps.SessionHandler.GetSession)
 		v1.POST("/sessions/:id/complete", deps.SessionHandler.CompleteSession)
-		v1.GET("/sessions/:id/stream", deps.StreamHandler.StreamSession) // SSE
+		v1.GET("/sessions/:id/stream", middleware.RequireAnyRole(auth.RolesAll...), deps.StreamHandler.StreamSession)
 
 		// ── Events ────────────────────────────────────────────────────────
 		v1.POST("/events", deps.EventHandler.IngestEvent)
 		v1.POST("/events/batch", deps.EventHandler.IngestBatch)
 
 		// ── Trust Intelligence ────────────────────────────────────────────
-		v1.GET("/trust/:session_id", deps.TrustHandler.GetTrustScore)
-		v1.GET("/risk/:session_id", deps.TrustHandler.GetRiskScore)
+		v1.GET("/trust/:session_id", middleware.RequireAnyRole(auth.RolesAll...), deps.TrustHandler.GetTrustScore)
+		v1.GET("/risk/:session_id", middleware.RequireAnyRole(auth.RolesAll...), deps.TrustHandler.GetRiskScore)
 		v1.POST("/evaluate", deps.TrustHandler.Evaluate)
 
-		// ── Webhooks (secret key) ─────────────────────────────────────────
+		// ── Webhooks (secret key or integrations roles) ───────────────────
 		webhooks := v1.Group("/webhooks")
 		webhooks.Use(middleware.RequireSecretKey())
 		{
-			webhooks.POST("", deps.WebhookHandler.Register)
-			webhooks.GET("", deps.WebhookHandler.List)
-			webhooks.DELETE("/:id", deps.WebhookHandler.Delete)
-			webhooks.GET("/:id/deliveries", deps.WebhookHandler.GetDeliveries)
+			webhooks.GET("", middleware.RequireAnyRole(auth.RolesAll...), deps.WebhookHandler.List)
+			webhooks.GET("/:id/deliveries", middleware.RequireAnyRole(auth.RolesAll...), deps.WebhookHandler.GetDeliveries)
+			webhooks.POST("", middleware.RequireAnyRole(auth.RolesIntegrations...), deps.WebhookHandler.Register)
+			webhooks.DELETE("/:id", middleware.RequireAnyRole(auth.RolesIntegrations...), deps.WebhookHandler.Delete)
 		}
 
-		// ── Policies (secret key) ─────────────────────────────────────────
+		// ── Policies ──────────────────────────────────────────────────────
 		policies := v1.Group("/policies")
 		policies.Use(middleware.RequireSecretKey())
 		{
-			policies.POST("", deps.PolicyHandler.Create)
-			policies.GET("", deps.PolicyHandler.List)
-			policies.PUT("/:id", deps.PolicyHandler.Update)
-			policies.DELETE("/:id", deps.PolicyHandler.Delete)
+			policies.GET("", middleware.RequireAnyRole(auth.RolesAll...), deps.PolicyHandler.List)
+			policies.POST("", middleware.RequireAnyRole(auth.RolesIntegrations...), deps.PolicyHandler.Create)
+			policies.PUT("/:id", middleware.RequireAnyRole(auth.RolesIntegrations...), deps.PolicyHandler.Update)
+			policies.DELETE("/:id", middleware.RequireAnyRole(auth.RolesIntegrations...), deps.PolicyHandler.Delete)
 		}
 
 		// ── Alerts ────────────────────────────────────────────────────────
 		alerts := v1.Group("/alerts")
 		{
-			alerts.GET("", deps.AlertHandler.List)
-			alerts.POST("/:id/resolve", deps.AlertHandler.Resolve)
+			alerts.GET("", middleware.RequireAnyRole(auth.RolesAll...), deps.AlertHandler.List)
+			alerts.POST("/:id/resolve", middleware.RequireAnyRole(auth.RolesOpsWrite...), deps.AlertHandler.Resolve)
 		}
 
-		// ── Compliance (secret key) ───────────────────────────────────────
+		// ── Compliance ────────────────────────────────────────────────────
 		compliance := v1.Group("/compliance")
 		compliance.Use(middleware.RequireSecretKey())
 		{
-			compliance.POST("/consent", deps.ComplianceHandler.GrantConsent)
-			compliance.DELETE("/consent", deps.ComplianceHandler.RevokeConsent)
-			compliance.DELETE("/users/:user_id", deps.ComplianceHandler.DeleteUserData)
-			compliance.GET("/retention", deps.ComplianceHandler.GetRetentionPolicy)
-			compliance.PUT("/retention", deps.ComplianceHandler.UpdateRetentionPolicy)
-			compliance.GET("/audit", deps.ComplianceHandler.GetAuditLogs)
+			compliance.POST("/consent", middleware.RequireAnyRole(auth.RolesAdmin...), deps.ComplianceHandler.GrantConsent)
+			compliance.DELETE("/consent", middleware.RequireAnyRole(auth.RolesAdmin...), deps.ComplianceHandler.RevokeConsent)
+			compliance.DELETE("/users/:user_id", middleware.RequireAnyRole(auth.RolesAdmin...), deps.ComplianceHandler.DeleteUserData)
+			compliance.GET("/retention", middleware.RequireAnyRole(auth.RolesComplianceRead...), deps.ComplianceHandler.GetRetentionPolicy)
+			compliance.PUT("/retention", middleware.RequireAnyRole(auth.RolesAdmin...), deps.ComplianceHandler.UpdateRetentionPolicy)
+			compliance.GET("/audit", middleware.RequireAnyRole(auth.RoleAdmin, auth.RoleAnalyst), deps.ComplianceHandler.GetAuditLogs)
 		}
 	}
 

@@ -3,26 +3,21 @@
  * In the browser, calls go to /api/v1/* which Next.js proxies to the backend.
  */
 
+import { getAuthHeader } from "@/lib/auth";
+
 const BASE = "/api/v1";
 const ML_BASE = "/api/ml";
-
-function getApiKey(): string {
-  if (typeof window !== "undefined") {
-    return localStorage.getItem("tl_api_key") ?? "";
-  }
-  return process.env["TRUSTLAYER_SECRET_KEY"] ?? "";
-}
 
 async function request<T>(
   path: string,
   options: RequestInit = {}
 ): Promise<T> {
-  const key = getApiKey();
+  const auth = getAuthHeader();
   const res = await fetch(path, {
     ...options,
     headers: {
       "Content-Type": "application/json",
-      ...(key ? { Authorization: `Bearer ${key}` } : {}),
+      ...(auth ? { Authorization: auth } : {}),
       ...options.headers,
     },
   });

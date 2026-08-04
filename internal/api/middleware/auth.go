@@ -12,6 +12,7 @@ const (
 	ContextOrgID   = "org_id"
 	ContextKeyType = "key_type"
 	ContextUserID  = "user_id"
+	ContextRole    = "role"
 )
 
 // Auth validates the Bearer token (API key or JWT) and sets org context.
@@ -49,6 +50,7 @@ func Auth(apiKeySvc *auth.APIKeyService, jwtSvc *auth.JWTService) gin.HandlerFun
 			}
 			c.Set(ContextOrgID, orgID)
 			c.Set(ContextKeyType, keyType)
+			c.Set(ContextRole, "") // API keys are not role-scoped; use RequireSecretKey
 			c.Next()
 			return
 		}
@@ -66,18 +68,20 @@ func Auth(apiKeySvc *auth.APIKeyService, jwtSvc *auth.JWTService) gin.HandlerFun
 		c.Set(ContextOrgID, claims.OrganizationID)
 		c.Set(ContextUserID, claims.UserID)
 		c.Set(ContextKeyType, "jwt")
+		c.Set(ContextRole, auth.NormalizeRole(claims.Role))
 		c.Next()
 	}
 }
 
-// RequireSecretKey ensures the request uses a server-side secret key (not a public key).
+// RequireSecretKey ensures the request uses a server-side secret key or a user JWT
+// (not a public client key).
 func RequireSecretKey() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		keyType, _ := c.Get(ContextKeyType)
 		if keyType == "public" {
 			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
 				"error":   "insufficient_permissions",
-				"message": "This endpoint requires a secret API key",
+				"message": "This endpoint requires a secret API key or user session",
 			})
 			return
 		}
@@ -85,9 +89,72 @@ func RequireSecretKey() gin.HandlerFunc {
 	}
 }
 
-// GetOrgID is a helper to extract org ID from gin context.
+// RequireUserJWT ensures the caller authenticated with a dashboard user JWT
+// (not an API key). Used for org/team management.
+func RequireUserJWT() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		keyType, _ := c.Get(ContextKeyType)
+		userID := GetUserID(c)
+		if keyType != "jwt" || userID == "" {
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
+				"error":   "user_session_required",
+				"message": "This endpoint requires a logged-in user session",
+			})
+			return
+		}
+		c.Next()
+	}
+}
+
+// RequireAnyRole allows the request when the JWT role is one of the listed roles.
+// API keys (no role) are rejected — use RequireSecretKey for key-based admin APIs.
+func RequireAnyRole(roles ...string) gin.HandlerFunc {
+	allowed := make(map[string]struct{}, len(roles))
+	for _, r := range roles {
+		if n := auth.NormalizeRole(r); n != "" {
+			allowed[n] = struct{}{}
+		}
+	}
+
+	return func(c *gin.Context) {
+		keyType, _ := c.Get(ContextKeyType)
+
+		// Programmatic API keys are org-scoped; RBAC applies to user JWTs only.
+		// Pair with RequireSecretKey() when public keys must be blocked.
+		if keyType == "secret" || keyType == "public" {
+			c.Next()
+			return
+		}
+
+		role := GetRole(c)
+		if _, ok := allowed[role]; !ok {
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
+				"error":   "insufficient_role",
+				"message": "Your role does not allow this action",
+			})
+			return
+		}
+		c.Next()
+	}
+}
+
+// GetOrgID extracts org ID from gin context.
 func GetOrgID(c *gin.Context) string {
 	orgID, _ := c.Get(ContextOrgID)
 	s, _ := orgID.(string)
+	return s
+}
+
+// GetUserID extracts user ID from gin context.
+func GetUserID(c *gin.Context) string {
+	userID, _ := c.Get(ContextUserID)
+	s, _ := userID.(string)
+	return s
+}
+
+// GetRole extracts RBAC role from gin context.
+func GetRole(c *gin.Context) string {
+	role, _ := c.Get(ContextRole)
+	s, _ := role.(string)
 	return s
 }

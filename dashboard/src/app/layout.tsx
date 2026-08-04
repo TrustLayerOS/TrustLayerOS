@@ -1,10 +1,9 @@
 import type { Metadata } from "next";
 import "./globals.css";
-import { Sidebar } from "@/components/layout/Sidebar";
-import { TopBar } from "@/components/layout/TopBar";
+import { AuthProvider } from "@/components/auth/AuthProvider";
 
 export const metadata: Metadata = {
-  title: "TrustLayer Dashboard",
+  title: "TrustLayer",
   description: "Trust infrastructure for the AI-native internet",
 };
 
@@ -15,14 +14,8 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" className="dark">
-      <body className="flex h-screen overflow-hidden bg-[#0a0a0b]">
-        <Sidebar />
-        <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
-          <TopBar />
-          <main className="flex-1 overflow-y-auto p-6">
-            {children}
-          </main>
-        </div>
+      <body className="min-h-screen bg-[#0a0a0b] text-[#fafafa] antialiased">
+        <AuthProvider>{children}</AuthProvider>
       </body>
     </html>
   );

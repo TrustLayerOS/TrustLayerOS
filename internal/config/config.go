@@ -37,8 +37,18 @@ type Config struct {
 	SessionTTLHours int `mapstructure:"SESSION_TTL_HOURS"`
 
 	// Event processing
-	EventBatchSize    int `mapstructure:"EVENT_BATCH_SIZE"`
-	EventWorkerCount  int `mapstructure:"EVENT_WORKER_COUNT"`
+	EventBatchSize   int `mapstructure:"EVENT_BATCH_SIZE"`
+	EventWorkerCount int `mapstructure:"EVENT_WORKER_COUNT"`
+
+	// SMTP / Mailpit
+	SMTPHost     string `mapstructure:"SMTP_HOST"`
+	SMTPPort     int    `mapstructure:"SMTP_PORT"`
+	SMTPFrom     string `mapstructure:"SMTP_FROM"`
+	SMTPUser     string `mapstructure:"SMTP_USER"`
+	SMTPPassword string `mapstructure:"SMTP_PASSWORD"`
+
+	// Dashboard URL (used in invitation emails)
+	DashboardURL string `mapstructure:"DASHBOARD_URL"`
 }
 
 func Load() (*Config, error) {
@@ -56,6 +66,10 @@ func Load() (*Config, error) {
 	v.SetDefault("SESSION_TTL_HOURS", 24)
 	v.SetDefault("EVENT_BATCH_SIZE", 100)
 	v.SetDefault("EVENT_WORKER_COUNT", 4)
+	v.SetDefault("SMTP_HOST", "localhost")
+	v.SetDefault("SMTP_PORT", 1025)
+	v.SetDefault("SMTP_FROM", "noreply@trustlayer.local")
+	v.SetDefault("DASHBOARD_URL", "http://localhost:3000")
 
 	// Read from .env file if present
 	v.SetConfigFile(".env")
