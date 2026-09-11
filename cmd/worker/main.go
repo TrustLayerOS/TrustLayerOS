@@ -15,6 +15,7 @@ import (
 	"github.com/trustlayer/trustlayeros/internal/config"
 	"github.com/trustlayer/trustlayeros/internal/db"
 	"github.com/trustlayer/trustlayeros/internal/domain"
+	"github.com/trustlayer/trustlayeros/internal/engine/modules"
 	"github.com/trustlayer/trustlayeros/internal/engine/risk"
 	"github.com/trustlayer/trustlayeros/internal/engine/trust"
 	"github.com/trustlayer/trustlayeros/internal/events"
@@ -56,7 +57,8 @@ func main() {
 	reputationSvc := reputation.NewService(pool)
 	trustScorer   := trust.NewScorer()
 	riskScorer    := risk.NewScorer()
-	chWriter       := analytics.NewWriter(cfg.ClickHouseURL, logger)
+	chWriter     := analytics.NewWriter(cfg.ClickHouseURL, logger)
+	moduleRunner := modules.NewRunner(cfg.MLServiceURL)
 
 	// Event handler: update session scores + write to ClickHouse
 	scoreUpdater := func(ctx context.Context, event *domain.Event) error {
@@ -86,7 +88,8 @@ func main() {
 
 		rep, _ := reputationSvc.Get(ctx, domain.ReputationEntityUser, sess.UserID)
 		trustScore := trustScorer.Score(evts, rep)
-		riskScore  := riskScorer.Score(evts, rep)
+		riskScore := riskScorer.Score(evts, rep)
+		_ = moduleRunner.Run(ctx, sess, evts, sess.Modules)
 
 		if err := sessionSvc.UpdateScores(ctx, event.SessionID, &trustScore, &riskScore); err != nil {
 			logger.Warn("updating session scores", zap.Error(err), zap.String("session_id", event.SessionID))

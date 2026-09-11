@@ -1,14 +1,8 @@
 """
 TrustLayer ML Inference Service
 
-FastAPI service that provides ML model inference for:
-- Deepfake detection
-- Fraud detection
-- Bot detection
-- Anomaly detection
-
-Models use heuristic implementations now; real trained models
-can be plugged in by replacing the _predict_* functions.
+Forensic detectors (deepfake / liveness / voice) plus heuristic
+fraud / bot / anomaly scorers. Not trained production CNNs.
 """
 
 import logging

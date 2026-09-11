@@ -1,18 +1,18 @@
 """
 ML inference endpoints.
 
-Each endpoint accepts feature vectors and returns model predictions.
-The current implementations use heuristic scoring — swap in real
-scikit-learn / ONNX / PyTorch models in the _model_* functions.
+Deepfake / liveness / voice use documented forensic scorers in detectors/.
+Fraud / bot / anomaly remain heuristic until Phase 7.
 """
 
-import math
-import statistics
 from typing import Optional
 
-import numpy as np
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
+
+from detectors.forensics import score_video
+from detectors.liveness import score_liveness
+from detectors.voice import score_voice
 
 router = APIRouter()
 
@@ -30,6 +30,9 @@ class DeepfakeResponse(BaseModel):
     deepfake_probability: float
     confidence: float
     status: str  # likely_real | suspicious | likely_deepfake
+    replay_risk: float = 0
+    reasons: list[str] = Field(default_factory=list)
+    implementation: str = "forensics-0.1.0"
 
 
 class FraudRequest(BaseModel):
@@ -98,15 +101,50 @@ class AnomalyResponse(BaseModel):
     confidence: float
 
 
+class LivenessRequest(BaseModel):
+    session_id: str = ""
+    challenge: str = ""
+    motion: dict = Field(default_factory=dict)
+    video_features: list[float] = Field(default_factory=list)
+    passed_client: bool = False
+
+
+class LivenessResponse(BaseModel):
+    liveness_score: float
+    passed: bool
+    replay_risk: float
+    confidence: float
+    reasons: list[str]
+    implementation: str = "forensics-0.1.0"
+
+
+class VoiceRequest(BaseModel):
+    session_id: str = ""
+    audio_features: list[float] = Field(default_factory=list)
+
+
+class VoiceResponse(BaseModel):
+    clone_probability: float
+    liveness_probability: float
+    confidence: float
+    reasons: list[str]
+    implementation: str = "forensics-0.1.0"
+
+
 # ─── Endpoints ────────────────────────────────────────────────────────────────
 
 
 @router.post("/deepfake", response_model=DeepfakeResponse)
 async def detect_deepfake(req: DeepfakeRequest) -> DeepfakeResponse:
-    """Detect whether media is synthetic/manipulated."""
-    prob = _model_deepfake(req.video_features, req.audio_features)
+    """Detect whether media is synthetic/manipulated (forensic features, not a CNN)."""
+    video_prob, replay, reasons = score_video(req.video_features)
+    clone = 0.0
+    if req.audio_features:
+        clone, _, voice_reasons = score_voice(req.audio_features)
+        reasons = list(reasons) + list(voice_reasons)
+    prob = min(1.0, max(video_prob, replay * 0.85, clone * 0.9))
     confidence = _feature_confidence(
-        len(req.video_features) + len(req.audio_features), min_for_high=20
+        len(req.video_features) + len(req.audio_features), min_for_high=16
     )
 
     if prob < 0.20:
@@ -120,6 +158,37 @@ async def detect_deepfake(req: DeepfakeRequest) -> DeepfakeResponse:
         deepfake_probability=round(prob, 4),
         confidence=round(confidence, 3),
         status=status,
+        replay_risk=round(replay, 4),
+        reasons=reasons,
+    )
+
+
+@router.post("/liveness", response_model=LivenessResponse)
+async def detect_liveness(req: LivenessRequest) -> LivenessResponse:
+    """Challenge-response liveness + replay check."""
+    score, passed, replay, reasons = score_liveness(
+        req.challenge, req.motion, req.video_features, req.passed_client
+    )
+    confidence = _feature_confidence(len(req.video_features) + len(req.motion), min_for_high=8)
+    return LivenessResponse(
+        liveness_score=score,
+        passed=passed,
+        replay_risk=replay,
+        confidence=round(confidence, 3),
+        reasons=reasons,
+    )
+
+
+@router.post("/voice", response_model=VoiceResponse)
+async def detect_voice(req: VoiceRequest) -> VoiceResponse:
+    """Clone vs live voice from spectral features."""
+    clone, live, reasons = score_voice(req.audio_features)
+    confidence = _feature_confidence(len(req.audio_features), min_for_high=6)
+    return VoiceResponse(
+        clone_probability=clone,
+        liveness_probability=live,
+        confidence=round(confidence, 3),
+        reasons=reasons,
     )
 
 
@@ -167,42 +236,19 @@ async def detect_anomaly(req: AnomalyRequest) -> AnomalyResponse:
 
 
 # ─── Model Implementations ────────────────────────────────────────────────────
-# These are heuristic placeholders. Replace with real model.predict() calls.
+# Fraud / bot / anomaly: heuristic placeholders until Phase 7.
+# Deepfake / liveness / voice: detectors/ (forensic), not these functions.
 
 
 def _model_deepfake(
     video_features: list[float], audio_features: list[float]
 ) -> float:
-    """
-    Heuristic deepfake scorer.
-    Real model: CNN on facial landmarks / spectrogram features.
-    """
-    if not video_features and not audio_features:
-        return 0.05  # no data — assume real
-
-    score = 0.05
-
-    if video_features:
-        arr = np.array(video_features)
-        # High variance in features can indicate artifacts
-        variance = float(np.var(arr)) if len(arr) > 1 else 0.0
-        # Clip variance contribution
-        score += min(0.4, variance * 0.1)
-
-        # Check for suspiciously uniform values (synthetic faces often have lower variance)
-        if variance < 0.001 and len(arr) > 5:
-            score += 0.3
-
+    """Back-compat wrapper — prefer score_video / score_voice."""
+    video_prob, replay, _ = score_video(video_features)
+    clone = 0.0
     if audio_features:
-        arr = np.array(audio_features)
-        variance = float(np.var(arr)) if len(arr) > 1 else 0.0
-        score += min(0.3, variance * 0.05)
-
-        # Perfect spectral uniformity = synthetic
-        if variance < 0.0001 and len(arr) > 5:
-            score += 0.25
-
-    return min(1.0, score)
+        clone, _, _ = score_voice(audio_features)
+    return min(1.0, max(video_prob, replay * 0.85, clone * 0.9))
 
 
 def _model_fraud(signals: dict) -> tuple[float, list[str]]:

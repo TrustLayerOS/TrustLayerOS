@@ -63,6 +63,14 @@ func (s *Scorer) extractComponents(events []*domain.Event, rep *domain.Reputatio
 			}
 		case domain.EventTypeVoiceVerified:
 			c.IdentityScore = math.Min(100, c.IdentityScore+8)
+		case domain.EventTypeLivenessPassed:
+			c.IdentityScore = math.Min(100, c.IdentityScore+15)
+		case domain.EventTypeLivenessFailed:
+			c.IdentityScore = math.Max(0, c.IdentityScore-30)
+			c.RiskPenalty += 20
+		case domain.EventTypeVoiceCloneRisk:
+			c.IdentityScore = math.Max(0, c.IdentityScore-20)
+			c.RiskPenalty += 15
 		case domain.EventTypeDeviceChange:
 			c.DeviceScore = math.Max(0, c.DeviceScore-20)
 			c.RiskPenalty += 10

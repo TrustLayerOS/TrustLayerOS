@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import useSWR from "swr";
 import { Zap, RefreshCw } from "lucide-react";
 import { ScoreRing } from "@/components/ui/ScoreRing";
@@ -95,7 +96,11 @@ export default function SessionsPage() {
                     key={s.id}
                     className="hover:bg-surface-2 transition-colors cursor-pointer"
                   >
-                    <td className="px-4 py-3 font-mono text-xs text-foreground">{s.id}</td>
+                    <td className="px-4 py-3 font-mono text-xs text-foreground">
+                      <Link href={`/sessions/${encodeURIComponent(s.id)}`} className="hover:underline">
+                        {s.id}
+                      </Link>
+                    </td>
                     <td className="px-4 py-3 text-xs text-muted-foreground">{s.user_id ?? "—"}</td>
                     <td className="px-4 py-3">
                       <Badge variant="gray">{s.type}</Badge>

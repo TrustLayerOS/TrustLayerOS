@@ -18,21 +18,24 @@ func NewEngine(db *pgxpool.Pool) *Engine {
 }
 
 // Evaluate runs all policies for an org and returns the highest-priority decision.
-func (e *Engine) Evaluate(ctx context.Context, orgID string, trust domain.TrustScore, risk domain.RiskScore) (domain.PolicyDecision, error) {
-	policies, err := e.loadPolicies(ctx, orgID)
-	if err != nil {
-		return e.defaultDecision(trust, risk), nil // fall back to defaults on error
+func (e *Engine) Evaluate(ctx context.Context, orgID string, trust domain.TrustScore, risk domain.RiskScore, signals ...domain.PolicySignals) (domain.PolicyDecision, error) {
+	var sig domain.PolicySignals
+	if len(signals) > 0 {
+		sig = signals[0]
 	}
 
-	// Append default system policies (lowest priority)
+	policies, err := e.loadPolicies(ctx, orgID)
+	if err != nil {
+		return e.defaultDecision(trust, risk, sig), nil
+	}
+
 	policies = append(policies, defaultPolicies()...)
 
-	// Evaluate in priority order
 	for _, pol := range policies {
 		if !pol.Enabled {
 			continue
 		}
-		if e.matches(pol, trust, risk) {
+		if e.matches(pol, trust, risk, sig) {
 			return domain.PolicyDecision{
 				Triggered:  true,
 				Action:     pol.Action,
@@ -51,11 +54,11 @@ func (e *Engine) Evaluate(ctx context.Context, orgID string, trust domain.TrustS
 	}, nil
 }
 
-func (e *Engine) matches(pol domain.Policy, trust domain.TrustScore, risk domain.RiskScore) bool {
+func (e *Engine) matches(pol domain.Policy, trust domain.TrustScore, risk domain.RiskScore, sig domain.PolicySignals) bool {
 	results := make([]bool, 0, len(pol.Conditions))
 
 	for _, cond := range pol.Conditions {
-		val := e.resolveField(cond.Field, trust, risk)
+		val := e.resolveField(cond.Field, trust, risk, sig)
 		results = append(results, e.evalCondition(val, cond.Operator, cond.Value))
 	}
 
@@ -86,7 +89,7 @@ func (e *Engine) matches(pol domain.Policy, trust domain.TrustScore, risk domain
 	return true
 }
 
-func (e *Engine) resolveField(field string, trust domain.TrustScore, risk domain.RiskScore) float64 {
+func (e *Engine) resolveField(field string, trust domain.TrustScore, risk domain.RiskScore, sig domain.PolicySignals) float64 {
 	switch field {
 	case "trust_score":
 		return trust.Score
@@ -100,6 +103,21 @@ func (e *Engine) resolveField(field string, trust domain.TrustScore, risk domain
 		return risk.Dimensions.BehaviorRisk
 	case "content_risk":
 		return risk.Dimensions.ContentRisk
+	case "human_probability":
+		if !sig.HasHuman {
+			return 1
+		}
+		return sig.HumanProbability
+	case "deepfake_risk":
+		if !sig.HasDeepfake {
+			return 0
+		}
+		return sig.DeepfakeRisk
+	case "integrity_score":
+		if !sig.HasIntegrity {
+			return 100
+		}
+		return sig.IntegrityScore
 	default:
 		return 0
 	}
@@ -167,10 +185,10 @@ func (e *Engine) buildReasons(pol domain.Policy, trust domain.TrustScore, risk d
 	}
 }
 
-func (e *Engine) defaultDecision(trust domain.TrustScore, risk domain.RiskScore) domain.PolicyDecision {
+func (e *Engine) defaultDecision(trust domain.TrustScore, risk domain.RiskScore, sig domain.PolicySignals) domain.PolicyDecision {
 	policies := defaultPolicies()
 	for _, pol := range policies {
-		if e.matches(pol, trust, risk) {
+		if e.matches(pol, trust, risk, sig) {
 			return domain.PolicyDecision{
 				Triggered:  true,
 				Action:     pol.Action,
@@ -189,6 +207,39 @@ func (e *Engine) defaultDecision(trust domain.TrustScore, risk domain.RiskScore)
 // defaultPolicies returns built-in system-level policies.
 func defaultPolicies() []domain.Policy {
 	return []domain.Policy{
+		{
+			ID:             "sys_deepfake_block",
+			Name:           "Block High Deepfake Risk",
+			Enabled:        true,
+			Priority:       990,
+			ConditionLogic: "AND",
+			Action:         domain.PolicyActionBlock,
+			Conditions: []domain.PolicyCondition{
+				{Field: "deepfake_risk", Operator: "gte", Value: float64(0.6)},
+			},
+		},
+		{
+			ID:             "sys_low_human_verify",
+			Name:           "Verify Low Human Probability",
+			Enabled:        true,
+			Priority:       995,
+			ConditionLogic: "AND",
+			Action:         domain.PolicyActionVerify,
+			Conditions: []domain.PolicyCondition{
+				{Field: "human_probability", Operator: "lt", Value: float64(0.45)},
+			},
+		},
+		{
+			ID:             "sys_integrity_review",
+			Name:           "Review Low Interview Integrity",
+			Enabled:        true,
+			Priority:       998,
+			ConditionLogic: "AND",
+			Action:         domain.PolicyActionReview,
+			Conditions: []domain.PolicyCondition{
+				{Field: "integrity_score", Operator: "lt", Value: float64(65)},
+			},
+		},
 		{
 			ID:             "sys_critical_block",
 			Name:           "Block Critical Risk",

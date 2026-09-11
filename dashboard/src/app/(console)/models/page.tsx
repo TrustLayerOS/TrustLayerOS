@@ -137,7 +137,13 @@ export default function ModelsPage() {
                       </span>
                       <Badge variant={statusVariant(v.status)}>{v.status}</Badge>
                       {v.implementation && (
-                        <span className="badge badge-gray">{v.implementation}</span>
+                        <span className="badge badge-gray">
+                          {v.implementation === "heuristic"
+                            ? "heuristic / research"
+                            : v.implementation === "forensics"
+                              ? "forensics (not a trained CNN)"
+                              : v.implementation}
+                        </span>
                       )}
                       {v.traffic_weight > 0 && (
                         <span className="text-xs text-muted flex items-center gap-1">

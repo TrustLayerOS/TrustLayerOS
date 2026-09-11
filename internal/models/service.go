@@ -60,25 +60,19 @@ func NewService(db *pgxpool.Pool, mlServiceURL string) *Service {
 	}
 }
 
-// EnsureDefaults seeds the four heuristic detectors shipped with the ML service
-// when the registry is empty. Metrics stay null until a real evaluation runs.
+// EnsureDefaults upserts forensic + heuristic detectors.
+// Heuristic rows are labeled research, never "production ML".
 func (s *Service) EnsureDefaults(ctx context.Context) error {
-	var count int
-	if err := s.db.QueryRow(ctx, `SELECT COUNT(*) FROM model_registry`).Scan(&count); err != nil {
-		return err
-	}
-	if count > 0 {
-		return nil
-	}
-
 	now := time.Now().UTC()
 	defaults := []struct {
-		name, version, impl string
+		name, version, impl, status string
 	}{
-		{"fraud_detector", "heuristic-0.1.0", "heuristic"},
-		{"bot_detector", "heuristic-0.1.0", "heuristic"},
-		{"deepfake_detector", "heuristic-0.1.0", "heuristic"},
-		{"anomaly_detector", "heuristic-0.1.0", "heuristic"},
+		{"fraud_detector", "heuristic-0.1.0", "heuristic", "research"},
+		{"bot_detector", "heuristic-0.1.0", "heuristic", "research"},
+		{"anomaly_detector", "heuristic-0.1.0", "heuristic", "research"},
+		{"deepfake_detector", "forensics-0.1.0", "forensics", "active"},
+		{"liveness_detector", "forensics-0.1.0", "forensics", "active"},
+		{"voice_detector", "forensics-0.1.0", "forensics", "active"},
 	}
 
 	for _, d := range defaults {
@@ -87,16 +81,24 @@ func (s *Service) EnsureDefaults(ctx context.Context) error {
 			INSERT INTO model_registry (
 				id, name, version, status, traffic_weight,
 				parameters, deployed_by, created_at, deployed_at, artifact_path
-			) VALUES ($1, $2, $3, 'production', 100, $4::jsonb, 'system', $5, $5, $6)
-			ON CONFLICT (name, version) DO NOTHING`,
-			id, d.name, d.version,
-			fmt.Sprintf(`{"implementation":%q,"source":"ml_service"}`, d.impl),
+			) VALUES ($1, $2, $3, $4, 100, $5::jsonb, 'system', $6, $6, $7)
+			ON CONFLICT (name, version) DO UPDATE SET
+				status = EXCLUDED.status,
+				parameters = EXCLUDED.parameters`,
+			id, d.name, d.version, d.status,
+			fmt.Sprintf(`{"implementation":%q,"source":"ml_service","label":"not trained CNN"}`, d.impl),
 			now, "ml://"+d.name,
 		)
 		if err != nil {
 			return fmt.Errorf("seeding %s: %w", d.name, err)
 		}
 	}
+
+	_, _ = s.db.Exec(ctx, `
+		UPDATE model_registry
+		SET status = 'research'
+		WHERE version LIKE 'heuristic-%' AND status = 'production'
+	`)
 	return nil
 }
 

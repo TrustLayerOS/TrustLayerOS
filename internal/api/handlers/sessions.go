@@ -9,46 +9,34 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/trustlayer/trustlayeros/internal/api/middleware"
 	"github.com/trustlayer/trustlayeros/internal/domain"
-	"github.com/trustlayer/trustlayeros/internal/engine/policy"
-	"github.com/trustlayer/trustlayeros/internal/engine/risk"
-	"github.com/trustlayer/trustlayeros/internal/engine/trust"
+	"github.com/trustlayer/trustlayeros/internal/engine/evaluate"
 	"github.com/trustlayer/trustlayeros/internal/events"
-	"github.com/trustlayer/trustlayeros/internal/reputation"
 	"github.com/trustlayer/trustlayeros/internal/session"
 	"github.com/trustlayer/trustlayeros/internal/webhook"
 )
 
 // SessionHandler handles session lifecycle endpoints.
 type SessionHandler struct {
-	sessionSvc    *session.Service
-	eventsSvc     *events.Service
-	trustScorer   *trust.Scorer
-	riskScorer    *risk.Scorer
-	policyEngine  *policy.Engine
-	reputationSvc *reputation.Service
-	webhookSvc    *webhook.Service
-	db            *pgxpool.Pool
+	sessionSvc *session.Service
+	eventsSvc  *events.Service
+	evaluator  *evaluate.Service
+	webhookSvc *webhook.Service
+	db         *pgxpool.Pool
 }
 
 func NewSessionHandler(
 	sessionSvc *session.Service,
 	eventsSvc *events.Service,
-	trustScorer *trust.Scorer,
-	riskScorer *risk.Scorer,
-	policyEngine *policy.Engine,
-	reputationSvc *reputation.Service,
+	evaluator *evaluate.Service,
 	webhookSvc *webhook.Service,
 	db *pgxpool.Pool,
 ) *SessionHandler {
 	return &SessionHandler{
-		sessionSvc:    sessionSvc,
-		eventsSvc:     eventsSvc,
-		trustScorer:   trustScorer,
-		riskScorer:    riskScorer,
-		policyEngine:  policyEngine,
-		reputationSvc: reputationSvc,
-		webhookSvc:    webhookSvc,
-		db:            db,
+		sessionSvc: sessionSvc,
+		eventsSvc:  eventsSvc,
+		evaluator:  evaluator,
+		webhookSvc: webhookSvc,
+		db:         db,
 	}
 }
 
@@ -179,52 +167,20 @@ func (h *SessionHandler) CompleteSession(c *gin.Context) {
 	}
 
 	evts, _ := h.eventsSvc.GetBySession(ctx, sessionID)
-	rep, _ := h.reputationSvc.Get(ctx, domain.ReputationEntityUser, sess.UserID)
+	result := h.evaluator.Run(ctx, orgID, sess, evts, sess.Modules)
 
-	trustScore := h.trustScorer.Score(evts, rep)
-	riskScore := h.riskScorer.Score(evts, rep)
-	decision, _ := h.policyEngine.Evaluate(ctx, orgID, trustScore, riskScore)
-
-	result := buildEvaluationResult(sess, trustScore, riskScore, decision)
-	_ = h.sessionSvc.UpdateScores(ctx, sessionID, &trustScore, &riskScore)
-	_ = h.reputationSvc.AdjustAfterSession(ctx, sess.UserID, trustScore.Score, riskScore.Score)
+	_ = h.sessionSvc.UpdateScores(ctx, sessionID, &result.TrustScore, &result.RiskScore)
+	if h.evaluator.Reputation != nil && sess.UserID != "" {
+		_ = h.evaluator.Reputation.AdjustAfterSession(ctx, sess.UserID, result.TrustScore.Score, result.RiskScore.Score)
+	}
 
 	h.webhookSvc.Dispatch(ctx, orgID, "session.completed", map[string]interface{}{
-		"session_id":  sessionID,
-		"trust_score": trustScore.Score,
-		"risk_score":  riskScore.Score,
+		"session_id":         sessionID,
+		"trust_score":        result.TrustScore.Score,
+		"risk_score":         result.RiskScore.Score,
+		"human_probability":  result.HumanProbability,
+		"recommendation":     result.Recommendation,
 	})
 
 	c.JSON(http.StatusOK, result)
-}
-
-func buildEvaluationResult(sess *domain.Session, ts domain.TrustScore, rs domain.RiskScore, decision domain.PolicyDecision) domain.EvaluationResult {
-	rec := domainRecommendation(decision.Action)
-	explanation := append([]string{}, ts.Reasons...)
-	if len(rs.PrimaryFactors) > 0 {
-		explanation = append(explanation, rs.PrimaryFactors...)
-	}
-	return domain.EvaluationResult{
-		SessionID:      sess.ID,
-		TrustScore:     ts,
-		RiskScore:      rs,
-		Recommendation: rec,
-		Explanation:    explanation,
-		PolicyActions:  []domain.PolicyAction{decision.Action},
-	}
-}
-
-func domainRecommendation(action domain.PolicyAction) domain.Recommendation {
-	switch action {
-	case domain.PolicyActionBlock:
-		return domain.RecommendationBlock
-	case domain.PolicyActionVerify:
-		return domain.RecommendationVerify
-	case domain.PolicyActionReview:
-		return domain.RecommendationReview
-	case domain.PolicyActionAlert:
-		return domain.RecommendationMonitor
-	default:
-		return domain.RecommendationAllow
-	}
 }

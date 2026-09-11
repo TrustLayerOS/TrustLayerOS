@@ -99,6 +99,12 @@ const (
 	EventTypeBrowserChanged     EventType = "browser_changed"
 	EventTypeSessionStarted     EventType = "session_started"
 	EventTypeSessionEnded       EventType = "session_ended"
+	EventTypeLivenessStarted    EventType = "liveness_challenge_started"
+	EventTypeLivenessPassed     EventType = "liveness_challenge_passed"
+	EventTypeLivenessFailed     EventType = "liveness_challenge_failed"
+	EventTypeFaceFrame          EventType = "face_frame"
+	EventTypeVoiceLiveness      EventType = "voice_liveness"
+	EventTypeVoiceCloneRisk     EventType = "voice_clone_risk"
 	EventTypeCustom             EventType = "custom"
 )
 
@@ -183,13 +189,36 @@ const (
 )
 
 type EvaluationResult struct {
-	SessionID      string         `json:"session_id"`
-	TrustScore     TrustScore     `json:"trust_score"`
-	RiskScore      RiskScore      `json:"risk_score"`
-	Recommendation Recommendation `json:"recommendation"`
-	Explanation    []string       `json:"explanation"`
-	PolicyActions  []PolicyAction `json:"policy_actions,omitempty"`
-	CreatedAt      time.Time      `json:"created_at"`
+	SessionID        string             `json:"session_id"`
+	HumanProbability float64            `json:"human_probability"`
+	DeepfakeRisk     float64            `json:"deepfake_risk"`
+	IntegrityScore   float64            `json:"integrity_score"`
+	Recommendation   Recommendation     `json:"recommendation"`
+	Reasons          []string           `json:"reasons"`
+	Confidence       float64            `json:"confidence"`
+	TrustScore       TrustScore         `json:"trust_score"`
+	RiskScore        RiskScore          `json:"risk_score"`
+	Explanation      []string           `json:"explanation"`
+	PolicyActions    []PolicyAction     `json:"policy_actions,omitempty"`
+	Modules          EvaluationModules  `json:"modules"`
+	CreatedAt        time.Time          `json:"created_at"`
+}
+
+// EvaluationModules is the typed module block returned by POST /v1/evaluate.
+type EvaluationModules struct {
+	Interview *InterviewIntegrityResult `json:"interview,omitempty"`
+	Deepfake  *DeepfakeResult           `json:"deepfake,omitempty"`
+	Bot       *BotResult                `json:"bot,omitempty"`
+}
+
+// PolicySignals are optional wedge scores the policy engine can key off.
+type PolicySignals struct {
+	HumanProbability float64
+	DeepfakeRisk     float64
+	IntegrityScore   float64
+	HasHuman         bool
+	HasDeepfake      bool
+	HasIntegrity     bool
 }
 
 // ─── Policy ───────────────────────────────────────────────────────────────────
@@ -306,9 +335,13 @@ type BotResult struct {
 }
 
 type DeepfakeResult struct {
-	DeepfakeProbability float64 `json:"deepfake_probability"`
-	Confidence          float64 `json:"confidence"`
-	Status              string  `json:"status"` // likely_real, suspicious, likely_deepfake
+	DeepfakeProbability float64  `json:"deepfake_probability"`
+	Confidence          float64  `json:"confidence"`
+	Status              string   `json:"status"` // likely_real, suspicious, likely_deepfake
+	ReplayRisk          float64  `json:"replay_risk,omitempty"`
+	VoiceCloneRisk      float64  `json:"voice_clone_risk,omitempty"`
+	LivenessPassed      *bool    `json:"liveness_passed,omitempty"`
+	Reasons             []string `json:"reasons,omitempty"`
 }
 
 type InterviewIntegrityResult struct {

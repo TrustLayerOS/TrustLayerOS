@@ -1,116 +1,184 @@
 package deepfake
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"math"
-	"net/http"
-	"time"
 
 	"github.com/trustlayer/trustlayeros/internal/domain"
+	"github.com/trustlayer/trustlayeros/internal/eventdata"
+	"github.com/trustlayer/trustlayeros/internal/mlclient"
 )
 
-type mlDeepfakeRequest struct {
-	AudioFeatures []float64 `json:"audio_features"`
-	VideoFeatures []float64 `json:"video_features"`
-	SessionID     string    `json:"session_id"`
-}
-
-type mlDeepfakeResponse struct {
-	DeepfakeProbability float64 `json:"deepfake_probability"`
-	Confidence          float64 `json:"confidence"`
-}
-
-// Evaluate computes a deepfake probability for the session.
-// It first checks events for embedded signals, then optionally calls the ML service.
+// Evaluate computes a deepfake / replay / voice-clone probability for the session.
+// Feature vectors from face_frame / audio events are sent to the ML service when configured.
 func Evaluate(ctx context.Context, session *domain.Session, events []*domain.Event, mlServiceURL string) domain.DeepfakeResult {
-	// Check if deepfake signals are already in the event stream
-	var maxDeepfakeProb float64
-	var mlCalled bool
+	client := mlclient.New(mlServiceURL)
+	sessionID := ""
+	if session != nil {
+		sessionID = session.ID
+	}
+
+	var (
+		maxDeepfakeProb float64
+		replayRisk      float64
+		voiceClone      float64
+		mlCalled        bool
+		reasons         []string
+		videoFeat       []float64
+		audioFeat       []float64
+		livenessPassed  *bool
+	)
 
 	for _, ev := range events {
-		if ev.Type == domain.EventTypeDeepfakeDetected {
-			if prob, ok := ev.Data["probability"].(float64); ok {
+		if ev.Data == nil {
+			continue
+		}
+		switch ev.Type {
+		case domain.EventTypeDeepfakeDetected:
+			if prob, ok := eventdata.Float(ev.Data["probability"]); ok {
 				maxDeepfakeProb = math.Max(maxDeepfakeProb, prob)
 				mlCalled = true
+				reasons = append(reasons, "deepfake_event")
 			}
-		}
-		// Extract audio/video feature arrays if present
-		if ev.Type == domain.EventTypeFaceMatchCompleted || ev.Type == domain.EventTypeVoiceVerified {
-			if features, ok := ev.Data["ml_features"].([]float64); ok && len(features) > 0 {
-				result := callMLService(ctx, mlServiceURL, session.ID, features, nil)
-				if result != nil {
-					maxDeepfakeProb = math.Max(maxDeepfakeProb, result.DeepfakeProbability)
-					mlCalled = true
-				}
+			if feat := eventdata.Floats(ev.Data["ml_features"]); len(feat) > 0 {
+				videoFeat = feat
 			}
+
+		case domain.EventTypeFaceFrame, domain.EventTypeFaceMatchCompleted:
+			if feat := eventdata.Floats(ev.Data["ml_features"]); len(feat) > 0 {
+				videoFeat = feat
+			}
+
+		case domain.EventTypeVoiceLiveness, domain.EventTypeVoiceVerified:
+			if feat := eventdata.Floats(ev.Data["ml_features"]); len(feat) > 0 {
+				audioFeat = feat
+			}
+
+		case domain.EventTypeVoiceCloneRisk:
+			if prob, ok := eventdata.Float(ev.Data["probability"]); ok {
+				voiceClone = math.Max(voiceClone, prob)
+				reasons = append(reasons, "voice_clone_signal")
+			}
+			if feat := eventdata.Floats(ev.Data["ml_features"]); len(feat) > 0 {
+				audioFeat = feat
+			}
+
+		case domain.EventTypeLivenessPassed:
+			v := true
+			livenessPassed = &v
+
+		case domain.EventTypeLivenessFailed:
+			v := false
+			livenessPassed = &v
+			reasons = append(reasons, "liveness_failed")
 		}
 	}
 
-	// If no ML calls were possible, use heuristic from available signals
+	if len(videoFeat) > 0 || len(audioFeat) > 0 {
+		if resp, err := client.Deepfake(ctx, mlclient.DeepfakeRequest{
+			SessionID:     sessionID,
+			VideoFeatures: videoFeat,
+			AudioFeatures: audioFeat,
+		}); err == nil && resp != nil {
+			maxDeepfakeProb = math.Max(maxDeepfakeProb, resp.DeepfakeProbability)
+			replayRisk = math.Max(replayRisk, resp.ReplayRisk)
+			reasons = append(reasons, resp.Reasons...)
+			mlCalled = true
+		}
+	}
+
+	if len(audioFeat) > 0 {
+		if resp, err := client.Voice(ctx, mlclient.VoiceRequest{
+			SessionID:     sessionID,
+			AudioFeatures: audioFeat,
+		}); err == nil && resp != nil {
+			voiceClone = math.Max(voiceClone, resp.CloneProbability)
+			reasons = append(reasons, resp.Reasons...)
+			mlCalled = true
+		}
+	}
+
+	// Challenge-aware liveness from the last passed/failed event + motion payload.
+	if motion := lastLivenessMotion(events); motion != nil {
+		passedClient := false
+		if livenessPassed != nil {
+			passedClient = *livenessPassed
+		}
+		if resp, err := client.Liveness(ctx, mlclient.LivenessRequest{
+			SessionID:     sessionID,
+			Challenge:     motion.challenge,
+			Motion:        motion.data,
+			VideoFeatures: videoFeat,
+			PassedClient:  passedClient,
+		}); err == nil && resp != nil {
+			replayRisk = math.Max(replayRisk, resp.ReplayRisk)
+			reasons = append(reasons, resp.Reasons...)
+			p := resp.Passed
+			livenessPassed = &p
+			if !resp.Passed {
+				maxDeepfakeProb = math.Max(maxDeepfakeProb, 0.55)
+			}
+			mlCalled = true
+		}
+	}
+
 	if !mlCalled {
 		maxDeepfakeProb = heuristicEstimate(events)
+		if maxDeepfakeProb > 0.2 {
+			reasons = append(reasons, "heuristic_media_estimate")
+		}
 	}
 
-	status := classifyDeepfake(maxDeepfakeProb)
-	confidence := 0.85
+	combined := math.Max(maxDeepfakeProb, replayRisk*0.85)
+	combined = math.Max(combined, voiceClone*0.9)
+
+	confidence := 0.82
 	if !mlCalled {
-		confidence = 0.55 // lower confidence for heuristic
+		confidence = 0.45
+	}
+	if len(events) == 0 {
+		confidence = 0.20
+		combined = 0.08
+		reasons = append(reasons, "insufficient_signals")
 	}
 
+	status := classifyDeepfake(combined)
 	return domain.DeepfakeResult{
-		DeepfakeProbability: math.Round(maxDeepfakeProb*1000) / 1000,
+		DeepfakeProbability: math.Round(combined*1000) / 1000,
 		Confidence:          confidence,
 		Status:              status,
+		ReplayRisk:          math.Round(replayRisk*1000) / 1000,
+		VoiceCloneRisk:      math.Round(voiceClone*1000) / 1000,
+		LivenessPassed:      livenessPassed,
+		Reasons:             unique(reasons),
 	}
 }
 
-func callMLService(ctx context.Context, baseURL, sessionID string, videoFeatures, audioFeatures []float64) *mlDeepfakeResponse {
-	if baseURL == "" {
-		return nil
-	}
+type livenessMotion struct {
+	challenge string
+	data      map[string]interface{}
+}
 
-	reqBody := mlDeepfakeRequest{
-		SessionID:     sessionID,
-		VideoFeatures: videoFeatures,
-		AudioFeatures: audioFeatures,
+func lastLivenessMotion(events []*domain.Event) *livenessMotion {
+	var found *livenessMotion
+	for _, ev := range events {
+		if ev.Type != domain.EventTypeLivenessPassed && ev.Type != domain.EventTypeLivenessFailed && ev.Type != domain.EventTypeLivenessStarted {
+			continue
+		}
+		ch, _ := eventdata.String(ev.Data["challenge"])
+		found = &livenessMotion{challenge: ch, data: ev.Data}
 	}
-	body, err := json.Marshal(reqBody)
-	if err != nil {
-		return nil
-	}
-
-	httpClient := &http.Client{Timeout: 3 * time.Second}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+"/ml/deepfake", bytes.NewReader(body))
-	if err != nil {
-		return nil
-	}
-	req.Header.Set("Content-Type", "application/json")
-
-	resp, err := httpClient.Do(req)
-	if err != nil {
-		return nil
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return nil
-	}
-
-	var result mlDeepfakeResponse
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		return nil
-	}
-	return &result
+	return found
 }
 
 func heuristicEstimate(events []*domain.Event) float64 {
-	prob := 0.05 // default: likely real
+	prob := 0.05
 	for _, ev := range events {
 		switch ev.Type {
 		case domain.EventTypeDeepfakeDetected:
 			prob = math.Min(1.0, prob+0.5)
+		case domain.EventTypeLivenessFailed:
+			prob = math.Min(1.0, prob+0.35)
 		case domain.EventTypeSuspiciousActivity:
 			if _, ok := ev.Data["video_artifact"].(bool); ok {
 				prob = math.Min(1.0, prob+0.2)
@@ -131,4 +199,15 @@ func classifyDeepfake(prob float64) string {
 	}
 }
 
-
+func unique(in []string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, s := range in {
+		if s == "" || seen[s] {
+			continue
+		}
+		seen[s] = true
+		out = append(out, s)
+	}
+	return out
+}

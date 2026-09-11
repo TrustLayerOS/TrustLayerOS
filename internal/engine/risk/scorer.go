@@ -87,6 +87,17 @@ func (s *Scorer) extractDimensions(events []*domain.Event, rep *domain.Reputatio
 				dims.ContentRisk = math.Min(100, dims.ContentRisk+60)
 			}
 
+		case domain.EventTypeLivenessFailed:
+			dims.IdentityRisk = math.Min(100, dims.IdentityRisk+40)
+			dims.ContentRisk = math.Min(100, dims.ContentRisk+25)
+
+		case domain.EventTypeVoiceCloneRisk:
+			if prob, ok := ev.Data["probability"].(float64); ok {
+				dims.ContentRisk = math.Min(100, dims.ContentRisk+prob*70)
+			} else {
+				dims.ContentRisk = math.Min(100, dims.ContentRisk+40)
+			}
+
 		case domain.EventTypeAIAssistanceSignal:
 			if prob, ok := ev.Data["probability"].(float64); ok {
 				dims.ContentRisk = math.Min(100, dims.ContentRisk+prob*50)

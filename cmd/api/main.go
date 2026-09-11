@@ -19,6 +19,8 @@ import (
 	"github.com/trustlayer/trustlayeros/internal/compliance"
 	"github.com/trustlayer/trustlayeros/internal/config"
 	"github.com/trustlayer/trustlayeros/internal/db"
+	"github.com/trustlayer/trustlayeros/internal/engine/evaluate"
+	"github.com/trustlayer/trustlayeros/internal/engine/modules"
 	"github.com/trustlayer/trustlayeros/internal/engine/policy"
 	"github.com/trustlayer/trustlayeros/internal/engine/risk"
 	"github.com/trustlayer/trustlayeros/internal/engine/trust"
@@ -83,6 +85,9 @@ func main() {
 	analyticsQuery := analytics.NewQueryService(pool)
 	modelsSvc      := models.NewService(pool, cfg.MLServiceURL)
 
+	moduleRunner  := modules.NewRunner(cfg.MLServiceURL)
+	evaluator     := evaluate.New(trustScorer, riskScorer, policyEngine, reputationSvc, moduleRunner)
+
 	_ = replaySvc // used by middleware in production
 
 	if err := modelsSvc.EnsureDefaults(ctx); err != nil {
@@ -91,17 +96,16 @@ func main() {
 
 	// ── Handlers ──────────────────────────────────────────────────────────────
 	sessionHandler := handlers.NewSessionHandler(
-		sessionSvc, eventsSvc, trustScorer, riskScorer,
-		policyEngine, reputationSvc, webhookSvc, pool,
+		sessionSvc, eventsSvc, evaluator, webhookSvc, pool,
 	)
 	eventHandler      := handlers.NewEventHandler(eventsSvc)
-	trustHandler      := handlers.NewTrustHandler(sessionSvc, eventsSvc, trustScorer, riskScorer, policyEngine, reputationSvc)
+	trustHandler      := handlers.NewTrustHandler(sessionSvc, eventsSvc, trustScorer, riskScorer, reputationSvc, evaluator)
 	webhookHandler    := handlers.NewWebhookHandler(webhookSvc)
 	policyHandler     := handlers.NewPolicyHandler(pool)
 	authHandler       := handlers.NewAuthHandler(apiKeySvc, jwtSvc, pool)
 	accountHandler    := handlers.NewAccountHandler(userSvc, mailer, cfg.DashboardURL, logger)
 	orgHandler        := handlers.NewOrgHandler(userSvc, mailer, cfg.DashboardURL, logger)
-	streamHandler     := handlers.NewStreamHandler(sessionSvc, eventsSvc, trustScorer, riskScorer, policyEngine, reputationSvc)
+	streamHandler     := handlers.NewStreamHandler(sessionSvc, eventsSvc, evaluator)
 	alertHandler      := handlers.NewAlertHandler(alertSvc)
 	complianceHandler := handlers.NewComplianceHandler(complianceSvc, auditLogger)
 	analyticsHandler  := handlers.NewAnalyticsHandler(analyticsQuery)

@@ -50,6 +50,12 @@ export function statusVariant(status: string): Variant {
       return "blue";
     case "production":
       return "green";
+    case "active":
+      return "green";
+    case "research":
+      return "yellow";
+    case "heuristic":
+      return "yellow";
     case "canary":
       return "yellow";
     case "staging":

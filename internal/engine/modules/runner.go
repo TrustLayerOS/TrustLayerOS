@@ -1,0 +1,202 @@
+package modules
+
+import (
+	"context"
+	"math"
+	"strings"
+
+	"github.com/trustlayer/trustlayeros/internal/domain"
+	"github.com/trustlayer/trustlayeros/internal/mlclient"
+	"github.com/trustlayer/trustlayeros/internal/modules/bot"
+	"github.com/trustlayer/trustlayeros/internal/modules/deepfake"
+	"github.com/trustlayer/trustlayeros/internal/modules/interview"
+)
+
+// Runner executes shield modules requested on evaluate.
+type Runner struct {
+	ML *mlclient.Client
+}
+
+func NewRunner(mlServiceURL string) *Runner {
+	return &Runner{ML: mlclient.New(mlServiceURL)}
+}
+
+// Bundle is the combined module output plus derived top-level scores.
+type Bundle struct {
+	Interview        *domain.InterviewIntegrityResult
+	Deepfake         *domain.DeepfakeResult
+	Bot              *domain.BotResult
+	HumanProbability float64
+	DeepfakeRisk     float64
+	IntegrityScore   float64
+	Reasons          []string
+	Confidence       float64
+	RanInterview     bool
+	RanDeepfake      bool
+	RanBot           bool
+}
+
+// ResolveNames maps historical session module names onto real packages.
+func ResolveNames(names []string) []string {
+	if len(names) == 0 {
+		return []string{"interview", "deepfake", "bot"}
+	}
+	seen := map[string]bool{}
+	var out []string
+	for _, raw := range names {
+		name := canonicalModule(raw)
+		if name == "" || seen[name] {
+			continue
+		}
+		seen[name] = true
+		out = append(out, name)
+	}
+	if len(out) == 0 {
+		return []string{"interview", "deepfake", "bot"}
+	}
+	return out
+}
+
+func canonicalModule(name string) string {
+	switch strings.ToLower(strings.TrimSpace(name)) {
+	case "interview", "identity", "ai_detection", "behavior":
+		return "interview"
+	case "deepfake", "ai_detection_media":
+		return "deepfake"
+	case "bot", "bot_detection":
+		return "bot"
+	case "anomaly", "fraud", "spam", "marketplace", "agent":
+		// Phase 1 does not run these; ignore rather than fail evaluate.
+		return ""
+	default:
+		return ""
+	}
+}
+
+// Run executes the requested modules. requested may be empty — session defaults / aliases are used.
+func (r *Runner) Run(ctx context.Context, session *domain.Session, events []*domain.Event, requested []string) Bundle {
+	names := requested
+	if len(names) == 0 && session != nil {
+		names = session.Modules
+	}
+	names = ResolveNames(names)
+
+	b := Bundle{}
+	mlURL := ""
+	if r != nil && r.ML != nil {
+		mlURL = r.ML.BaseURL
+	}
+
+	for _, name := range names {
+		switch name {
+		case "interview":
+			res := interview.Evaluate(session, events)
+			b.Interview = &res
+			b.RanInterview = true
+			b.IntegrityScore = res.IntegrityScore
+		case "deepfake":
+			res := deepfake.Evaluate(ctx, session, events, mlURL)
+			b.Deepfake = &res
+			b.RanDeepfake = true
+			b.DeepfakeRisk = res.DeepfakeProbability
+		case "bot":
+			res := bot.Evaluate(session, events)
+			b.Bot = &res
+			b.RanBot = true
+		}
+	}
+
+	b.HumanProbability, b.Confidence, b.Reasons = deriveHuman(b, events)
+	return b
+}
+
+// deriveHuman combines bot inverse, interview identity, and (1 − deepfake).
+// This is a documented weighted blend, not a trained personhood model.
+func deriveHuman(b Bundle, events []*domain.Event) (human, confidence float64, reasons []string) {
+	if len(events) == 0 {
+		return 0.40, 0.20, []string{"insufficient_signals"}
+	}
+
+	botHuman := 0.70
+	if b.Bot != nil {
+		botHuman = b.Bot.HumanProbability
+		reasons = append(reasons, b.Bot.Signals...)
+	}
+
+	identity := 0.55
+	if b.Interview != nil {
+		identity = b.Interview.IdentityConsistency / 100.0
+		reasons = append(reasons, b.Interview.RiskFactors...)
+	}
+
+	realMedia := 0.80
+	if b.Deepfake != nil {
+		realMedia = 1.0 - b.Deepfake.DeepfakeProbability
+		reasons = append(reasons, b.Deepfake.Reasons...)
+		if b.Deepfake.LivenessPassed != nil && *b.Deepfake.LivenessPassed {
+			reasons = append(reasons, "liveness_passed")
+		}
+	}
+
+	human = botHuman*0.40 + identity*0.35 + realMedia*0.25
+
+	livenessFailed := false
+	livenessPassed := false
+	for _, ev := range events {
+		switch ev.Type {
+		case domain.EventTypeLivenessFailed:
+			livenessFailed = true
+		case domain.EventTypeLivenessPassed:
+			livenessPassed = true
+		}
+	}
+	if livenessFailed {
+		human = math.Min(human, 0.35)
+		reasons = append(reasons, "liveness_failed")
+	}
+	if livenessPassed && !contains(reasons, "liveness_passed") {
+		reasons = append(reasons, "liveness_passed")
+	}
+
+	if len(events) < 3 {
+		human = math.Min(human, 0.45)
+		confidence = 0.25
+		reasons = append(reasons, "low_signal_volume")
+	} else {
+		confidence = math.Min(0.92, 0.40+float64(len(events))*0.03)
+		if b.Deepfake != nil {
+			confidence = math.Min(confidence, b.Deepfake.Confidence)
+		}
+		if b.Bot != nil {
+			confidence = math.Min(confidence, b.Bot.Confidence)
+		}
+	}
+
+	human = math.Max(0, math.Min(1, human))
+	human = math.Round(human*1000) / 1000
+	confidence = math.Round(confidence*100) / 100
+	reasons = uniquePreserve(reasons)
+	return human, confidence, reasons
+}
+
+func contains(xs []string, want string) bool {
+	for _, x := range xs {
+		if x == want {
+			return true
+		}
+	}
+	return false
+}
+
+func uniquePreserve(in []string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, s := range in {
+		if s == "" || seen[s] {
+			continue
+		}
+		seen[s] = true
+		out = append(out, s)
+	}
+	return out
+}

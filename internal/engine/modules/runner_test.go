@@ -1,0 +1,98 @@
+package modules
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/trustlayer/trustlayeros/internal/domain"
+	"github.com/trustlayer/trustlayeros/internal/modules/interview"
+)
+
+func TestResolveNamesAliases(t *testing.T) {
+	got := ResolveNames([]string{"identity", "ai_detection", "behavior", "bot_detection", "deepfake"})
+	want := map[string]bool{"interview": true, "bot": true, "deepfake": true}
+	if len(got) != 3 {
+		t.Fatalf("expected 3 canonical modules, got %v", got)
+	}
+	for _, n := range got {
+		if !want[n] {
+			t.Fatalf("unexpected module %s in %v", n, got)
+		}
+	}
+}
+
+func TestEmptyEventsLowConfidenceNotFakeHuman(t *testing.T) {
+	r := NewRunner("")
+	sess := &domain.Session{ID: "sess_empty", Type: domain.SessionTypeInterview}
+	b := r.Run(context.Background(), sess, nil, []string{"interview", "deepfake", "bot"})
+
+	if b.HumanProbability >= 0.5 {
+		t.Fatalf("empty events should not look like a verified human, got %v", b.HumanProbability)
+	}
+	if b.Confidence >= 0.4 {
+		t.Fatalf("empty events should have low confidence, got %v", b.Confidence)
+	}
+	if !contains(b.Reasons, "insufficient_signals") {
+		t.Fatalf("expected insufficient_signals, got %v", b.Reasons)
+	}
+	if b.Interview == nil || b.Deepfake == nil || b.Bot == nil {
+		t.Fatalf("all phase-1 modules should run, got interview=%v deepfake=%v bot=%v", b.Interview, b.Deepfake, b.Bot)
+	}
+}
+
+func TestInterviewWindowSwitchHeavyFlags(t *testing.T) {
+	events := make([]*domain.Event, 0, 12)
+	now := time.Now().UTC()
+	for i := 0; i < 12; i++ {
+		events = append(events, &domain.Event{
+			Type:      domain.EventTypeWindowSwitch,
+			Timestamp: now,
+			Data:      map[string]interface{}{"count": float64(i + 1)},
+		})
+	}
+	res := interview.Evaluate(&domain.Session{Type: domain.SessionTypeInterview}, events)
+	if res.IntegrityScore >= 65 {
+		t.Fatalf("heavy window switching should lower integrity, got %v", res.IntegrityScore)
+	}
+	if res.Recommendation != "flag" {
+		t.Fatalf("expected flag, got %s (integrity=%.1f factors=%v)", res.Recommendation, res.IntegrityScore, res.RiskFactors)
+	}
+
+	r := NewRunner("")
+	b := r.Run(context.Background(), &domain.Session{Type: domain.SessionTypeInterview}, events, []string{"interview"})
+	if b.IntegrityScore >= 65 {
+		t.Fatalf("runner integrity should drop, got %v", b.IntegrityScore)
+	}
+}
+
+func TestLivenessPassedRaisesHumanProbability(t *testing.T) {
+	events := []*domain.Event{
+		{Type: domain.EventTypeLivenessPassed, Data: map[string]interface{}{"challenge": "look_left"}},
+		{Type: domain.EventTypeLivenessPassed, Data: map[string]interface{}{"challenge": "blink"}},
+		{Type: domain.EventTypeFaceMatchCompleted, Data: map[string]interface{}{"confidence": 0.94}},
+		{Type: domain.EventTypeMouseActivity, Data: map[string]interface{}{"velocity_variance": 0.4}},
+		{Type: domain.EventTypeTypingPattern, Data: map[string]interface{}{"cadence_variance": 0.3}},
+	}
+	r := NewRunner("")
+	b := r.Run(context.Background(), &domain.Session{Type: domain.SessionTypeInterview}, events, []string{"interview", "deepfake", "bot"})
+	if b.HumanProbability <= 0.45 {
+		t.Fatalf("live verified session should raise human_probability, got %v reasons=%v", b.HumanProbability, b.Reasons)
+	}
+	if !contains(b.Reasons, "liveness_passed") {
+		t.Fatalf("expected liveness_passed in reasons, got %v", b.Reasons)
+	}
+}
+
+func TestLivenessFailedCapsHumanProbability(t *testing.T) {
+	events := []*domain.Event{
+		{Type: domain.EventTypeLivenessFailed, Data: map[string]interface{}{"challenge": "look_left", "reason": "replay"}},
+		{Type: domain.EventTypeMouseActivity, Data: map[string]interface{}{}},
+		{Type: domain.EventTypeTypingPattern, Data: map[string]interface{}{}},
+	}
+	r := NewRunner("")
+	b := r.Run(context.Background(), &domain.Session{Type: domain.SessionTypeInterview}, events, []string{"interview", "deepfake", "bot"})
+	if b.HumanProbability > 0.35 {
+		t.Fatalf("failed liveness should cap human_probability at 0.35, got %v", b.HumanProbability)
+	}
+}

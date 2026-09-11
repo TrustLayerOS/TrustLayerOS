@@ -6,7 +6,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/trustlayer/trustlayeros/internal/api/middleware"
 	"github.com/trustlayer/trustlayeros/internal/domain"
-	"github.com/trustlayer/trustlayeros/internal/engine/policy"
+	"github.com/trustlayer/trustlayeros/internal/engine/evaluate"
 	"github.com/trustlayer/trustlayeros/internal/engine/risk"
 	"github.com/trustlayer/trustlayeros/internal/engine/trust"
 	"github.com/trustlayer/trustlayeros/internal/events"
@@ -20,8 +20,8 @@ type TrustHandler struct {
 	eventsSvc     *events.Service
 	trustScorer   *trust.Scorer
 	riskScorer    *risk.Scorer
-	policyEngine  *policy.Engine
 	reputationSvc *reputation.Service
+	evaluator     *evaluate.Service
 }
 
 func NewTrustHandler(
@@ -29,16 +29,16 @@ func NewTrustHandler(
 	eventsSvc *events.Service,
 	trustScorer *trust.Scorer,
 	riskScorer *risk.Scorer,
-	policyEngine *policy.Engine,
 	reputationSvc *reputation.Service,
+	evaluator *evaluate.Service,
 ) *TrustHandler {
 	return &TrustHandler{
 		sessionSvc:    sessionSvc,
 		eventsSvc:     eventsSvc,
 		trustScorer:   trustScorer,
 		riskScorer:    riskScorer,
-		policyEngine:  policyEngine,
 		reputationSvc: reputationSvc,
+		evaluator:     evaluator,
 	}
 }
 
@@ -99,15 +99,9 @@ func (h *TrustHandler) Evaluate(c *gin.Context) {
 	}
 
 	evts, _ := h.eventsSvc.GetBySession(ctx, req.SessionID)
-	rep, _ := h.reputationSvc.Get(ctx, domain.ReputationEntityUser, sess.UserID)
+	result := h.evaluator.Run(ctx, orgID, sess, evts, req.Modules)
 
-	trustScore := h.trustScorer.Score(evts, rep)
-	riskScore := h.riskScorer.Score(evts, rep)
-	decision, _ := h.policyEngine.Evaluate(ctx, orgID, trustScore, riskScore)
+	_ = h.sessionSvc.UpdateScores(ctx, req.SessionID, &result.TrustScore, &result.RiskScore)
 
-	// Update scores in DB
-	_ = h.sessionSvc.UpdateScores(ctx, req.SessionID, &trustScore, &riskScore)
-
-	result := buildEvaluationResult(sess, trustScore, riskScore, decision)
 	c.JSON(http.StatusOK, result)
 }

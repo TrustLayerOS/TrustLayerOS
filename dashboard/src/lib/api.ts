@@ -81,10 +81,54 @@ export interface RiskScoreData {
 
 export interface EvaluationData {
   session_id: string;
+  human_probability: number;
+  deepfake_risk: number;
+  integrity_score: number;
+  recommendation: string;
+  reasons: string[];
+  confidence: number;
   trust_score: TrustScoreData;
   risk_score: RiskScoreData;
-  recommendation: string;
   explanation: string[];
+  modules?: {
+    interview?: {
+      integrity_score: number;
+      ai_assistance_probability: number;
+      identity_consistency: number;
+      risk_factors: string[];
+      recommendation: string;
+    };
+    deepfake?: {
+      deepfake_probability: number;
+      confidence: number;
+      status: string;
+      replay_risk?: number;
+      voice_clone_risk?: number;
+      liveness_passed?: boolean;
+      reasons?: string[];
+    };
+    bot?: {
+      bot_probability: number;
+      human_probability: number;
+      is_bot: boolean;
+      confidence: number;
+      signals: string[];
+    };
+  };
+}
+
+export function getSession(sessionId: string) {
+  return request<{
+    id: string;
+    organization_id: string;
+    user_id?: string;
+    type: string;
+    status: string;
+    modules?: string[];
+    risk_threshold: number;
+    created_at: string;
+    completed_at?: string;
+  }>(`${BASE}/sessions/${sessionId}`);
 }
 
 export function getTrustScore(sessionId: string) {
@@ -95,10 +139,10 @@ export function getRiskScore(sessionId: string) {
   return request<RiskScoreData>(`${BASE}/risk/${sessionId}`);
 }
 
-export function evaluate(sessionId: string) {
+export function evaluate(sessionId: string, modules?: string[]) {
   return request<EvaluationData>(`${BASE}/evaluate`, {
     method: "POST",
-    body: JSON.stringify({ session_id: sessionId }),
+    body: JSON.stringify({ session_id: sessionId, modules }),
   });
 }
 

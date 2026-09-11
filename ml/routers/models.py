@@ -29,7 +29,7 @@ _MODEL_REGISTRY: dict[str, list[dict]] = {
     "fraud_detector": [
         {
             "version": "heuristic-0.1.0",
-            "status": "production",
+            "status": "research",
             "traffic_weight": 100.0,
             "precision_score": None,
             "recall_score": None,
@@ -43,7 +43,7 @@ _MODEL_REGISTRY: dict[str, list[dict]] = {
     "bot_detector": [
         {
             "version": "heuristic-0.1.0",
-            "status": "production",
+            "status": "research",
             "traffic_weight": 100.0,
             "precision_score": None,
             "recall_score": None,
@@ -56,8 +56,36 @@ _MODEL_REGISTRY: dict[str, list[dict]] = {
     ],
     "deepfake_detector": [
         {
-            "version": "heuristic-0.1.0",
-            "status": "production",
+            "version": "forensics-0.1.0",
+            "status": "active",
+            "traffic_weight": 100.0,
+            "precision_score": None,
+            "recall_score": None,
+            "f1_score": None,
+            "auc_roc": None,
+            "false_pos_rate": None,
+            "created_at": "2026-08-01T00:00:00Z",
+            "deployed_at": "2026-08-01T12:00:00Z",
+        }
+    ],
+    "liveness_detector": [
+        {
+            "version": "forensics-0.1.0",
+            "status": "active",
+            "traffic_weight": 100.0,
+            "precision_score": None,
+            "recall_score": None,
+            "f1_score": None,
+            "auc_roc": None,
+            "false_pos_rate": None,
+            "created_at": "2026-08-01T00:00:00Z",
+            "deployed_at": "2026-08-01T12:00:00Z",
+        }
+    ],
+    "voice_detector": [
+        {
+            "version": "forensics-0.1.0",
+            "status": "active",
             "traffic_weight": 100.0,
             "precision_score": None,
             "recall_score": None,
@@ -71,7 +99,7 @@ _MODEL_REGISTRY: dict[str, list[dict]] = {
     "anomaly_detector": [
         {
             "version": "heuristic-0.1.0",
-            "status": "production",
+            "status": "research",
             "traffic_weight": 100.0,
             "precision_score": None,
             "recall_score": None,

@@ -149,15 +149,15 @@ func (s *Service) updateStatus(ctx context.Context, sessionID string, status dom
 
 func defaultModulesFor(t domain.SessionType) []string {
 	switch t {
-	case domain.SessionTypeInterview:
-		return []string{"identity", "ai_detection", "behavior", "anomaly"}
+	case domain.SessionTypeInterview, domain.SessionTypeUserVerification:
+		return []string{"interview", "deepfake", "bot"}
 	case domain.SessionTypeTransaction:
-		return []string{"fraud", "device", "network", "anomaly"}
+		return []string{"fraud", "bot", "anomaly"}
 	case domain.SessionTypeAuthentication:
-		return []string{"identity", "device", "bot_detection"}
+		return []string{"interview", "bot", "deepfake"}
 	case domain.SessionTypeAgent:
-		return []string{"bot_detection", "anomaly"}
+		return []string{"bot", "anomaly"}
 	default:
-		return []string{"fraud", "bot_detection", "anomaly"}
+		return []string{"interview", "deepfake", "bot"}
 	}
 }
