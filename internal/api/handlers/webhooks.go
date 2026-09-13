@@ -38,7 +38,16 @@ func (h *WebhookHandler) Register(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusCreated, endpoint)
+	c.JSON(http.StatusCreated, gin.H{
+		"id":              endpoint.ID,
+		"organization_id": endpoint.OrganizationID,
+		"url":             endpoint.URL,
+		"events":          endpoint.Events,
+		"secret":          endpoint.Secret,
+		"active":          endpoint.Active,
+		"created_at":      endpoint.CreatedAt,
+		"warning":         "Store the webhook secret securely. It is only returned at creation.",
+	})
 }
 
 // List GET /v1/webhooks

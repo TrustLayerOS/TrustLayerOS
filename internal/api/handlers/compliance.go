@@ -54,6 +54,18 @@ func (h *ComplianceHandler) GrantConsent(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"granted": true, "user_id": req.UserID, "consent_type": req.ConsentType})
 }
 
+// ListConsents GET /v1/compliance/consent
+func (h *ComplianceHandler) ListConsents(c *gin.Context) {
+	orgID := middleware.GetOrgID(c)
+	userID := c.Query("user_id")
+	rows, err := h.complianceSvc.ListConsents(c.Request.Context(), orgID, userID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "list_failed", "message": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"consents": rows, "count": len(rows)})
+}
+
 // RevokeConsent DELETE /v1/compliance/consent
 func (h *ComplianceHandler) RevokeConsent(c *gin.Context) {
 	orgID := middleware.GetOrgID(c)

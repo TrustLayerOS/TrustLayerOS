@@ -149,6 +149,7 @@ func SetupRouter(deps RouterDeps) *gin.Engine {
 		compliance := v1.Group("/compliance")
 		compliance.Use(middleware.RequireSecretKey())
 		{
+			compliance.GET("/consent", middleware.RequireAnyRole(auth.RolesComplianceRead...), deps.ComplianceHandler.ListConsents)
 			compliance.POST("/consent", middleware.RequireAnyRole(auth.RolesAdmin...), deps.ComplianceHandler.GrantConsent)
 			compliance.DELETE("/consent", middleware.RequireAnyRole(auth.RolesAdmin...), deps.ComplianceHandler.RevokeConsent)
 			compliance.DELETE("/users/:user_id", middleware.RequireAnyRole(auth.RolesAdmin...), deps.ComplianceHandler.DeleteUserData)

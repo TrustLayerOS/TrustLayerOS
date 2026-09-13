@@ -51,6 +51,57 @@ func (s *Service) RevokeConsent(ctx context.Context, orgID, userID, consentType 
 	return err
 }
 
+// ConsentRecord is a grant stored in consent_records.
+type ConsentRecord struct {
+	ID           string     `json:"id"`
+	UserID       string     `json:"user_id"`
+	ConsentType  string     `json:"consent_type"`
+	Granted      bool       `json:"granted"`
+	IPAddress    string     `json:"ip_address,omitempty"`
+	UserAgent    string     `json:"user_agent,omitempty"`
+	GrantedAt    *time.Time `json:"granted_at,omitempty"`
+	RevokedAt    *time.Time `json:"revoked_at,omitempty"`
+	CreatedAt    time.Time  `json:"created_at"`
+}
+
+// ListConsents returns consent rows for an org, optionally filtered by user.
+func (s *Service) ListConsents(ctx context.Context, orgID, userID string) ([]ConsentRecord, error) {
+	q := `
+		SELECT id, user_id, consent_type, granted,
+		       COALESCE(ip_address, ''), COALESCE(user_agent, ''),
+		       granted_at, revoked_at, created_at
+		FROM consent_records
+		WHERE organization_id = $1`
+	args := []any{orgID}
+	if userID != "" {
+		q += ` AND user_id = $2`
+		args = append(args, userID)
+	}
+	q += ` ORDER BY created_at DESC LIMIT 200`
+
+	rows, err := s.db.Query(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []ConsentRecord
+	for rows.Next() {
+		var r ConsentRecord
+		if err := rows.Scan(
+			&r.ID, &r.UserID, &r.ConsentType, &r.Granted,
+			&r.IPAddress, &r.UserAgent, &r.GrantedAt, &r.RevokedAt, &r.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	if out == nil {
+		out = []ConsentRecord{}
+	}
+	return out, rows.Err()
+}
+
 // HasConsent checks whether a user has active consent for a processing type.
 func (s *Service) HasConsent(ctx context.Context, orgID, userID, consentType string) (bool, error) {
 	var granted bool

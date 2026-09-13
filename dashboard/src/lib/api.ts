@@ -305,6 +305,65 @@ export function listAuditLogs(params?: { limit?: number; offset?: number }) {
   );
 }
 
+// ─── Compliance / consent ─────────────────────────────────────────────────────
+
+export interface ConsentRecord {
+  id: string;
+  user_id: string;
+  consent_type: string;
+  granted: boolean;
+  ip_address?: string;
+  user_agent?: string;
+  granted_at?: string;
+  revoked_at?: string;
+  created_at: string;
+}
+
+export interface RetentionPolicy {
+  session_retention_days: number;
+  event_retention_days: number;
+  audit_retention_days: number;
+}
+
+export function listConsents(userId?: string) {
+  const q = userId ? `?user_id=${encodeURIComponent(userId)}` : "";
+  return request<{ consents: ConsentRecord[]; count: number }>(
+    `${BASE}/compliance/consent${q}`
+  );
+}
+
+export function grantConsent(userId: string, consentType: string) {
+  return request<{ granted: boolean; user_id: string; consent_type: string }>(
+    `${BASE}/compliance/consent`,
+    { method: "POST", body: JSON.stringify({ user_id: userId, consent_type: consentType }) }
+  );
+}
+
+export function revokeConsent(userId: string, consentType: string) {
+  return request<{ revoked: boolean }>(`${BASE}/compliance/consent`, {
+    method: "DELETE",
+    body: JSON.stringify({ user_id: userId, consent_type: consentType }),
+  });
+}
+
+export function getRetentionPolicy() {
+  return request<RetentionPolicy>(`${BASE}/compliance/retention`);
+}
+
+export function updateRetentionPolicy(body: RetentionPolicy) {
+  return request<RetentionPolicy>(`${BASE}/compliance/retention`, {
+    method: "PUT",
+    body: JSON.stringify(body),
+  });
+}
+
+export function deleteUserData(userId: string) {
+  return request<{ deleted: boolean; user_id: string }>(
+    `${BASE}/compliance/users/${encodeURIComponent(userId)}`,
+    { method: "DELETE" }
+  );
+}
+
 // ─── Analytics ────────────────────────────────────────────────────────────────
 
 export interface AnalyticsSummary {
