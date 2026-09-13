@@ -29,12 +29,13 @@ var (
 
 // User is a dashboard console account.
 type User struct {
-	ID            string     `json:"id"`
-	Email         string     `json:"email"`
-	Name          string     `json:"name"`
-	EmailVerified bool       `json:"email_verified"`
-	CreatedAt     time.Time  `json:"created_at"`
-	LastLoginAt   *time.Time `json:"last_login_at,omitempty"`
+	ID             string     `json:"id"`
+	Email          string     `json:"email"`
+	Name           string     `json:"name"`
+	EmailVerified  bool       `json:"email_verified"`
+	PlatformAdmin  bool       `json:"platform_admin"`
+	CreatedAt      time.Time  `json:"created_at"`
+	LastLoginAt    *time.Time `json:"last_login_at,omitempty"`
 }
 
 // Membership links a user to an organization with a role.
@@ -278,13 +279,57 @@ func (s *UserService) buildAuthResult(userID, email, name, orgID, orgName, plan,
 	return res, nil
 }
 
+// EnsurePlatformSchema adds HQ columns on existing databases.
+func (s *UserService) EnsurePlatformSchema(ctx context.Context) error {
+	_, err := s.db.Exec(ctx, `
+		ALTER TABLE users
+		    ADD COLUMN IF NOT EXISTS platform_admin BOOLEAN NOT NULL DEFAULT FALSE`)
+	return err
+}
+
+// IsPlatformAdmin reports whether this console user can open HQ (all tenants).
+func (s *UserService) IsPlatformAdmin(ctx context.Context, userID string) bool {
+	var ok bool
+	err := s.db.QueryRow(ctx, `
+		SELECT COALESCE(platform_admin, false) FROM users WHERE id = $1`, userID,
+	).Scan(&ok)
+	return err == nil && ok
+}
+
+// EnsurePlatformAdmins grants HQ access to the given emails.
+// If emails is empty and grantFirstUser is true, the earliest user is granted
+// (local/dev only — never rely on this in production).
+func (s *UserService) EnsurePlatformAdmins(ctx context.Context, emails []string, grantFirstUser bool) error {
+	normalized := make([]string, 0, len(emails))
+	for _, e := range emails {
+		e = strings.ToLower(strings.TrimSpace(e))
+		if e != "" {
+			normalized = append(normalized, e)
+		}
+	}
+	if len(normalized) > 0 {
+		_, err := s.db.Exec(ctx, `
+			UPDATE users SET platform_admin = true, updated_at = NOW()
+			WHERE LOWER(email) = ANY($1)`, normalized)
+		return err
+	}
+	if !grantFirstUser {
+		return nil
+	}
+	_, err := s.db.Exec(ctx, `
+		UPDATE users SET platform_admin = true, updated_at = NOW()
+		WHERE id = (SELECT id FROM users ORDER BY created_at ASC LIMIT 1)
+		  AND NOT EXISTS (SELECT 1 FROM users WHERE platform_admin = true)`)
+	return err
+}
+
 // GetUser returns a user by ID.
 func (s *UserService) GetUser(ctx context.Context, userID string) (*User, error) {
 	var u User
 	err := s.db.QueryRow(ctx, `
-		SELECT id, email, name, email_verified, created_at, last_login_at
+		SELECT id, email, name, email_verified, COALESCE(platform_admin, false), created_at, last_login_at
 		FROM users WHERE id = $1`, userID,
-	).Scan(&u.ID, &u.Email, &u.Name, &u.EmailVerified, &u.CreatedAt, &u.LastLoginAt)
+	).Scan(&u.ID, &u.Email, &u.Name, &u.EmailVerified, &u.PlatformAdmin, &u.CreatedAt, &u.LastLoginAt)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrNotFound

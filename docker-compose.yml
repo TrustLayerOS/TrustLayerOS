@@ -14,6 +14,7 @@ services:
       - ./migrations/001_initial.sql:/docker-entrypoint-initdb.d/001_initial.sql
       - ./migrations/003_security_compliance.sql:/docker-entrypoint-initdb.d/003_security_compliance.sql
       - ./migrations/004_users_orgs_rbac.sql:/docker-entrypoint-initdb.d/004_users_orgs_rbac.sql
+      - ./migrations/005_platform_admin.sql:/docker-entrypoint-initdb.d/005_platform_admin.sql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 5s
@@ -98,6 +99,7 @@ services:
       SMTP_PORT: "1025"
       SMTP_FROM: noreply@trustlayer.local
       DASHBOARD_URL: http://localhost:3000
+      TRUSTLAYER_PLATFORM_ADMINS: ${TRUSTLAYER_PLATFORM_ADMINS:-}
     depends_on:
       postgres:
         condition: service_healthy

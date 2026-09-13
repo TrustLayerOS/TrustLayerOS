@@ -100,8 +100,9 @@ func (h *AccountHandler) Me(c *gin.Context) {
 			"name": orgName,
 			"plan": plan,
 		},
-		"role":         role,
-		"memberships":  memberships,
+		"role":            role,
+		"memberships":     memberships,
+		"platform_admin":  user.PlatformAdmin,
 	})
 }
 

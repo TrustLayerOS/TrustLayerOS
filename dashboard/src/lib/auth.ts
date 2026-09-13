@@ -35,6 +35,7 @@ export interface AuthSession {
   organization: AuthOrg;
   role: Role;
   memberships?: Membership[];
+  platform_admin?: boolean;
 }
 
 export interface AuthResponse {

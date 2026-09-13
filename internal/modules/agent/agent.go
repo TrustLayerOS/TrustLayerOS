@@ -7,20 +7,9 @@ import (
 	"github.com/trustlayer/trustlayeros/internal/domain"
 )
 
-// AgentVerificationResult is the trust output for an AI agent session.
-type AgentVerificationResult struct {
-	TrustScore          float64  `json:"trust_score"`
-	IsAuthorized        bool     `json:"is_authorized"`
-	OwnerVerified       bool     `json:"owner_verified"`
-	BehaviorRisk        float64  `json:"behavior_risk"`
-	PermissionViolations []string `json:"permission_violations"`
-	Recommendation      string   `json:"recommendation"` // allow | monitor | restrict | block
-	Signals             []string `json:"signals"`
-}
-
 // Evaluate assesses an AI agent's trustworthiness and authorization status.
-// Agents are treated as non-human actors and held to stricter behavioral standards.
-func Evaluate(session *domain.Session, events []*domain.Event, reputation *domain.ReputationRecord) AgentVerificationResult {
+// Heuristic research scorer — agents start neutral and must earn trust.
+func Evaluate(session *domain.Session, events []*domain.Event, reputation *domain.ReputationRecord) domain.AgentResult {
 	trustScore := 60.0 // agents start at neutral — they must earn trust
 	behaviorRisk := 15.0
 	ownerVerified := false
@@ -111,7 +100,7 @@ func Evaluate(session *domain.Session, events []*domain.Event, reputation *domai
 	isAuthorized := ownerVerified && trustScore >= 50 && len(permViolations) == 0
 	recommendation := classifyAgentRecommendation(trustScore, behaviorRisk, len(permViolations))
 
-	return AgentVerificationResult{
+	return domain.AgentResult{
 		TrustScore:           math.Round(trustScore*10) / 10,
 		IsAuthorized:         isAuthorized,
 		OwnerVerified:        ownerVerified,

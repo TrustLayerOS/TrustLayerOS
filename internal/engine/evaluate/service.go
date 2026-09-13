@@ -59,12 +59,32 @@ func (s *Service) Run(
 	}
 
 	signals := domain.PolicySignals{
-		HumanProbability: bundle.HumanProbability,
-		DeepfakeRisk:     bundle.DeepfakeRisk,
-		IntegrityScore:   bundle.IntegrityScore,
-		HasHuman:         true,
-		HasDeepfake:      bundle.RanDeepfake,
-		HasIntegrity:     bundle.RanInterview,
+		HumanProbability:  bundle.HumanProbability,
+		DeepfakeRisk:      bundle.DeepfakeRisk,
+		IntegrityScore:    bundle.IntegrityScore,
+		HasHuman:          true,
+		HasDeepfake:       bundle.RanDeepfake,
+		HasIntegrity:      bundle.RanInterview,
+		HasFraud:          bundle.RanFraud,
+		HasSpam:           bundle.RanSpam,
+		HasBot:            bundle.RanBot,
+		HasAnomaly:        bundle.RanAnomaly,
+		HasAgent:          bundle.RanAgent,
+	}
+	if bundle.Fraud != nil {
+		signals.FraudProbability = bundle.Fraud.FraudProbability
+	}
+	if bundle.Spam != nil {
+		signals.SpamProbability = bundle.Spam.SpamProbability
+	}
+	if bundle.Bot != nil {
+		signals.BotProbability = bundle.Bot.BotProbability
+	}
+	if bundle.Anomaly != nil {
+		signals.AnomalyScore = bundle.Anomaly.AnomalyScore
+	}
+	if bundle.Agent != nil {
+		signals.AgentBehaviorRisk = bundle.Agent.BehaviorRisk
 	}
 
 	decision, _ := s.Policy.Evaluate(ctx, orgID, trustScore, riskScore, signals)
@@ -104,6 +124,10 @@ func BuildResult(
 			Interview: bundle.Interview,
 			Deepfake:  bundle.Deepfake,
 			Bot:       bundle.Bot,
+			Fraud:     bundle.Fraud,
+			Anomaly:   bundle.Anomaly,
+			Spam:      bundle.Spam,
+			Agent:     bundle.Agent,
 		},
 		CreatedAt: time.Now().UTC(),
 	}

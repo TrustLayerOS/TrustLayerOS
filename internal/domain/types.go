@@ -209,6 +209,10 @@ type EvaluationModules struct {
 	Interview *InterviewIntegrityResult `json:"interview,omitempty"`
 	Deepfake  *DeepfakeResult           `json:"deepfake,omitempty"`
 	Bot       *BotResult                `json:"bot,omitempty"`
+	Fraud     *FraudResult              `json:"fraud,omitempty"`
+	Anomaly   *AnomalyResult            `json:"anomaly,omitempty"`
+	Spam      *SpamResult               `json:"spam,omitempty"`
+	Agent     *AgentResult              `json:"agent,omitempty"`
 }
 
 // PolicySignals are optional wedge scores the policy engine can key off.
@@ -216,9 +220,19 @@ type PolicySignals struct {
 	HumanProbability float64
 	DeepfakeRisk     float64
 	IntegrityScore   float64
+	FraudProbability float64
+	SpamProbability  float64
+	BotProbability   float64
+	AnomalyScore     float64
+	AgentBehaviorRisk float64
 	HasHuman         bool
 	HasDeepfake      bool
 	HasIntegrity     bool
+	HasFraud         bool
+	HasSpam          bool
+	HasBot           bool
+	HasAnomaly       bool
+	HasAgent         bool
 }
 
 // ─── Policy ───────────────────────────────────────────────────────────────────
@@ -356,4 +370,22 @@ type AnomalyResult struct {
 	AnomalyScore float64  `json:"anomaly_score"`
 	IsAnomaly    bool     `json:"is_anomaly"`
 	Deviations   []string `json:"deviations"`
+}
+
+type SpamResult struct {
+	SpamProbability float64  `json:"spam_probability"`
+	SpamScore       float64  `json:"spam_score"`
+	IsSpam          bool     `json:"is_spam"`
+	Signals         []string `json:"signals"`
+	Action          string   `json:"action"`
+}
+
+type AgentResult struct {
+	TrustScore           float64  `json:"trust_score"`
+	IsAuthorized         bool     `json:"is_authorized"`
+	OwnerVerified        bool     `json:"owner_verified"`
+	BehaviorRisk         float64  `json:"behavior_risk"`
+	PermissionViolations []string `json:"permission_violations"`
+	Recommendation       string   `json:"recommendation"`
+	Signals              []string `json:"signals"`
 }

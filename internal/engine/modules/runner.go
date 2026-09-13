@@ -7,9 +7,13 @@ import (
 
 	"github.com/trustlayer/trustlayeros/internal/domain"
 	"github.com/trustlayer/trustlayeros/internal/mlclient"
+	"github.com/trustlayer/trustlayeros/internal/modules/agent"
+	"github.com/trustlayer/trustlayeros/internal/modules/anomaly"
 	"github.com/trustlayer/trustlayeros/internal/modules/bot"
 	"github.com/trustlayer/trustlayeros/internal/modules/deepfake"
+	"github.com/trustlayer/trustlayeros/internal/modules/fraud"
 	"github.com/trustlayer/trustlayeros/internal/modules/interview"
+	"github.com/trustlayer/trustlayeros/internal/modules/spam"
 )
 
 // Runner executes shield modules requested on evaluate.
@@ -26,6 +30,10 @@ type Bundle struct {
 	Interview        *domain.InterviewIntegrityResult
 	Deepfake         *domain.DeepfakeResult
 	Bot              *domain.BotResult
+	Fraud            *domain.FraudResult
+	Anomaly          *domain.AnomalyResult
+	Spam             *domain.SpamResult
+	Agent            *domain.AgentResult
 	HumanProbability float64
 	DeepfakeRisk     float64
 	IntegrityScore   float64
@@ -34,6 +42,10 @@ type Bundle struct {
 	RanInterview     bool
 	RanDeepfake      bool
 	RanBot           bool
+	RanFraud         bool
+	RanAnomaly       bool
+	RanSpam          bool
+	RanAgent         bool
 }
 
 // ResolveNames maps historical session module names onto real packages.
@@ -65,8 +77,15 @@ func canonicalModule(name string) string {
 		return "deepfake"
 	case "bot", "bot_detection":
 		return "bot"
-	case "anomaly", "fraud", "spam", "marketplace", "agent":
-		// Phase 1 does not run these; ignore rather than fail evaluate.
+	case "fraud":
+		return "fraud"
+	case "anomaly":
+		return "anomaly"
+	case "spam":
+		return "spam"
+	case "agent":
+		return "agent"
+	case "marketplace":
 		return ""
 	default:
 		return ""
@@ -103,6 +122,22 @@ func (r *Runner) Run(ctx context.Context, session *domain.Session, events []*dom
 			res := bot.Evaluate(session, events)
 			b.Bot = &res
 			b.RanBot = true
+		case "fraud":
+			res := fraud.Evaluate(session, events)
+			b.Fraud = &res
+			b.RanFraud = true
+		case "anomaly":
+			res := anomaly.Evaluate(session, events)
+			b.Anomaly = &res
+			b.RanAnomaly = true
+		case "spam":
+			res := spam.Evaluate(session, events, nil)
+			b.Spam = &res
+			b.RanSpam = true
+		case "agent":
+			res := agent.Evaluate(session, events, nil)
+			b.Agent = &res
+			b.RanAgent = true
 		}
 	}
 
@@ -121,6 +156,18 @@ func deriveHuman(b Bundle, events []*domain.Event) (human, confidence float64, r
 	if b.Bot != nil {
 		botHuman = b.Bot.HumanProbability
 		reasons = append(reasons, b.Bot.Signals...)
+	}
+	if b.Fraud != nil {
+		reasons = append(reasons, b.Fraud.Factors...)
+	}
+	if b.Spam != nil {
+		reasons = append(reasons, b.Spam.Signals...)
+	}
+	if b.Agent != nil {
+		reasons = append(reasons, b.Agent.Signals...)
+	}
+	if b.Anomaly != nil {
+		reasons = append(reasons, b.Anomaly.Deviations...)
 	}
 
 	identity := 0.55

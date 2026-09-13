@@ -84,6 +84,27 @@ func TestLivenessPassedRaisesHumanProbability(t *testing.T) {
 	}
 }
 
+func TestSecondShieldsRunOnEvaluate(t *testing.T) {
+	events := []*domain.Event{
+		{Type: domain.EventTypeDeviceChange, Data: map[string]interface{}{"is_new": true}},
+		{Type: domain.EventTypeDeviceChange, Data: map[string]interface{}{"is_new": true}},
+		{Type: domain.EventTypeCustom, Data: map[string]interface{}{"message_content": "Click here for free money now"}},
+		{Type: domain.EventTypeCustom, Data: map[string]interface{}{"agent_id": "agt_1", "owner_org": "org_x"}},
+		{Type: domain.EventTypeSuspiciousActivity, Data: map[string]interface{}{"permission_violation": "exfil"}},
+	}
+	r := NewRunner("")
+	b := r.Run(context.Background(), &domain.Session{Type: domain.SessionTypeTransaction}, events, []string{"fraud", "anomaly", "spam", "agent", "bot"})
+	if b.Fraud == nil || b.Anomaly == nil || b.Spam == nil || b.Agent == nil || b.Bot == nil {
+		t.Fatalf("expected second shields, fraud=%v anomaly=%v spam=%v agent=%v bot=%v", b.Fraud, b.Anomaly, b.Spam, b.Agent, b.Bot)
+	}
+	if b.Fraud.FraudProbability < 0.2 {
+		t.Fatalf("device churn should raise fraud, got %v", b.Fraud.FraudProbability)
+	}
+	if !b.Spam.IsSpam && b.Spam.SpamProbability < 0.2 {
+		t.Fatalf("spam keywords should move spam score, got %+v", b.Spam)
+	}
+}
+
 func TestLivenessFailedCapsHumanProbability(t *testing.T) {
 	events := []*domain.Event{
 		{Type: domain.EventTypeLivenessFailed, Data: map[string]interface{}{"challenge": "look_left", "reason": "replay"}},

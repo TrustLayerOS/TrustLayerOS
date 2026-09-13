@@ -156,7 +156,7 @@ func defaultModulesFor(t domain.SessionType) []string {
 	case domain.SessionTypeAuthentication:
 		return []string{"interview", "bot", "deepfake"}
 	case domain.SessionTypeAgent:
-		return []string{"bot", "anomaly"}
+		return []string{"agent", "bot", "spam"}
 	default:
 		return []string{"interview", "deepfake", "bot"}
 	}

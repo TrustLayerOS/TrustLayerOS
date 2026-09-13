@@ -45,12 +45,17 @@ func (a *AuditLogger) Log(ctx context.Context, entry AuditEntry) {
 
 	metaJSON, _ := json.Marshal(entry.Metadata)
 
+	var orgID any
+	if entry.OrganizationID != "" {
+		orgID = entry.OrganizationID
+	}
+
 	_, err := a.db.Exec(ctx, `
 		INSERT INTO audit_logs (
 			id, organization_id, actor_id, actor_type, action,
 			resource_type, resource_id, ip_address, user_agent, metadata, created_at
 		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-		entry.ID, entry.OrganizationID, entry.ActorID, entry.ActorType, entry.Action,
+		entry.ID, orgID, entry.ActorID, entry.ActorType, entry.Action,
 		entry.ResourceType, entry.ResourceID, entry.IPAddress, entry.UserAgent,
 		metaJSON, entry.CreatedAt,
 	)

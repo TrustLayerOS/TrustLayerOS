@@ -27,6 +27,7 @@ import (
 	"github.com/trustlayer/trustlayeros/internal/events"
 	"github.com/trustlayer/trustlayeros/internal/mail"
 	"github.com/trustlayer/trustlayeros/internal/models"
+	"github.com/trustlayer/trustlayeros/internal/platform"
 	"github.com/trustlayer/trustlayeros/internal/reputation"
 	"github.com/trustlayer/trustlayeros/internal/security"
 	"github.com/trustlayer/trustlayeros/internal/session"
@@ -102,6 +103,13 @@ func main() {
 		logger.Warn("seeding model registry", zap.Error(err))
 	}
 
+	if err := userSvc.EnsurePlatformSchema(ctx); err != nil {
+		logger.Warn("platform schema", zap.Error(err))
+	}
+	if err := userSvc.EnsurePlatformAdmins(ctx, config.SplitEmails(cfg.PlatformAdmins), cfg.IsDevelopment()); err != nil {
+		logger.Warn("granting platform admins", zap.Error(err))
+	}
+
 	// ── Handlers ──────────────────────────────────────────────────────────────
 	sessionHandler := handlers.NewSessionHandler(
 		sessionSvc, eventsSvc, evaluator, webhookSvc, pool,
@@ -118,6 +126,8 @@ func main() {
 	complianceHandler := handlers.NewComplianceHandler(complianceSvc, auditLogger)
 	analyticsHandler  := handlers.NewAnalyticsHandler(analyticsQuery)
 	modelsHandler     := handlers.NewModelsHandler(modelsSvc)
+	platformSvc       := platform.NewService(pool, auditLogger)
+	platformHandler   := handlers.NewPlatformHandler(platformSvc, auditLogger)
 
 	router := api.SetupRouter(api.RouterDeps{
 		SessionHandler:    sessionHandler,
@@ -133,6 +143,8 @@ func main() {
 		ComplianceHandler: complianceHandler,
 		AnalyticsHandler:  analyticsHandler,
 		ModelsHandler:     modelsHandler,
+		PlatformHandler:   platformHandler,
+		UserSvc:           userSvc,
 		APIKeySvc:         apiKeySvc,
 		JWTSvc:            jwtSvc,
 		Redis:             rdb,

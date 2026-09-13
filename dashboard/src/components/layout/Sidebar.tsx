@@ -14,6 +14,7 @@ import {
   Brain,
   Lock,
   Users,
+  Building2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/components/auth/AuthProvider";
@@ -111,7 +112,13 @@ export function Sidebar() {
         ))}
       </nav>
 
-      <div className="px-4 py-4 border-t border-border">
+      <div className="px-4 py-4 border-t border-border space-y-2">
+        {session?.platform_admin && (
+          <Link href="/platform" className="nav-link text-xs">
+            <Building2 className="h-3.5 w-3.5" />
+            Platform HQ
+          </Link>
+        )}
         <p className="text-[10px] text-muted">Trust Ops · v0.1.0</p>
       </div>
     </aside>

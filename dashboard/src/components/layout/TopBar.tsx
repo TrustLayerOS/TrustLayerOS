@@ -2,13 +2,15 @@
 
 import { Bell, LogOut, Search } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 
 export function TopBar() {
   const { session, logout, roleLabel } = useAuth();
   const router = useRouter();
+  const pathname = usePathname();
+  const isHQ = pathname.startsWith("/platform");
 
   function handleLogout() {
     logout();
@@ -24,25 +26,31 @@ export function TopBar() {
       <div className="flex min-w-0 items-center gap-3 text-sm text-muted">
         <div className="flex items-center gap-2 md:hidden">
           <div className="flex h-6 w-6 items-center justify-center rounded-md bg-accent text-accent-foreground">
-            <span className="text-[10px] font-bold">T</span>
+            <span className="text-[10px] font-bold">{isHQ ? "HQ" : "T"}</span>
           </div>
-          <span className="font-semibold text-foreground">TrustLayer</span>
+          <span className="font-semibold text-foreground">
+            {isHQ ? "TrustLayer HQ" : "TrustLayer"}
+          </span>
         </div>
         <div className="hidden md:flex items-center gap-2 min-w-0">
           <Search className="h-4 w-4 shrink-0" />
-          <span className="truncate">Trust Operations Center</span>
+          <span className="truncate">
+            {isHQ ? "Platform HQ · all tenants" : "Trust Operations Center"}
+          </span>
         </div>
       </div>
 
       <div className="flex items-center gap-2">
         <ThemeToggle />
 
-        <Link
-          href="/alerts"
-          className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-surface text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
-        >
-          <Bell className="h-3.5 w-3.5" />
-        </Link>
+        {!isHQ && (
+          <Link
+            href="/alerts"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-surface text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
+          >
+            <Bell className="h-3.5 w-3.5" />
+          </Link>
+        )}
 
         {session ? (
           <div className="flex items-center gap-2 pl-1">

@@ -200,6 +200,12 @@ Compose mounts Postgres `001` + `003` + `004`, ClickHouse `002`, and healthcheck
 | `POST` | `/v1/policies` | Create custom policy |
 | `GET` | `/v1/policies` | List policies |
 | `GET` | `/health` | Health check |
+| `GET` | `/v1/platform/overview` | HQ: all-tenant insights (JWT + `platform_admin`) |
+| `GET` | `/v1/platform/tenants` | HQ: list organizations |
+| `GET` | `/v1/platform/sessions` | HQ: sessions across tenants |
+| `GET` | `/v1/platform/events` | HQ: events (media blobs redacted) |
+| `GET` | `/v1/platform/users` | HQ: console users |
+| `GET` | `/v1/platform/logs` | HQ: audit logs |
 
 ---
 
@@ -213,6 +219,8 @@ Authorization: Bearer tl_secret_xxx   # server-side
 ```
 
 Webhook and policy management require a secret key.
+
+**Platform HQ** (`http://localhost:3000/platform`) is a separate operator surface. It lists every tenant, plus cross-org sessions, console users, events, and audit logs. Tenant API keys cannot open it — only a console user with `platform_admin`. Grant access with `TRUSTLAYER_PLATFORM_ADMINS=you@company.com`. In local development, the first signup is granted automatically after the API restarts.
 
 ---
 

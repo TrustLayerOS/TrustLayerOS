@@ -118,6 +118,31 @@ func (e *Engine) resolveField(field string, trust domain.TrustScore, risk domain
 			return 100
 		}
 		return sig.IntegrityScore
+	case "fraud_probability":
+		if !sig.HasFraud {
+			return 0
+		}
+		return sig.FraudProbability
+	case "spam_probability":
+		if !sig.HasSpam {
+			return 0
+		}
+		return sig.SpamProbability
+	case "bot_probability":
+		if !sig.HasBot {
+			return 0
+		}
+		return sig.BotProbability
+	case "anomaly_score":
+		if !sig.HasAnomaly {
+			return 0
+		}
+		return sig.AnomalyScore
+	case "agent_behavior_risk":
+		if !sig.HasAgent {
+			return 0
+		}
+		return sig.AgentBehaviorRisk
 	default:
 		return 0
 	}
@@ -207,6 +232,39 @@ func (e *Engine) defaultDecision(trust domain.TrustScore, risk domain.RiskScore,
 // defaultPolicies returns built-in system-level policies.
 func defaultPolicies() []domain.Policy {
 	return []domain.Policy{
+		{
+			ID:             "sys_fraud_block",
+			Name:           "Block High Fraud Probability",
+			Enabled:        true,
+			Priority:       988,
+			ConditionLogic: "AND",
+			Action:         domain.PolicyActionBlock,
+			Conditions: []domain.PolicyCondition{
+				{Field: "fraud_probability", Operator: "gte", Value: float64(0.6)},
+			},
+		},
+		{
+			ID:             "sys_spam_block",
+			Name:           "Block High Spam Probability",
+			Enabled:        true,
+			Priority:       989,
+			ConditionLogic: "AND",
+			Action:         domain.PolicyActionBlock,
+			Conditions: []domain.PolicyCondition{
+				{Field: "spam_probability", Operator: "gte", Value: float64(0.8)},
+			},
+		},
+		{
+			ID:             "sys_agent_block",
+			Name:           "Block High-Risk Agent",
+			Enabled:        true,
+			Priority:       987,
+			ConditionLogic: "AND",
+			Action:         domain.PolicyActionBlock,
+			Conditions: []domain.PolicyCondition{
+				{Field: "agent_behavior_risk", Operator: "gte", Value: float64(85)},
+			},
+		},
 		{
 			ID:             "sys_deepfake_block",
 			Name:           "Block High Deepfake Risk",

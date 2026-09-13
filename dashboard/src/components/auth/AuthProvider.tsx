@@ -34,6 +34,7 @@ async function fetchMe(token: string): Promise<{
   organization: AuthSession["organization"];
   role: AuthSession["role"];
   memberships: Membership[];
+  platform_admin?: boolean;
 } | null> {
   try {
     const res = await fetch("/api/v1/account/me", {
@@ -70,6 +71,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       organization: me.organization,
       role: me.role,
       memberships: me.memberships,
+      platform_admin: me.platform_admin,
     };
     localStorage.setItem("tl_session", JSON.stringify(next));
     setSession(next);
@@ -85,6 +87,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       organization: me?.organization ?? res.organization,
       role: me?.role ?? res.role,
       memberships: me?.memberships,
+      platform_admin: me?.platform_admin,
     };
     localStorage.setItem("tl_session", JSON.stringify(next));
     setSession(next);

@@ -9,10 +9,11 @@ import (
 )
 
 const (
-	ContextOrgID   = "org_id"
-	ContextKeyType = "key_type"
-	ContextUserID  = "user_id"
-	ContextRole    = "role"
+	ContextOrgID         = "org_id"
+	ContextKeyType       = "key_type"
+	ContextUserID        = "user_id"
+	ContextRole          = "role"
+	ContextPlatformAdmin = "platform_admin"
 )
 
 // Auth validates the Bearer token (API key or JWT) and sets org context.
@@ -134,6 +135,29 @@ func RequireAnyRole(roles ...string) gin.HandlerFunc {
 			})
 			return
 		}
+		c.Next()
+	}
+}
+
+// RequirePlatformAdmin allows only a logged-in console user marked platform_admin.
+// API keys are rejected — HQ is never available via a tenant secret key.
+func RequirePlatformAdmin(users *auth.UserService) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if c.GetString(ContextKeyType) != "jwt" || GetUserID(c) == "" {
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
+				"error":   "user_session_required",
+				"message": "Platform HQ requires a logged-in TrustLayer operator",
+			})
+			return
+		}
+		if users == nil || !users.IsPlatformAdmin(c.Request.Context(), GetUserID(c)) {
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
+				"error":   "platform_admin_required",
+				"message": "This surface is for TrustLayer operators only",
+			})
+			return
+		}
+		c.Set(ContextPlatformAdmin, true)
 		c.Next()
 	}
 }

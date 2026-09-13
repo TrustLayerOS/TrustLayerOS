@@ -7,18 +7,9 @@ import (
 	"github.com/trustlayer/trustlayeros/internal/domain"
 )
 
-// SpamResult holds the spam detection output.
-type SpamResult struct {
-	SpamProbability float64  `json:"spam_probability"`
-	SpamScore       float64  `json:"spam_score"` // 0-100
-	IsSpam          bool     `json:"is_spam"`
-	Signals         []string `json:"signals"`
-	Action          string   `json:"action"` // allow | limit | block
-}
-
 // Evaluate detects spam indicators from session events.
-// It analyses content signals, behavioral frequency, and reputation.
-func Evaluate(session *domain.Session, events []*domain.Event, reputation *domain.ReputationRecord) SpamResult {
+// Heuristic research scorer — not a trained classifier.
+func Evaluate(session *domain.Session, events []*domain.Event, reputation *domain.ReputationRecord) domain.SpamResult {
 	score := 5.0 // low baseline
 	var signals []string
 
@@ -108,7 +99,7 @@ func Evaluate(session *domain.Session, events []*domain.Event, reputation *domai
 		action = "limit"
 	}
 
-	return SpamResult{
+	return domain.SpamResult{
 		SpamProbability: math.Round(prob*1000) / 1000,
 		SpamScore:       math.Round(score*10) / 10,
 		IsSpam:          isSpam,

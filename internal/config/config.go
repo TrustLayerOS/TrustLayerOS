@@ -52,6 +52,9 @@ type Config struct {
 
 	// Dashboard URL (used in invitation emails)
 	DashboardURL string `mapstructure:"DASHBOARD_URL"`
+
+	// Comma-separated emails granted TrustLayer HQ (all-tenant) access.
+	PlatformAdmins string `mapstructure:"TRUSTLAYER_PLATFORM_ADMINS"`
 }
 
 func Load() (*Config, error) {
@@ -114,4 +117,17 @@ func (c *Config) IsDevelopment() bool {
 
 func (c *Config) IsProduction() bool {
 	return c.Environment == "production"
+}
+
+// SplitEmails parses a comma-separated email list.
+func SplitEmails(raw string) []string {
+	parts := strings.Split(raw, ",")
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		p = strings.TrimSpace(p)
+		if p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }

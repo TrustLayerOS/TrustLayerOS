@@ -27,6 +27,8 @@ type RouterDeps struct {
 	ComplianceHandler *handlers.ComplianceHandler
 	AnalyticsHandler  *handlers.AnalyticsHandler
 	ModelsHandler     *handlers.ModelsHandler
+	PlatformHandler   *handlers.PlatformHandler
+	UserSvc           *auth.UserService
 	APIKeySvc         *auth.APIKeyService
 	JWTSvc            *auth.JWTService
 	Redis             *redis.Client
@@ -156,6 +158,23 @@ func SetupRouter(deps RouterDeps) *gin.Engine {
 			compliance.GET("/retention", middleware.RequireAnyRole(auth.RolesComplianceRead...), deps.ComplianceHandler.GetRetentionPolicy)
 			compliance.PUT("/retention", middleware.RequireAnyRole(auth.RolesAdmin...), deps.ComplianceHandler.UpdateRetentionPolicy)
 			compliance.GET("/audit", middleware.RequireAnyRole(auth.RoleAdmin, auth.RoleAnalyst), deps.ComplianceHandler.GetAuditLogs)
+		}
+
+		// ── Platform HQ (TrustLayer operators only) ───────────────────────
+		if deps.PlatformHandler != nil && deps.UserSvc != nil {
+			hq := v1.Group("/platform")
+			hq.Use(middleware.RequirePlatformAdmin(deps.UserSvc))
+			{
+				hq.GET("/overview", deps.PlatformHandler.Overview)
+				hq.GET("/tenants", deps.PlatformHandler.ListTenants)
+				hq.GET("/tenants/:id", deps.PlatformHandler.GetTenant)
+				hq.GET("/tenants/:id/members", deps.PlatformHandler.ListMembers)
+				hq.GET("/tenants/:id/users", deps.PlatformHandler.ListEndUsers)
+				hq.GET("/sessions", deps.PlatformHandler.ListSessions)
+				hq.GET("/events", deps.PlatformHandler.ListEvents)
+				hq.GET("/users", deps.PlatformHandler.ListUsers)
+				hq.GET("/logs", deps.PlatformHandler.ListLogs)
+			}
 		}
 	}
 
