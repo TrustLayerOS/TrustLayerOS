@@ -96,11 +96,21 @@
       <div class="card">
         <video id="preview" autoplay muted playsinline></video>
         <div class="prompt" id="prompt">Allow camera and microphone, then start a test.</div>
+        <label class="status" style="display:flex;gap:8px;align-items:center;margin:8px 0">
+          <input type="checkbox" id="consent" />
+          I consent to camera/mic for a live-human check. Frames are scored, not stored.
+        </label>
         <div class="btns">
           <button id="btnCam">Start camera</button>
           <button id="btnAll" class="ghost" disabled>Run all tests</button>
           <button id="btnLive" class="ghost" disabled>Liveness only</button>
           <button id="btnVoice" class="ghost" disabled>Voice only</button>
+        </div>
+        <div class="btns" style="margin-top:8px">
+          <button id="btnS1" class="ghost" disabled>1 · Live pass</button>
+          <button id="btnS2" class="ghost" disabled>2 · Screen replay</button>
+          <button id="btnS3" class="ghost">3 · Window-switch</button>
+          <button id="btnS4" class="ghost">4 · Empty bot</button>
         </div>
         <div class="status" id="hw">Checking models…</div>
       </div>
@@ -120,6 +130,11 @@
           <div class="val" id="vcVal">—</div>
           <div class="reasons" id="vcWhy"></div>
         </div>
+        <div class="score">
+          <h2>Evaluate</h2>
+          <div class="val" id="evVal">—</div>
+          <div class="reasons" id="evWhy"></div>
+        </div>
       </div>
     </div>
     <div class="log" id="log">Ready.</div>
@@ -133,8 +148,18 @@
     const btnAll = document.getElementById("btnAll");
     const btnLive = document.getElementById("btnLive");
     const btnVoice = document.getElementById("btnVoice");
+    const consentEl = document.getElementById("consent");
+    const API = "http://127.0.0.1:8080";
+    const DEMO_KEY = "tl_public_demodemo12DEADBEEF00000001";
     let stream = null;
     let audioCtx = null;
+
+    function requireConsent() {
+      if (!consentEl.checked) {
+        promptEl.textContent = "Check the consent box first.";
+        throw new Error("consent_required");
+      }
+    }
 
     function log(msg) {
       logEl.textContent += "\n" + new Date().toLocaleTimeString() + "  " + msg;
@@ -168,6 +193,7 @@
       preview.srcObject = stream;
       audioCtx = new (window.AudioContext || window.webkitAudioContext)();
       btnAll.disabled = btnLive.disabled = btnVoice.disabled = false;
+      document.getElementById("btnS1").disabled = document.getElementById("btnS2").disabled = false;
       promptEl.textContent = "Camera live. Sit in good light, face the camera.";
       log("Camera started");
     }
@@ -403,10 +429,92 @@
       }
     }
 
-    btnCam.onclick = () => startCam().catch((e) => { log(String(e)); promptEl.textContent = "Camera permission denied."; });
-    btnAll.onclick = runAll;
+    async function apiEvaluate(extraEvents, scene) {
+      const headers = { "Content-Type": "application/json", Authorization: "Bearer " + DEMO_KEY };
+      try {
+        const s = await fetch(API + "/v1/sessions", {
+          method: "POST", headers,
+          body: JSON.stringify({ type: "interview", modules: ["interview", "deepfake", "bot"], metadata: { scene } }),
+        });
+        if (!s.ok) throw new Error("api " + s.status);
+        const sess = await s.json();
+        for (const ev of extraEvents) {
+          await fetch(API + "/v1/events", {
+            method: "POST",
+            headers: { ...headers, "X-TrustLayer-Nonce": "n_" + Date.now() + "_" + Math.random() },
+            body: JSON.stringify({ session_id: sess.id, type: ev.type, data: { ...ev.data, consent: true } }),
+          });
+        }
+        const evr = await fetch(API + "/v1/evaluate", {
+          method: "POST", headers,
+          body: JSON.stringify({ session_id: sess.id, modules: ["interview", "deepfake", "bot"] }),
+        });
+        return await evr.json();
+      } catch (e) {
+        log("API evaluate fallback: " + e);
+        const r = await fetch("/ml/evaluate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ extra_events: extraEvents, scene, passed_client: true }),
+        });
+        return await r.json();
+      }
+    }
+
+    function paintEvaluate(j) {
+      const el = document.getElementById("evVal");
+      el.textContent = Math.round((j.human_probability || 0) * 100) + "%  " + (j.recommendation || "");
+      el.className = "val " + (j.recommendation === "allow" ? "good" : j.recommendation === "block" ? "bad" : "warn");
+      document.getElementById("evWhy").textContent = (j.reasons || []).slice(0, 8).join(" · ");
+      log("evaluate " + JSON.stringify(j));
+    }
+
+    async function sceneLive() {
+      requireConsent();
+      await runAll();
+      const ev = await apiEvaluate([
+        { type: "liveness_challenge_passed", data: { challenge: "blink", passed_client: true } },
+        { type: "face_frame", data: { image_b64: grabJpeg() } },
+        { type: "mouse_activity", data: {} },
+        { type: "typing_pattern", data: {} },
+      ], "live");
+      paintEvaluate(ev);
+    }
+    async function sceneReplay() {
+      requireConsent();
+      promptEl.textContent = "Hold a phone screen to the camera, then wait…";
+      await sleep(2000);
+      const live = await runLiveness();
+      const ev = await apiEvaluate([
+        { type: "liveness_challenge_failed", data: { challenge: "blink", passed_client: false } },
+        { type: "face_frame", data: { image_b64: grabJpeg() } },
+      ], "replay");
+      paintEvaluate(ev);
+      return live;
+    }
+    async function sceneSwitch() {
+      const events = [];
+      for (let i = 0; i < 12; i++) events.push({ type: "window_switch", data: { index: i } });
+      events.push({ type: "ai_assistance_signal", data: { probability: 0.7 } });
+      paintEvaluate(await apiEvaluate(events, "window"));
+    }
+    async function sceneBot() {
+      const events = [{ type: "session_started", data: {} }];
+      for (let i = 0; i < 8; i++) events.push({ type: "custom", data: { n: i } });
+      paintEvaluate(await apiEvaluate(events, "bot"));
+    }
+
+    btnCam.onclick = () => {
+      try { requireConsent(); } catch (e) { log(String(e)); return; }
+      startCam().catch((e) => { log(String(e)); promptEl.textContent = "Camera permission denied."; });
+    };
+    btnAll.onclick = () => sceneLive().catch((e) => log(String(e)));
     btnLive.onclick = () => runLiveness().catch((e) => log(String(e)));
     btnVoice.onclick = () => runVoice().catch((e) => log(String(e)));
+    document.getElementById("btnS1").onclick = () => sceneLive().catch((e) => log(String(e)));
+    document.getElementById("btnS2").onclick = () => sceneReplay().catch((e) => log(String(e)));
+    document.getElementById("btnS3").onclick = () => sceneSwitch().catch((e) => log(String(e)));
+    document.getElementById("btnS4").onclick = () => sceneBot().catch((e) => log(String(e)));
     health();
   </script>
 </body>

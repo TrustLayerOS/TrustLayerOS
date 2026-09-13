@@ -1,8 +1,14 @@
 # TrustLayerOS
 
-The core backend infrastructure for the TrustLayer platform.
+The core backend for TrustLayer — sessions, evaluate, policy, and the laptop ML demo.
 
-TrustLayerOS powers all trust computation, risk analysis, policy execution, event processing, and ML inference that the TrustLayer SDK integrates with.
+> TrustLayer is the API apps call to know if the other side is a real human — not a deepfake, bot, or synthetic identity — without forcing users to give up privacy.
+
+**Built:** `POST /v1/evaluate` returns `human_probability`, `deepfake_risk`, `integrity_score`, `recommendation`, and interview / deepfake / bot module blocks.
+
+**Partial:** ONNX deepfake / liveness / voice (uncalibrated OSS). Interview and bot are event heuristics.
+
+**Planned / heuristic-only:** fraud, anomaly, agent, marketplace. Those are **not** production ML.
 
 ---
 
@@ -165,8 +171,14 @@ Same process as the laptop demo (venv + `download_models.py` + uvicorn on port `
 ### Or run everything with Docker
 
 ```bash
-docker-compose up --build
+docker compose up --build
 ```
+
+Then: API `http://127.0.0.1:8080/health`, ML demo `http://127.0.0.1:8001/demo`, dashboard `http://127.0.0.1:3000`.
+
+Dev demo key (never use in production): `tl_public_demodemo12DEADBEEF00000001`.
+
+Compose mounts Postgres `001` + `003` + `004`, ClickHouse `002`, and healthchecks api / ml / dashboard.
 
 ---
 

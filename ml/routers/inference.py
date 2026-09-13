@@ -250,6 +250,74 @@ async def analyze_media(req: AnalyzeRequest) -> dict:
     }
 
 
+class SessionEvaluateRequest(AnalyzeRequest):
+    extra_events: list[dict] = Field(default_factory=list)
+    scene: str = ""
+
+
+@router.post("/evaluate")
+async def session_evaluate(req: SessionEvaluateRequest) -> dict:
+    """Laptop stand-in for POST /v1/evaluate when the Go API is not running."""
+    analyzed = await analyze_media(req)
+    df = analyzed["deepfake"]
+    lv = analyzed["liveness"]
+    vo = analyzed["voice"]
+    events = list(req.extra_events)
+    window_switches = sum(1 for e in events if e.get("type") == "window_switch")
+    mouse = sum(1 for e in events if e.get("type") == "mouse_activity")
+    typing = sum(1 for e in events if e.get("type") == "typing_pattern")
+
+    identity = 0.55
+    if lv.get("passed"):
+        identity = min(1.0, identity + 0.18)
+    else:
+        identity = max(0.0, identity - 0.35)
+    identity = max(0.0, identity - window_switches * 0.08)
+    integrity = round(identity * 100, 1)
+
+    bot_score = 0.05
+    if mouse == 0 and len(events) >= 5:
+        bot_score += 0.20
+    if typing == 0 and req.scene == "bot":
+        bot_score += 0.15
+    human_bot = max(0.0, 1.0 - bot_score)
+    real_media = 1.0 - float(df.get("deepfake_probability") or 0)
+    human = human_bot * 0.40 + identity * 0.35 + real_media * 0.25
+    if not lv.get("passed") and (req.challenge or req.scene == "replay"):
+        human = min(human, 0.35)
+    if req.scene == "bot" and mouse == 0:
+        human = min(human, 0.42)
+
+    rec = "allow"
+    reasons = list(df.get("reasons") or []) + list(lv.get("reasons") or [])
+    if float(df.get("deepfake_probability") or 0) >= 0.60:
+        rec = "block"
+        reasons.append("deepfake_risk")
+    elif human < 0.45:
+        rec = "verify"
+        reasons.append("low_human_probability")
+    elif integrity < 65:
+        rec = "review"
+        reasons.append("low_integrity")
+
+    return {
+        "session_id": req.session_id or "demo",
+        "human_probability": round(human, 3),
+        "deepfake_risk": round(float(df.get("deepfake_probability") or 0), 4),
+        "integrity_score": integrity,
+        "recommendation": rec,
+        "reasons": reasons,
+        "confidence": 0.7,
+        "modules": {
+            "deepfake": df,
+            "liveness": lv,
+            "voice": vo,
+            "bot": {"bot_probability": round(bot_score, 3), "human_probability": round(human_bot, 3)},
+        },
+        "source": "ml-evaluate-fallback",
+    }
+
+
 @router.post("/fraud", response_model=FraudResponse)
 async def detect_fraud(req: FraudRequest) -> FraudResponse:
     """Detect fraud probability from session signals."""

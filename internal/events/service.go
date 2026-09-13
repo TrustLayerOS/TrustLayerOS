@@ -9,27 +9,43 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
+	"github.com/trustlayer/trustlayeros/internal/compliance"
 	"github.com/trustlayer/trustlayeros/internal/domain"
+	"github.com/trustlayer/trustlayeros/internal/security"
 	"go.uber.org/zap"
 )
 
 const streamName = "trustlayer:events"
 
+var ErrConsentRequired = fmt.Errorf("consent_required")
+
 // Service handles event ingestion.
 type Service struct {
-	db     *pgxpool.Pool
-	redis  *redis.Client
-	logger *zap.Logger
+	db      *pgxpool.Pool
+	redis   *redis.Client
+	logger  *zap.Logger
+	consent *compliance.Service
+	enc     *security.Encryptor
 }
 
 func NewService(db *pgxpool.Pool, rdb *redis.Client, logger *zap.Logger) *Service {
 	return &Service{db: db, redis: rdb, logger: logger}
 }
 
+// WithPrivacy enables consent checks and feature encryption.
+func (s *Service) WithPrivacy(consent *compliance.Service, enc *security.Encryptor) *Service {
+	s.consent = consent
+	s.enc = enc
+	return s
+}
+
 // Ingest validates, persists, and enqueues an event for processing.
 func (s *Service) Ingest(ctx context.Context, event *domain.Event) error {
 	if err := s.validate(event); err != nil {
 		return fmt.Errorf("invalid event: %w", err)
+	}
+	if err := s.authorizeAndMinimize(ctx, event); err != nil {
+		return err
 	}
 
 	// Assign ID and timestamps if not set
@@ -123,4 +139,34 @@ func (s *Service) validate(e *domain.Event) error {
 		return fmt.Errorf("event type is required")
 	}
 	return nil
+}
+
+func (s *Service) authorizeAndMinimize(ctx context.Context, event *domain.Event) error {
+	if event.Data == nil {
+		event.Data = map[string]interface{}{}
+	}
+	if NeedsBiometricConsent(event.Type) {
+		ok := EventConsentAttested(event.Data)
+		if !ok && s.consent != nil && event.OrgID != "" {
+			userID := s.sessionUser(ctx, event.SessionID)
+			if userID != "" {
+				granted, _ := s.consent.HasConsent(ctx, event.OrgID, userID, "biometric")
+				ok = granted
+			}
+		}
+		if !ok {
+			return ErrConsentRequired
+		}
+		event.Data = SanitizeBiometricData(event.Data, s.enc)
+	}
+	return nil
+}
+
+func (s *Service) sessionUser(ctx context.Context, sessionID string) string {
+	if s.db == nil {
+		return ""
+	}
+	var uid string
+	_ = s.db.QueryRow(ctx, `SELECT COALESCE(user_id, '') FROM sessions WHERE id = $1`, sessionID).Scan(&uid)
+	return uid
 }

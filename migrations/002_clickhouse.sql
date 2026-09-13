@@ -1,3 +1,5 @@
+CREATE DATABASE IF NOT EXISTS trustlayer_analytics;
+
 CREATE TABLE IF NOT EXISTS trustlayer_analytics.events
 (
     id          String,

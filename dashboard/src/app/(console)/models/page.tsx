@@ -138,11 +138,14 @@ export default function ModelsPage() {
                       <Badge variant={statusVariant(v.status)}>{v.status}</Badge>
                       {v.implementation && (
                         <span className="badge badge-gray">
-                          {v.implementation === "heuristic"
-                            ? "heuristic / research"
+                          {v.implementation === "heuristic" ||
+                          (v.version || "").startsWith("heuristic-")
+                            ? "heuristic / research — not production ML"
                             : v.implementation === "forensics"
                               ? "forensics (not a trained CNN)"
-                              : v.implementation}
+                              : v.implementation === "onnx-uncalibrated"
+                                ? "uncalibrated OSS ONNX — not production ML"
+                                : v.implementation}
                         </span>
                       )}
                       {v.traffic_weight > 0 && (

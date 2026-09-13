@@ -21,7 +21,10 @@ type Config struct {
 	// Security
 	JWTSecret     string `mapstructure:"JWT_SECRET"`
 	WebhookSecret string `mapstructure:"WEBHOOK_SECRET"`
-	APIKeySecret  string `mapstructure:"API_KEY_SECRET"`
+	APIKeySecret    string `mapstructure:"API_KEY_SECRET"`
+	EncryptionKey   string `mapstructure:"ENCRYPTION_KEY"`
+	DemoPublicKey   string `mapstructure:"DEMO_PUBLIC_KEY"`
+	DemoSecretKey   string `mapstructure:"DEMO_SECRET_KEY"`
 
 	// ML Service
 	MLServiceURL string `mapstructure:"ML_SERVICE_URL"`

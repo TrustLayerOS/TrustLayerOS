@@ -53,6 +53,14 @@ func Evaluate(ctx context.Context, session *domain.Session, events []*domain.Eve
 			if img, ok := eventdata.String(ev.Data["image_b64"]); ok && img != "" {
 				imageB64 = img
 			}
+			if prob, ok := eventdata.Float(ev.Data["deepfake_probability"]); ok {
+				maxDeepfakeProb = math.Max(maxDeepfakeProb, prob)
+				mlCalled = true
+				reasons = append(reasons, "stored_frame_score")
+			}
+			if rr, ok := eventdata.Float(ev.Data["replay_risk"]); ok {
+				replayRisk = math.Max(replayRisk, rr)
+			}
 
 		case domain.EventTypeVoiceLiveness, domain.EventTypeVoiceVerified:
 			if feat := eventdata.Floats(ev.Data["ml_features"]); len(feat) > 0 {
@@ -60,6 +68,10 @@ func Evaluate(ctx context.Context, session *domain.Session, events []*domain.Eve
 			}
 			if wav, ok := eventdata.String(ev.Data["audio_b64"]); ok && wav != "" {
 				audioB64 = wav
+			}
+			if prob, ok := eventdata.Float(ev.Data["clone_probability"]); ok {
+				voiceClone = math.Max(voiceClone, prob)
+				mlCalled = true
 			}
 
 		case domain.EventTypeVoiceCloneRisk:
@@ -74,11 +86,17 @@ func Evaluate(ctx context.Context, session *domain.Session, events []*domain.Eve
 		case domain.EventTypeLivenessPassed:
 			v := true
 			livenessPassed = &v
+			if p, ok := ev.Data["liveness_passed"].(bool); ok {
+				livenessPassed = &p
+			}
 
 		case domain.EventTypeLivenessFailed:
 			v := false
 			livenessPassed = &v
 			reasons = append(reasons, "liveness_failed")
+			if p, ok := ev.Data["liveness_passed"].(bool); ok {
+				livenessPassed = &p
+			}
 		}
 	}
 

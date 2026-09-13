@@ -136,6 +136,53 @@ func (s *APIKeyService) ValidateKey(ctx context.Context, key string) (orgID stri
 	return "", "", fmt.Errorf("invalid or revoked api key")
 }
 
+const (
+	DefaultDemoPublic = "tl_public_demodemo12DEADBEEF00000001"
+	DefaultDemoSecret = "tl_secret_demodemo12DEADBEEF00000001"
+)
+
+// EnsureDemoKeys inserts well-known development keys for the laptop / compose demo.
+func (s *APIKeyService) EnsureDemoKeys(ctx context.Context, orgID, publicKey, secretKey string, dev bool) error {
+	if !dev {
+		return nil
+	}
+	if publicKey == "" {
+		publicKey = DefaultDemoPublic
+	}
+	if secretKey == "" {
+		secretKey = DefaultDemoSecret
+	}
+	now := time.Now().UTC()
+	pairs := []struct {
+		raw, name, kt string
+	}{
+		{publicKey, "demo public", "public"},
+		{secretKey, "demo secret", "secret"},
+	}
+	for _, p := range pairs {
+		prefix := p.raw
+		if len(prefix) > 18 {
+			prefix = prefix[:18]
+		}
+		hash, err := bcrypt.GenerateFromPassword([]byte(p.raw), bcrypt.DefaultCost)
+		if err != nil {
+			return err
+		}
+		_, err = s.db.Exec(ctx, `
+			INSERT INTO api_keys (organization_id, name, key_hash, key_prefix, key_type, created_at)
+			SELECT $1, $2, $3, $4, $5, $6
+			WHERE NOT EXISTS (
+				SELECT 1 FROM api_keys WHERE key_prefix = $4 AND key_type = $5 AND revoked_at IS NULL
+			)`,
+			orgID, p.name, string(hash), prefix, p.kt, now,
+		)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // generateRandomKey produces a URL-safe random string.
 func generateRandomKey() (string, error) {
 	b := make([]byte, keyByteLength)

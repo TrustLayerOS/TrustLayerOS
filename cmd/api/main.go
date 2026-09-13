@@ -72,7 +72,14 @@ func main() {
 		Password: cfg.SMTPPassword,
 	})
 	sessionSvc    := session.NewService(pool)
-	eventsSvc     := events.NewService(pool, rdb, logger)
+	complianceSvc := compliance.NewService(pool)
+	var enc *security.Encryptor
+	if key := cfg.EncryptionKey; key != "" {
+		enc, _ = security.NewEncryptor(security.DeriveKey(key))
+	} else if cfg.IsDevelopment() {
+		enc, _ = security.NewEncryptor(security.DeriveKey(cfg.APIKeySecret))
+	}
+	eventsSvc := events.NewService(pool, rdb, logger).WithPrivacy(complianceSvc, enc)
 	trustScorer   := trust.NewScorer()
 	riskScorer    := risk.NewScorer()
 	policyEngine  := policy.NewEngine(pool)
@@ -80,7 +87,6 @@ func main() {
 	webhookSvc    := webhook.NewService(pool, logger)
 	replaySvc     := security.NewReplayProtector(rdb)
 	auditLogger   := security.NewAuditLogger(pool, logger)
-	complianceSvc := compliance.NewService(pool)
 	alertSvc      := alerts.NewService(pool, webhookSvc, logger)
 	analyticsQuery := analytics.NewQueryService(pool)
 	modelsSvc      := models.NewService(pool, cfg.MLServiceURL)
@@ -88,7 +94,9 @@ func main() {
 	moduleRunner  := modules.NewRunner(cfg.MLServiceURL)
 	evaluator     := evaluate.New(trustScorer, riskScorer, policyEngine, reputationSvc, moduleRunner)
 
-	_ = replaySvc // used by middleware in production
+	if err := apiKeySvc.EnsureDemoKeys(ctx, "org_dev", cfg.DemoPublicKey, cfg.DemoSecretKey, cfg.IsDevelopment()); err != nil {
+		logger.Warn("seeding demo api keys", zap.Error(err))
+	}
 
 	if err := modelsSvc.EnsureDefaults(ctx); err != nil {
 		logger.Warn("seeding model registry", zap.Error(err))
@@ -98,7 +106,7 @@ func main() {
 	sessionHandler := handlers.NewSessionHandler(
 		sessionSvc, eventsSvc, evaluator, webhookSvc, pool,
 	)
-	eventHandler      := handlers.NewEventHandler(eventsSvc)
+	eventHandler      := handlers.NewEventHandler(eventsSvc, cfg.MLServiceURL)
 	trustHandler      := handlers.NewTrustHandler(sessionSvc, eventsSvc, trustScorer, riskScorer, reputationSvc, evaluator)
 	webhookHandler    := handlers.NewWebhookHandler(webhookSvc)
 	policyHandler     := handlers.NewPolicyHandler(pool)
@@ -130,6 +138,7 @@ func main() {
 		Redis:             rdb,
 		Logger:            logger,
 		RateLimit:         cfg.RateLimitRequests,
+		Replay:            replaySvc,
 	})
 
 	server := &http.Server{

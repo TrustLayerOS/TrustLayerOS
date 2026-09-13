@@ -70,9 +70,9 @@ func (s *Service) EnsureDefaults(ctx context.Context) error {
 		{"fraud_detector", "heuristic-0.1.0", "heuristic", "research"},
 		{"bot_detector", "heuristic-0.1.0", "heuristic", "research"},
 		{"anomaly_detector", "heuristic-0.1.0", "heuristic", "research"},
-		{"deepfake_detector", "forensics-0.1.0", "forensics", "active"},
-		{"liveness_detector", "forensics-0.1.0", "forensics", "active"},
-		{"voice_detector", "forensics-0.1.0", "forensics", "active"},
+		{"deepfake_detector", "onnx-0.2.0", "onnx-uncalibrated", "research"},
+		{"liveness_detector", "onnx-0.2.0", "onnx-uncalibrated", "research"},
+		{"voice_detector", "onnx-0.2.0", "onnx-uncalibrated", "research"},
 	}
 
 	for _, d := range defaults {
@@ -86,7 +86,7 @@ func (s *Service) EnsureDefaults(ctx context.Context) error {
 				status = EXCLUDED.status,
 				parameters = EXCLUDED.parameters`,
 			id, d.name, d.version, d.status,
-			fmt.Sprintf(`{"implementation":%q,"source":"ml_service","label":"not trained CNN"}`, d.impl),
+			fmt.Sprintf(`{"implementation":%q,"source":"ml_service","label":"heuristic or uncalibrated OSS — not production ML"}`, d.impl),
 			now, "ml://"+d.name,
 		)
 		if err != nil {

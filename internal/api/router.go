@@ -8,6 +8,7 @@ import (
 	"github.com/trustlayer/trustlayeros/internal/api/handlers"
 	"github.com/trustlayer/trustlayeros/internal/api/middleware"
 	"github.com/trustlayer/trustlayeros/internal/auth"
+	"github.com/trustlayer/trustlayeros/internal/security"
 	"go.uber.org/zap"
 )
 
@@ -31,6 +32,7 @@ type RouterDeps struct {
 	Redis             *redis.Client
 	Logger            *zap.Logger
 	RateLimit         int
+	Replay            *security.ReplayProtector
 }
 
 // SetupRouter creates and configures the gin router.
@@ -39,6 +41,7 @@ func SetupRouter(deps RouterDeps) *gin.Engine {
 
 	r.Use(gin.Recovery())
 	r.Use(middleware.Logger(deps.Logger))
+	r.Use(middleware.CORS())
 
 	// Health — no auth
 	r.GET("/health", handlers.Health)
@@ -100,8 +103,8 @@ func SetupRouter(deps RouterDeps) *gin.Engine {
 		v1.GET("/sessions/:id/stream", middleware.RequireAnyRole(auth.RolesAll...), deps.StreamHandler.StreamSession)
 
 		// ── Events ────────────────────────────────────────────────────────
-		v1.POST("/events", deps.EventHandler.IngestEvent)
-		v1.POST("/events/batch", deps.EventHandler.IngestBatch)
+		v1.POST("/events", middleware.ReplayGuard(deps.Replay), deps.EventHandler.IngestEvent)
+		v1.POST("/events/batch", middleware.ReplayGuard(deps.Replay), deps.EventHandler.IngestBatch)
 
 		// ── Trust Intelligence ────────────────────────────────────────────
 		v1.GET("/trust/:session_id", middleware.RequireAnyRole(auth.RolesAll...), deps.TrustHandler.GetTrustScore)
