@@ -26,6 +26,8 @@ func Evaluate(ctx context.Context, session *domain.Session, events []*domain.Eve
 		reasons         []string
 		videoFeat       []float64
 		audioFeat       []float64
+		imageB64        string
+		audioB64        string
 		livenessPassed  *bool
 	)
 
@@ -48,10 +50,16 @@ func Evaluate(ctx context.Context, session *domain.Session, events []*domain.Eve
 			if feat := eventdata.Floats(ev.Data["ml_features"]); len(feat) > 0 {
 				videoFeat = feat
 			}
+			if img, ok := eventdata.String(ev.Data["image_b64"]); ok && img != "" {
+				imageB64 = img
+			}
 
 		case domain.EventTypeVoiceLiveness, domain.EventTypeVoiceVerified:
 			if feat := eventdata.Floats(ev.Data["ml_features"]); len(feat) > 0 {
 				audioFeat = feat
+			}
+			if wav, ok := eventdata.String(ev.Data["audio_b64"]); ok && wav != "" {
+				audioB64 = wav
 			}
 
 		case domain.EventTypeVoiceCloneRisk:
@@ -74,11 +82,13 @@ func Evaluate(ctx context.Context, session *domain.Session, events []*domain.Eve
 		}
 	}
 
-	if len(videoFeat) > 0 || len(audioFeat) > 0 {
+	if len(videoFeat) > 0 || len(audioFeat) > 0 || imageB64 != "" || audioB64 != "" {
 		if resp, err := client.Deepfake(ctx, mlclient.DeepfakeRequest{
 			SessionID:     sessionID,
 			VideoFeatures: videoFeat,
 			AudioFeatures: audioFeat,
+			ImageB64:      imageB64,
+			AudioB64:      audioB64,
 		}); err == nil && resp != nil {
 			maxDeepfakeProb = math.Max(maxDeepfakeProb, resp.DeepfakeProbability)
 			replayRisk = math.Max(replayRisk, resp.ReplayRisk)
@@ -87,10 +97,11 @@ func Evaluate(ctx context.Context, session *domain.Session, events []*domain.Eve
 		}
 	}
 
-	if len(audioFeat) > 0 {
+	if len(audioFeat) > 0 || audioB64 != "" {
 		if resp, err := client.Voice(ctx, mlclient.VoiceRequest{
 			SessionID:     sessionID,
 			AudioFeatures: audioFeat,
+			AudioB64:      audioB64,
 		}); err == nil && resp != nil {
 			voiceClone = math.Max(voiceClone, resp.CloneProbability)
 			reasons = append(reasons, resp.Reasons...)
@@ -110,6 +121,7 @@ func Evaluate(ctx context.Context, session *domain.Session, events []*domain.Eve
 			Motion:        motion.data,
 			VideoFeatures: videoFeat,
 			PassedClient:  passedClient,
+			ImageB64:      imageB64,
 		}); err == nil && resp != nil {
 			replayRisk = math.Max(replayRisk, resp.ReplayRisk)
 			reasons = append(reasons, resp.Reasons...)

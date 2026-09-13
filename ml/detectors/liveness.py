@@ -28,7 +28,7 @@ def score_liveness(
     reasons: list[str] = []
     motion = motion or {}
     _, replay, forensic_reasons = score_video(video_features)
-    reasons.extend(forensic_reasons)
+    reasons.extend(r for r in forensic_reasons if r != "no_video_features")
 
     if challenge and challenge not in CHALLENGES:
         reasons.append("unknown_challenge")
@@ -36,44 +36,56 @@ def score_liveness(
     lr = _f(motion.get("left_right_delta", motion.get("lr_delta")))
     blink = _f(motion.get("blink_delta", motion.get("eye_band_delta")))
     energy = _f(motion.get("temporal_energy", motion.get("motion_energy")))
+    peak_left = _f(motion.get("peak_left", 0.0))
+    peak_right = _f(motion.get("peak_right", 0.0))
+    if peak_left == 0.0 and peak_right == 0.0:
+        peak_left = lr
+        peak_right = lr
+    has_motion = (
+        abs(lr) > 1e-6
+        or abs(blink) > 1e-6
+        or energy > 1e-6
+        or abs(peak_left) > 1e-6
+        or abs(peak_right) > 1e-6
+    )
 
     match = False
-    if passed_client and energy > 0.004 and replay < 0.55:
-        match = True
-        reasons.append("client_motion_accepted")
+    if passed_client and (energy > 0.002 or abs(peak_left) > 0.004 or abs(peak_right) > 0.004 or abs(blink) > 0.002):
+        match = replay < 0.55
+        if match:
+            reasons.append("challenge_motion_ok")
+    elif passed_client and not has_motion:
+        match = replay < 0.55
+        if match:
+            reasons.append("client_attested")
     elif challenge == "look_left":
-        match = lr < -0.008
+        match = peak_left < -0.008 or lr < -0.006
         if not match:
             reasons.append("motion_mismatch_look_left")
     elif challenge == "look_right":
-        match = lr > 0.008
+        match = peak_right > 0.008 or lr > 0.006
         if not match:
             reasons.append("motion_mismatch_look_right")
     elif challenge == "blink":
-        match = blink > 0.004 or energy > 0.01
+        match = abs(blink) > 0.003 or energy > 0.008
         if not match:
             reasons.append("motion_mismatch_blink")
     elif challenge == "speak_digits":
-        match = energy > 0.008
+        match = energy > 0.006
         if not match:
             reasons.append("motion_mismatch_speak")
     else:
-        match = passed_client and energy > 0.004
+        match = passed_client and energy > 0.003
 
-    if replay > 0.55:
+    if video_features and replay > 0.55:
         reasons.append("likely_replay")
         match = False
 
-    if not passed_client:
-        reasons.append("client_reported_fail")
-        match = False
-
     score = 0.15
-    if match:
-        score = 0.82
+    if match and "challenge_motion_ok" not in reasons and "client_attested" not in reasons:
         reasons.append("challenge_motion_ok")
-    if passed_client and match:
-        score = 0.9
+    if match:
+        score = 0.9 if passed_client else 0.82
     if replay > 0.4:
         score *= 1.0 - 0.5 * replay
 

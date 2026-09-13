@@ -1,0 +1,247 @@
+"""Load ONNX detectors once and score a frame / clip."""
+
+from __future__ import annotations
+
+import logging
+from typing import Any, Optional
+
+from .deepfake_onnx import DeepfakeONNX
+from .face import FaceDetector
+from .forensics import score_video
+from .liveness import score_liveness
+from .liveness_onnx import LivenessONNX
+from .media import decode_audio, decode_image_b64, rgb_to_bgr
+from .runtime import provider_label
+from .voice import score_voice
+from .voice_onnx import VoiceONNX
+
+logger = logging.getLogger(__name__)
+
+
+class MediaPipeline:
+    def __init__(self) -> None:
+        try:
+            self.face = FaceDetector()
+        except Exception as exc:
+            logger.warning("face detector unavailable: %s", exc)
+            self.face = FaceDetector.__new__(FaceDetector)
+            self.face.backend = "none"
+            self.face._yn = None
+            self.face._haar = None
+        self.deepfake = _safe("deepfake", DeepfakeONNX)
+        self.liveness = _safe("liveness", LivenessONNX)
+        self.voice = _safe("voice", VoiceONNX)
+        self.provider = provider_label()
+        logger.info(
+            "media pipeline provider=%s face=%s deepfake=%s liveness=%s voice=%s",
+            self.provider,
+            self.face.backend,
+            self.deepfake.ready,
+            self.liveness.ready,
+            self.voice.ready,
+        )
+
+    def status(self) -> dict[str, Any]:
+        return {
+            "provider": self.provider,
+            "implementation": self.implementation,
+            "models": {
+                "face": self.face.ready,
+                "face_backend": self.face.backend,
+                "deepfake": self.deepfake.ready,
+                "liveness": self.liveness.ready,
+                "voice": self.voice.ready,
+            },
+        }
+
+    @property
+    def implementation(self) -> str:
+        if self.deepfake.ready or self.liveness.ready or self.voice.ready:
+            return "onnx-0.2.0"
+        return "forensics-0.1.0"
+
+    def score_deepfake(
+        self,
+        image_b64: str = "",
+        video_features: Optional[list[float]] = None,
+        audio_features: Optional[list[float]] = None,
+        audio_b64: str = "",
+        audio_pcm: Optional[list[float]] = None,
+        sample_rate: int = 16000,
+    ) -> dict[str, Any]:
+        video_features = video_features or []
+        audio_features = audio_features or []
+        forensic_prob, forensic_replay, forensic_reasons = score_video(video_features)
+        reasons = [r for r in forensic_reasons if r != "no_video_features"]
+        rgb = decode_image_b64(image_b64)
+        vit_prob = 0.0
+        face_found = False
+        if rgb is not None:
+            bgr = rgb_to_bgr(rgb)
+            box = self.face.detect(bgr)
+            face_found = box is not None
+            crop = self.face.crop(bgr, box, scale=1.3) if box else None
+            if not face_found:
+                reasons.append("no_face")
+            if self.deepfake.ready:
+                vit_prob, vit_reasons = self.deepfake.score(rgb, crop)
+                reasons.extend(vit_reasons)
+            elif crop is None:
+                reasons.append("deepfake_model_missing")
+
+        clone = 0.0
+        has_audio = bool(audio_features or audio_b64 or audio_pcm)
+        if has_audio:
+            voice_out = self.score_voice(
+                audio_features=audio_features,
+                audio_b64=audio_b64,
+                audio_pcm=audio_pcm,
+                sample_rate=sample_rate,
+            )
+            clone = float(voice_out["clone_probability"])
+            reasons.extend(voice_out.get("reasons") or [])
+
+        if self.deepfake.ready and rgb is not None:
+            # Face crop is the signal. Empty forensic / audio must not lift a live frame.
+            extra = forensic_replay * 0.25 if video_features else 0.0
+            prob = max(vit_prob, extra, clone * 0.7 if has_audio else 0.0)
+            if not face_found:
+                prob = min(1.0, prob + 0.08)
+            confidence = 0.78 if face_found else 0.55
+        else:
+            prob = min(1.0, max(forensic_prob, forensic_replay * 0.85, clone * 0.9))
+            confidence = 0.55 if video_features or audio_features else 0.4
+
+        if prob < 0.55:
+            status = "likely_real"
+        elif prob < 0.80:
+            status = "suspicious"
+        else:
+            status = "likely_deepfake"
+
+        return {
+            "deepfake_probability": round(float(prob), 4),
+            "confidence": round(float(confidence), 3),
+            "status": status,
+            "replay_risk": round(float(forensic_replay), 4),
+            "reasons": _unique(reasons),
+            "implementation": self.implementation,
+            "face_found": face_found,
+            "vit_probability": round(float(vit_prob), 4),
+        }
+
+    def score_liveness_req(
+        self,
+        challenge: str = "",
+        motion: Optional[dict] = None,
+        video_features: Optional[list[float]] = None,
+        passed_client: bool = False,
+        image_b64: str = "",
+    ) -> dict[str, Any]:
+        video_features = video_features or []
+        motion = motion or {}
+        score, passed, replay, reasons = score_liveness(
+            challenge, motion, video_features, passed_client
+        )
+        rgb = decode_image_b64(image_b64)
+        if rgb is not None and self.liveness.ready:
+            bgr = rgb_to_bgr(rgb)
+            box = self.face.detect(bgr)
+            live, spoof, extra = self.liveness.score(self.face, bgr, box)
+            reasons = list(reasons) + extra
+            has_motion = bool(motion)
+            if has_motion:
+                score = 0.35 * score + 0.65 * live
+            else:
+                score = 0.15 * score + 0.85 * live
+            replay = spoof if not video_features else max(replay * 0.35, spoof)
+            if live >= 0.70:
+                passed = True
+                reasons.append("live_face")
+                reasons = [r for r in reasons if not r.startswith("motion_mismatch") and r != "client_reported_fail"]
+            elif live >= 0.55 and (passed or passed_client or not challenge):
+                passed = True
+                reasons.append("live_face")
+            elif live < 0.35:
+                passed = False
+                reasons.append("minifas_fail")
+        return {
+            "liveness_score": round(float(score), 4),
+            "passed": bool(passed),
+            "replay_risk": round(float(replay), 4),
+            "confidence": 0.84 if self.liveness.ready else 0.6,
+            "reasons": _unique(reasons),
+            "implementation": self.implementation,
+        }
+
+    def score_voice(
+        self,
+        audio_features: Optional[list[float]] = None,
+        audio_b64: str = "",
+        audio_pcm: Optional[list[float]] = None,
+        sample_rate: int = 16000,
+    ) -> dict[str, Any]:
+        audio_features = audio_features or []
+        if audio_features:
+            clone_f, live_f, reasons_f = score_voice(audio_features)
+        else:
+            clone_f, live_f, reasons_f = 0.0, 0.5, []
+        audio, sr = decode_audio(audio_b64, audio_pcm, sample_rate)
+        clone_m, live_m, reasons_m = (0.0, 0.5, [])
+        if self.voice.ready and audio is not None:
+            try:
+                clone_m, live_m, reasons_m = self.voice.score(audio, sr)
+                clone = max(clone_m, clone_f * 0.6)
+                live = live_m
+                conf = 0.84
+            except Exception as exc:
+                logger.warning("voice onnx failed, using forensics: %s", exc)
+                clone, live = clone_f, live_f
+                reasons_m = ["voice_onnx_fallback"]
+                conf = 0.55 if audio_features else 0.4
+        else:
+            clone, live = clone_f, live_f
+            conf = 0.55 if audio_features else 0.4
+        return {
+            "clone_probability": round(float(clone), 4),
+            "liveness_probability": round(float(live), 4),
+            "confidence": round(float(conf), 3),
+            "reasons": _unique(list(reasons_f) + list(reasons_m)),
+            "implementation": self.implementation,
+        }
+
+
+class _Missing:
+    ready = False
+
+    def score(self, *args, **kwargs):
+        return 0.0, ["model_unavailable"]
+
+
+def _safe(name: str, cls):
+    try:
+        return cls()
+    except Exception as exc:
+        logger.warning("%s model unavailable: %s", name, exc)
+        return _Missing()
+
+
+_PIPE: Optional[MediaPipeline] = None
+
+
+def get_pipeline() -> MediaPipeline:
+    global _PIPE
+    if _PIPE is None:
+        _PIPE = MediaPipeline()
+    return _PIPE
+
+
+def _unique(items: list[str]) -> list[str]:
+    seen: set[str] = set()
+    out: list[str] = []
+    for item in items:
+        if not item or item in seen:
+            continue
+        seen.add(item)
+        out.append(item)
+    return out

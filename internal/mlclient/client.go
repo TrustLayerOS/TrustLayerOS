@@ -19,7 +19,7 @@ func New(baseURL string) *Client {
 	return &Client{
 		BaseURL: baseURL,
 		HTTPClient: &http.Client{
-			Timeout: 4 * time.Second,
+			Timeout: 20 * time.Second,
 		},
 	}
 }
@@ -28,6 +28,10 @@ type DeepfakeRequest struct {
 	SessionID     string    `json:"session_id"`
 	AudioFeatures []float64 `json:"audio_features"`
 	VideoFeatures []float64 `json:"video_features"`
+	ImageB64      string    `json:"image_b64,omitempty"`
+	AudioB64      string    `json:"audio_b64,omitempty"`
+	AudioPCM      []float64 `json:"audio_pcm,omitempty"`
+	SampleRate    int       `json:"sample_rate,omitempty"`
 }
 
 type DeepfakeResponse struct {
@@ -44,6 +48,7 @@ type LivenessRequest struct {
 	Motion        map[string]interface{} `json:"motion"`
 	VideoFeatures []float64              `json:"video_features"`
 	PassedClient  bool                   `json:"passed_client"`
+	ImageB64      string                 `json:"image_b64,omitempty"`
 }
 
 type LivenessResponse struct {
@@ -57,6 +62,9 @@ type LivenessResponse struct {
 type VoiceRequest struct {
 	SessionID     string    `json:"session_id"`
 	AudioFeatures []float64 `json:"audio_features"`
+	AudioB64      string    `json:"audio_b64,omitempty"`
+	AudioPCM      []float64 `json:"audio_pcm,omitempty"`
+	SampleRate    int       `json:"sample_rate,omitempty"`
 }
 
 type VoiceResponse struct {

@@ -33,3 +33,8 @@ docker-compose.override.yml
 
 # Logs
 *.log
+
+# ML models and local venv (download with ml/download_models.py)
+ml/models/*.onnx
+ml/models/*.part
+ml/.venv/

@@ -1,7 +1,7 @@
 """
 ML inference endpoints.
 
-Deepfake / liveness / voice use documented forensic scorers in detectors/.
+Deepfake / liveness / voice use ONNX models when present, else forensics.
 Fraud / bot / anomaly remain heuristic until Phase 7.
 """
 
@@ -11,7 +11,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
 from detectors.forensics import score_video
-from detectors.liveness import score_liveness
+from detectors.pipeline import get_pipeline
 from detectors.voice import score_voice
 
 router = APIRouter()
@@ -24,6 +24,10 @@ class DeepfakeRequest(BaseModel):
     session_id: str = ""
     audio_features: list[float] = Field(default_factory=list)
     video_features: list[float] = Field(default_factory=list)
+    image_b64: str = ""
+    audio_b64: str = ""
+    audio_pcm: list[float] = Field(default_factory=list)
+    sample_rate: int = 16000
 
 
 class DeepfakeResponse(BaseModel):
@@ -107,6 +111,7 @@ class LivenessRequest(BaseModel):
     motion: dict = Field(default_factory=dict)
     video_features: list[float] = Field(default_factory=list)
     passed_client: bool = False
+    image_b64: str = ""
 
 
 class LivenessResponse(BaseModel):
@@ -120,6 +125,22 @@ class LivenessResponse(BaseModel):
 
 class VoiceRequest(BaseModel):
     session_id: str = ""
+    audio_features: list[float] = Field(default_factory=list)
+    audio_b64: str = ""
+    audio_pcm: list[float] = Field(default_factory=list)
+    sample_rate: int = 16000
+
+
+class AnalyzeRequest(BaseModel):
+    session_id: str = ""
+    image_b64: str = ""
+    audio_b64: str = ""
+    audio_pcm: list[float] = Field(default_factory=list)
+    sample_rate: int = 16000
+    challenge: str = ""
+    motion: dict = Field(default_factory=dict)
+    passed_client: bool = False
+    video_features: list[float] = Field(default_factory=list)
     audio_features: list[float] = Field(default_factory=list)
 
 
@@ -136,60 +157,97 @@ class VoiceResponse(BaseModel):
 
 @router.post("/deepfake", response_model=DeepfakeResponse)
 async def detect_deepfake(req: DeepfakeRequest) -> DeepfakeResponse:
-    """Detect whether media is synthetic/manipulated (forensic features, not a CNN)."""
-    video_prob, replay, reasons = score_video(req.video_features)
-    clone = 0.0
-    if req.audio_features:
-        clone, _, voice_reasons = score_voice(req.audio_features)
-        reasons = list(reasons) + list(voice_reasons)
-    prob = min(1.0, max(video_prob, replay * 0.85, clone * 0.9))
-    confidence = _feature_confidence(
-        len(req.video_features) + len(req.audio_features), min_for_high=16
+    """Detect whether media is synthetic/manipulated."""
+    pipe = get_pipeline()
+    out = pipe.score_deepfake(
+        image_b64=req.image_b64,
+        video_features=req.video_features,
+        audio_features=req.audio_features,
+        audio_b64=req.audio_b64,
+        audio_pcm=req.audio_pcm,
+        sample_rate=req.sample_rate,
     )
-
-    if prob < 0.20:
-        status = "likely_real"
-    elif prob < 0.60:
-        status = "suspicious"
-    else:
-        status = "likely_deepfake"
-
     return DeepfakeResponse(
-        deepfake_probability=round(prob, 4),
-        confidence=round(confidence, 3),
-        status=status,
-        replay_risk=round(replay, 4),
-        reasons=reasons,
+        deepfake_probability=out["deepfake_probability"],
+        confidence=out["confidence"],
+        status=out["status"],
+        replay_risk=out["replay_risk"],
+        reasons=out["reasons"],
+        implementation=out["implementation"],
     )
 
 
 @router.post("/liveness", response_model=LivenessResponse)
 async def detect_liveness(req: LivenessRequest) -> LivenessResponse:
-    """Challenge-response liveness + replay check."""
-    score, passed, replay, reasons = score_liveness(
-        req.challenge, req.motion, req.video_features, req.passed_client
+    """Challenge-response liveness + MiniFASNet replay check."""
+    pipe = get_pipeline()
+    out = pipe.score_liveness_req(
+        challenge=req.challenge,
+        motion=req.motion,
+        video_features=req.video_features,
+        passed_client=req.passed_client,
+        image_b64=req.image_b64,
     )
-    confidence = _feature_confidence(len(req.video_features) + len(req.motion), min_for_high=8)
     return LivenessResponse(
-        liveness_score=score,
-        passed=passed,
-        replay_risk=replay,
-        confidence=round(confidence, 3),
-        reasons=reasons,
+        liveness_score=out["liveness_score"],
+        passed=out["passed"],
+        replay_risk=out["replay_risk"],
+        confidence=out["confidence"],
+        reasons=out["reasons"],
+        implementation=out["implementation"],
     )
 
 
 @router.post("/voice", response_model=VoiceResponse)
 async def detect_voice(req: VoiceRequest) -> VoiceResponse:
-    """Clone vs live voice from spectral features."""
-    clone, live, reasons = score_voice(req.audio_features)
-    confidence = _feature_confidence(len(req.audio_features), min_for_high=6)
-    return VoiceResponse(
-        clone_probability=clone,
-        liveness_probability=live,
-        confidence=round(confidence, 3),
-        reasons=reasons,
+    """Clone vs live voice from waveform and/or spectral features."""
+    pipe = get_pipeline()
+    out = pipe.score_voice(
+        audio_features=req.audio_features,
+        audio_b64=req.audio_b64,
+        audio_pcm=req.audio_pcm,
+        sample_rate=req.sample_rate,
     )
+    return VoiceResponse(
+        clone_probability=out["clone_probability"],
+        liveness_probability=out["liveness_probability"],
+        confidence=out["confidence"],
+        reasons=out["reasons"],
+        implementation=out["implementation"],
+    )
+
+
+@router.post("/analyze")
+async def analyze_media(req: AnalyzeRequest) -> dict:
+    """One-shot demo endpoint: deepfake + liveness + voice from a frame and clip."""
+    pipe = get_pipeline()
+    deepfake = pipe.score_deepfake(
+        image_b64=req.image_b64,
+        video_features=req.video_features,
+        audio_features=req.audio_features,
+        audio_b64=req.audio_b64,
+        audio_pcm=req.audio_pcm,
+        sample_rate=req.sample_rate,
+    )
+    liveness = pipe.score_liveness_req(
+        challenge=req.challenge,
+        motion=req.motion,
+        video_features=req.video_features,
+        passed_client=req.passed_client,
+        image_b64=req.image_b64,
+    )
+    voice = pipe.score_voice(
+        audio_features=req.audio_features,
+        audio_b64=req.audio_b64,
+        audio_pcm=req.audio_pcm,
+        sample_rate=req.sample_rate,
+    )
+    return {
+        "deepfake": deepfake,
+        "liveness": liveness,
+        "voice": voice,
+        "status": pipe.status(),
+    }
 
 
 @router.post("/fraud", response_model=FraudResponse)

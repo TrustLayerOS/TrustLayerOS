@@ -74,7 +74,58 @@ TrustLayerOS/
 
 ---
 
-## Getting Started
+## Laptop media demo
+
+Live webcam + mic against the ONNX detectors (deepfake, face liveness, voice clone). Runs on this machine — no cloud models, and **no Go API / Postgres** required.
+
+### One command (Windows)
+
+From `TrustLayerOS`:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File ml\run_demo.ps1
+```
+
+The script creates `ml/.venv`, installs deps, downloads ONNX weights into `ml/models/`, opens the browser, and starts uvicorn.
+
+### Manual
+
+```powershell
+cd ml
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe download_models.py
+.\.venv\Scripts\python.exe -m uvicorn main:app --host 127.0.0.1 --port 8001
+```
+
+Then open **http://127.0.0.1:8001/demo** (hard-refresh with Ctrl+F5 if the page looks stale).
+
+Health + which models loaded: **http://127.0.0.1:8001/health**
+
+### What to do on the page
+
+1. Allow camera and microphone, click **Start camera**.
+2. Sit in good light, face the camera.
+3. **Run all tests** — or Deepfake / Liveness / Voice on their own.
+4. For liveness: **look left and hold**, **look right and hold**, then **blink twice**.
+5. For voice: speak normally for about two seconds.
+6. Optional: hold a phone screen up to the webcam — liveness should fail (replay).
+
+| Card | Green means | Notes |
+|---|---|---|
+| Face authenticity | High % **real** | Headline is *realness*, not deepfake risk. A live person is typically ~80%+ real. |
+| Face liveness | **pass** | MiniFASNet silent anti-spoof + head-turn / blink. |
+| Voice authenticity | High % **live** | Headline is *live voice*; clone risk is in the subtitle. |
+
+First CPU inference can take several seconds (ViT + Wav2Vec2). Later calls are faster. Weights are ~700 MB total (`deepfake_vit.onnx`, `voice_wav2vec2.onnx`, MiniFASNet, YuNet) and are gitignored.
+
+Python 3.11+ (3.14 works with the unpinned wheels in `ml/requirements.txt`). GPU is optional; the demo defaults to `CPUExecutionProvider` if CUDA/DirectML is not installed.
+
+---
+
+## Full stack (API + worker)
+
+The Go API, worker, and databases are **not** needed for the laptop demo above.
 
 ### 1. Configure environment
 
@@ -109,11 +160,7 @@ go run ./cmd/worker
 
 ### 6. Start the ML service
 
-```bash
-cd ml
-pip install -r requirements.txt
-uvicorn main:app --host 0.0.0.0 --port 8001
-```
+Same process as the laptop demo (venv + `download_models.py` + uvicorn on port `8001`). The API talks to it at that address.
 
 ### Or run everything with Docker
 
@@ -190,17 +237,33 @@ Webhook and policy management require a secret key.
 
 ---
 
-## ML Service Endpoints
+## ML service
 
-The ML service runs separately on port `8001`:
+Runs on port `8001`. Browser demo: `GET /demo`.
 
 | Method | Path | Description |
 |---|---|---|
-| `POST` | `/ml/deepfake` | Deepfake detection |
-| `POST` | `/ml/fraud` | Fraud probability |
-| `POST` | `/ml/bot` | Bot detection |
-| `POST` | `/ml/anomaly` | Anomaly detection |
-| `GET` | `/health` | Health check |
+| `GET` | `/demo` | Laptop camera / mic demo page |
+| `GET` | `/health` | Process + which ONNX models loaded |
+| `POST` | `/ml/deepfake` | Face crop → ViT real vs deepfake (`image_b64`) |
+| `POST` | `/ml/liveness` | MiniFASNet replay check + challenge motion |
+| `POST` | `/ml/voice` | Wav2Vec2 clone vs live (`audio_pcm` or `audio_b64`) |
+| `POST` | `/ml/analyze` | One-shot deepfake + liveness + voice |
+| `POST` | `/ml/fraud` | Heuristic fraud probability |
+| `POST` | `/ml/bot` | Heuristic bot detection |
+| `POST` | `/ml/anomaly` | Heuristic anomaly detection |
+
+Vision / voice models (downloaded by `ml/download_models.py`):
+
+| File | Role |
+|---|---|
+| `face_yunet.onnx` | Face box |
+| `deepfake_vit.onnx` | ViT Deep-Fake-Detector-v2 (labels: Realism / Deepfake) |
+| `minifasnet_v2.onnx` | Silent anti-spoof (primary) |
+| `minifasnet_v1se.onnx` | Silent anti-spoof (weak second vote) |
+| `voice_wav2vec2.onnx` | Wav2Vec2-XLSR anti-spoof |
+
+`POST /ml/deepfake` and `/ml/liveness` accept JPEG `image_b64` (data-URL or raw). `/ml/voice` accepts `audio_pcm` + `sample_rate` from the browser, or WAV `audio_b64`. Fraud / bot / anomaly stay heuristic until later phases.
 
 ---
 

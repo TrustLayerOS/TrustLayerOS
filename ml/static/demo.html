@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TrustLayer — Media detector demo</title>
+  <style>
+    :root {
+      --bg: #0b0c10;
+      --card: #14151b;
+      --line: #262833;
+      --text: #e8e9ef;
+      --muted: #8b8e9c;
+      --accent: #6d7cff;
+      --good: #3dd68c;
+      --warn: #f5c14a;
+      --bad: #ff6b6b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: Inter, ui-sans-serif, system-ui, Segoe UI, sans-serif;
+      background: radial-gradient(1200px 600px at 10% -10%, #1a1d3a 0%, var(--bg) 45%);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 28px 18px 48px;
+    }
+    .wrap { max-width: 1080px; margin: 0 auto; }
+    h1 { font-size: 1.45rem; font-weight: 650; letter-spacing: -0.02em; }
+    .sub { color: var(--muted); margin: 8px 0 22px; font-size: 0.92rem; }
+    .row { display: grid; grid-template-columns: 1.1fr 1fr; gap: 16px; }
+    @media (max-width: 860px) { .row { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 16px;
+    }
+    video {
+      width: 100%;
+      aspect-ratio: 4/3;
+      object-fit: cover;
+      background: #000;
+      border-radius: 12px;
+      transform: scaleX(-1);
+    }
+    .prompt {
+      min-height: 28px;
+      margin: 10px 0 12px;
+      font-size: 1.05rem;
+      font-weight: 600;
+      color: var(--accent);
+    }
+    .btns { display: flex; flex-wrap: wrap; gap: 8px; }
+    button {
+      background: var(--accent);
+      color: #fff;
+      border: 0;
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.ghost { background: #232433; color: var(--text); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .status { margin-top: 10px; color: var(--muted); font-size: 0.82rem; }
+    .scores { display: grid; gap: 10px; }
+    .score {
+      background: #101118;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 12px 14px;
+    }
+    .score h2 { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+    .val { font-size: 1.8rem; font-weight: 720; margin: 4px 0; }
+    .good { color: var(--good); }
+    .warn { color: var(--warn); }
+    .bad { color: var(--bad); }
+    .reasons { color: var(--muted); font-size: 0.8rem; line-height: 1.45; }
+    .log {
+      margin-top: 16px;
+      background: #0e0f14;
+      border-radius: 12px;
+      padding: 12px;
+      font: 12px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      color: #a9adc0;
+      max-height: 180px;
+      overflow: auto;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>TrustLayer media demo</h1>
+    <p class="sub">Live camera + mic against the ONNX detectors: deepfake, face liveness, voice clone. Runs on this laptop — no cloud models.</p>
+    <div class="row">
+      <div class="card">
+        <video id="preview" autoplay muted playsinline></video>
+        <div class="prompt" id="prompt">Allow camera and microphone, then start a test.</div>
+        <div class="btns">
+          <button id="btnCam">Start camera</button>
+          <button id="btnAll" class="ghost" disabled>Run all tests</button>
+          <button id="btnLive" class="ghost" disabled>Liveness only</button>
+          <button id="btnVoice" class="ghost" disabled>Voice only</button>
+        </div>
+        <div class="status" id="hw">Checking models…</div>
+      </div>
+      <div class="card scores">
+        <div class="score">
+          <h2>Face authenticity</h2>
+          <div class="val" id="dfVal">—</div>
+          <div class="reasons" id="dfWhy"></div>
+        </div>
+        <div class="score">
+          <h2>Face liveness</h2>
+          <div class="val" id="lvVal">—</div>
+          <div class="reasons" id="lvWhy"></div>
+        </div>
+        <div class="score">
+          <h2>Voice authenticity</h2>
+          <div class="val" id="vcVal">—</div>
+          <div class="reasons" id="vcWhy"></div>
+        </div>
+      </div>
+    </div>
+    <div class="log" id="log">Ready.</div>
+  </div>
+  <script>
+    const preview = document.getElementById("preview");
+    const promptEl = document.getElementById("prompt");
+    const hw = document.getElementById("hw");
+    const logEl = document.getElementById("log");
+    const btnCam = document.getElementById("btnCam");
+    const btnAll = document.getElementById("btnAll");
+    const btnLive = document.getElementById("btnLive");
+    const btnVoice = document.getElementById("btnVoice");
+    let stream = null;
+    let audioCtx = null;
+
+    function log(msg) {
+      logEl.textContent += "\n" + new Date().toLocaleTimeString() + "  " + msg;
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+    function tone(v, goodMax, warnMax) {
+      if (v <= goodMax) return "good";
+      if (v <= warnMax) return "warn";
+      return "bad";
+    }
+    function pct(v) { return Math.round(v * 100) + "%"; }
+
+    async function health() {
+      try {
+        const r = await fetch("/health");
+        const j = await r.json();
+        const m = j.models || {};
+        hw.textContent = `Device: ${j.provider || "cpu"} · face=${m.face_backend || m.face} · deepfake=${m.deepfake} · liveness=${m.liveness} · voice=${m.voice}`;
+        log("Models: " + JSON.stringify(m));
+      } catch (e) {
+        hw.textContent = "ML service not reachable at /health";
+        log(String(e));
+      }
+    }
+
+    async function startCam() {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "user", width: 640, height: 480 },
+        audio: { echoCancellation: true, noiseSuppression: true },
+      });
+      preview.srcObject = stream;
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      btnAll.disabled = btnLive.disabled = btnVoice.disabled = false;
+      promptEl.textContent = "Camera live. Sit in good light, face the camera.";
+      log("Camera started");
+    }
+
+    function grabJpeg() {
+      const c = document.createElement("canvas");
+      c.width = preview.videoWidth || 640;
+      c.height = preview.videoHeight || 480;
+      const ctx = c.getContext("2d");
+      ctx.translate(c.width, 0);
+      ctx.scale(-1, 1);
+      ctx.drawImage(preview, 0, 0, c.width, c.height);
+      return c.toDataURL("image/jpeg", 0.92);
+    }
+
+    function grabGray(w, h) {
+      const c = document.createElement("canvas");
+      c.width = w;
+      c.height = h;
+      const ctx = c.getContext("2d", { willReadFrequently: true });
+      ctx.translate(w, 0);
+      ctx.scale(-1, 1);
+      ctx.drawImage(preview, 0, 0, w, h);
+      return ctx.getImageData(0, 0, w, h);
+    }
+
+    function grayAt(img, x, y) {
+      const i = (y * img.width + x) * 4;
+      return (0.299 * img.data[i] + 0.587 * img.data[i + 1] + 0.114 * img.data[i + 2]) / 255;
+    }
+
+    function sideBias(img) {
+      const w = img.width, h = img.height;
+      const y0 = Math.floor(h * 0.2), y1 = Math.floor(h * 0.85);
+      let L = 0, R = 0, nL = 0, nR = 0;
+      for (let y = y0; y < y1; y++) {
+        for (let x = 0; x < w; x++) {
+          const g = grayAt(img, x, y);
+          if (x < w / 2) { L += g; nL++; } else { R += g; nR++; }
+        }
+      }
+      return (R / Math.max(1, nR)) - (L / Math.max(1, nL));
+    }
+
+    function eyeDark(img) {
+      const w = img.width, h = img.height;
+      const y0 = Math.floor(h * 0.28), y1 = Math.floor(h * 0.50);
+      const x0 = Math.floor(w * 0.22), x1 = Math.floor(w * 0.78);
+      let s = 0, n = 0;
+      for (let y = y0; y < y1; y++) {
+        for (let x = x0; x < x1; x++) { s += grayAt(img, x, y); n++; }
+      }
+      return 1 - s / Math.max(1, n);
+    }
+
+    function frameEnergy(a, b) {
+      const w = Math.min(a.width, b.width), h = Math.min(a.height, b.height);
+      let e = 0;
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) e += Math.abs(grayAt(b, x, y) - grayAt(a, x, y));
+      }
+      return e / (w * h);
+    }
+
+    function motionAgrees(challenge, motion) {
+      if (challenge === "look_left") return motion.peak_left < -0.012;
+      if (challenge === "look_right") return motion.peak_right > 0.012;
+      if (challenge === "blink") return motion.blink_delta > 0.012 || motion.temporal_energy > 0.02;
+      return motion.temporal_energy > 0.01;
+    }
+
+    async function sampleChallenge(ms) {
+      const first = grabGray(96, 96);
+      const origin = sideBias(first);
+      const eye0 = eyeDark(first);
+      let peakLeft = 0, peakRight = 0, peakBlink = 0, peakEnergy = 0;
+      let prev = first;
+      const t0 = performance.now();
+      while (performance.now() - t0 < ms) {
+        await sleep(70);
+        const cur = grabGray(96, 96);
+        const lr = sideBias(cur) - origin;
+        peakLeft = Math.min(peakLeft, lr);
+        peakRight = Math.max(peakRight, lr);
+        peakBlink = Math.max(peakBlink, Math.abs(eyeDark(cur) - eye0));
+        peakEnergy = Math.max(peakEnergy, frameEnergy(prev, cur));
+        prev = cur;
+      }
+      const signed = Math.abs(peakRight) >= Math.abs(peakLeft) ? peakRight : peakLeft;
+      return {
+        left_right_delta: signed,
+        peak_left: peakLeft,
+        peak_right: peakRight,
+        blink_delta: peakBlink,
+        temporal_energy: peakEnergy,
+      };
+    }
+
+    async function recordPcm(ms = 1800) {
+      const src = audioCtx.createMediaStreamSource(stream);
+      const proc = audioCtx.createScriptProcessor(4096, 1, 1);
+      const mute = audioCtx.createGain();
+      mute.gain.value = 0;
+      const chunks = [];
+      src.connect(proc);
+      proc.connect(mute);
+      mute.connect(audioCtx.destination);
+      proc.onaudioprocess = (e) => {
+        chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+      };
+      await new Promise((r) => setTimeout(r, ms));
+      proc.disconnect();
+      src.disconnect();
+      const n = chunks.reduce((a, b) => a + b.length, 0);
+      const out = new Float32Array(n);
+      let o = 0;
+      for (const c of chunks) { out.set(c, o); o += c.length; }
+      return { pcm: Array.from(out), sampleRate: audioCtx.sampleRate };
+    }
+
+    async function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
+
+    async function runLiveness() {
+      const seq = [
+        ["look_left", "Look left and hold"],
+        ["look_right", "Look right and hold"],
+        ["blink", "Blink twice"],
+      ];
+      const results = [];
+      for (const [challenge, text] of seq) {
+        promptEl.textContent = text;
+        log("Challenge: " + text);
+        const motion = await sampleChallenge(2200);
+        const passedClient = motionAgrees(challenge, motion);
+        const image_b64 = grabJpeg();
+        const r = await fetch("/ml/liveness", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            challenge,
+            passed_client: passedClient,
+            image_b64,
+            motion,
+          }),
+        });
+        const last = await r.json();
+        results.push(last);
+        log(challenge + " motion=" + JSON.stringify(motion) + " passed=" + last.passed);
+      }
+      const passedN = results.filter((x) => x.passed).length;
+      const passed = passedN >= 2;
+      const agg = {
+        liveness_score: results.reduce((a, x) => a + (x.liveness_score || 0), 0) / results.length,
+        passed,
+        replay_risk: Math.max(...results.map((x) => x.replay_risk || 0)),
+        reasons: [...new Set(results.flatMap((x) => x.reasons || []))],
+        implementation: results[results.length - 1].implementation,
+      };
+      paintLiveness(agg, passed);
+      promptEl.textContent = passed
+        ? "Liveness passed."
+        : "Liveness failed — sit closer, face the light, then look left / right and blink when asked.";
+      return agg;
+    }
+
+    async function runDeepfake() {
+      promptEl.textContent = "Scoring this frame for deepfake artifacts…";
+      const r = await fetch("/ml/deepfake", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ image_b64: grabJpeg() }),
+      });
+      const j = await r.json();
+      paintDeepfake(j);
+      return j;
+    }
+
+    async function runVoice() {
+      promptEl.textContent = "Speak normally for about 2 seconds…";
+      log("Recording voice");
+      const { pcm, sampleRate } = await recordPcm(2000);
+      const r = await fetch("/ml/voice", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ audio_pcm: pcm, sample_rate: sampleRate }),
+      });
+      const j = await r.json();
+      paintVoice(j);
+      promptEl.textContent = "Voice scored. Play a TTS clip or cloned voice next to compare.";
+      return j;
+    }
+
+    function paintDeepfake(j) {
+      const real = 1 - (j.deepfake_probability || 0);
+      const el = document.getElementById("dfVal");
+      const label = j.status === "likely_real" ? "real" : (j.status === "likely_deepfake" ? "deepfake" : "uncertain");
+      el.textContent = pct(real) + "  " + label;
+      el.className = "val " + (real >= 0.55 ? "good" : real >= 0.20 ? "warn" : "bad");
+      const why = (j.reasons || []).filter((r) => r !== "no_video_features" && r !== "no_audio_features");
+      document.getElementById("dfWhy").textContent = "Deepfake risk " + pct(j.deepfake_probability) + (why.length ? " · " + why.join(" · ") : "");
+      log("deepfake " + JSON.stringify(j));
+    }
+    function paintLiveness(j) {
+      const el = document.getElementById("lvVal");
+      el.textContent = pct(j.liveness_score) + (j.passed ? "  pass" : "  fail");
+      el.className = "val " + (j.passed ? "good" : "bad");
+      const hide = new Set(["no_video_features", "client_reported_fail", "minifasnet"]);
+      const why = (j.reasons || []).filter((r) => !hide.has(r) && (j.passed ? !r.startsWith("motion_mismatch") : true));
+      document.getElementById("lvWhy").textContent = why.join(" · ");
+      log("liveness " + JSON.stringify(j));
+    }
+    function paintVoice(j) {
+      const live = j.liveness_probability != null ? j.liveness_probability : 1 - (j.clone_probability || 0);
+      const el = document.getElementById("vcVal");
+      el.textContent = pct(live) + "  live";
+      el.className = "val " + (live >= 0.7 ? "good" : live >= 0.45 ? "warn" : "bad");
+      document.getElementById("vcWhy").textContent = "Clone risk " + pct(j.clone_probability) + " · " + (j.reasons || []).join(" · ");
+      log("voice " + JSON.stringify(j));
+    }
+
+    async function runAll() {
+      btnAll.disabled = true;
+      try {
+        await runDeepfake();
+        await runLiveness();
+        await runVoice();
+        promptEl.textContent = "All three detectors finished. Hold a phone screen to the webcam to test replay.";
+      } catch (e) {
+        log(String(e));
+        promptEl.textContent = "Run failed — see log.";
+      } finally {
+        btnAll.disabled = false;
+      }
+    }
+
+    btnCam.onclick = () => startCam().catch((e) => { log(String(e)); promptEl.textContent = "Camera permission denied."; });
+    btnAll.onclick = runAll;
+    btnLive.onclick = () => runLiveness().catch((e) => log(String(e)));
+    btnVoice.onclick = () => runVoice().catch((e) => log(String(e)));
+    health();
+  </script>
+</body>
+</html>
