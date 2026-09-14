@@ -59,17 +59,17 @@ func (s *Service) Run(
 	}
 
 	signals := domain.PolicySignals{
-		HumanProbability:  bundle.HumanProbability,
-		DeepfakeRisk:      bundle.DeepfakeRisk,
-		IntegrityScore:    bundle.IntegrityScore,
-		HasHuman:          true,
-		HasDeepfake:       bundle.RanDeepfake,
-		HasIntegrity:      bundle.RanInterview,
-		HasFraud:          bundle.RanFraud,
-		HasSpam:           bundle.RanSpam,
-		HasBot:            bundle.RanBot,
-		HasAnomaly:        bundle.RanAnomaly,
-		HasAgent:          bundle.RanAgent,
+		HumanProbability: bundle.HumanProbability,
+		DeepfakeRisk:     bundle.DeepfakeRisk,
+		IntegrityScore:   bundle.IntegrityScore,
+		HasHuman:         bundle.RanDeepfake || bundle.RanBot || bundle.RanInterview,
+		HasDeepfake:      bundle.RanDeepfake,
+		HasIntegrity:     bundle.RanInterview,
+		HasFraud:         bundle.RanFraud,
+		HasSpam:          bundle.RanSpam,
+		HasBot:           bundle.RanBot,
+		HasAnomaly:       bundle.RanAnomaly,
+		HasAgent:         bundle.RanAgent,
 	}
 	if bundle.Fraud != nil {
 		signals.FraudProbability = bundle.Fraud.FraudProbability

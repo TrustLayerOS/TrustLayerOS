@@ -11,16 +11,24 @@ import (
 	"github.com/trustlayer/trustlayeros/internal/eventdata"
 	"github.com/trustlayer/trustlayeros/internal/events"
 	"github.com/trustlayer/trustlayeros/internal/mlclient"
+	"github.com/trustlayer/trustlayeros/internal/security"
 )
 
 // EventHandler handles trust event ingestion.
 type EventHandler struct {
-	eventsSvc *events.Service
-	ml        *mlclient.Client
+	eventsSvc  *events.Service
+	ml         *mlclient.Client
+	challenges *security.ChallengeIssuer
 }
 
 func NewEventHandler(eventsSvc *events.Service, mlServiceURL string) *EventHandler {
 	return &EventHandler{eventsSvc: eventsSvc, ml: mlclient.New(mlServiceURL)}
+}
+
+// WithChallenges wires server-issued liveness challenge verification.
+func (h *EventHandler) WithChallenges(ch *security.ChallengeIssuer) *EventHandler {
+	h.challenges = ch
+	return h
 }
 
 // IngestEvent POST /v1/events
@@ -41,6 +49,10 @@ func (h *EventHandler) IngestEvent(c *gin.Context) {
 	ts := time.Now().UTC()
 	if req.Timestamp != "" {
 		if parsed, err := time.Parse(time.RFC3339, req.Timestamp); err == nil {
+			if err := security.ValidateTimestamp(parsed, 5*time.Minute); err != nil {
+				c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_timestamp", "message": err.Error()})
+				return
+			}
 			ts = parsed
 		}
 	}
@@ -53,15 +65,35 @@ func (h *EventHandler) IngestEvent(c *gin.Context) {
 		Timestamp: ts,
 		Data:      req.Data,
 	}
+	if event.Data == nil {
+		event.Data = map[string]interface{}{}
+	}
+
+	events.StripClientAuthScores(event.Data)
+	if err := h.bindChallenge(c, event); err != nil {
+		status := http.StatusBadRequest
+		if err == events.ErrChallengeInvalid {
+			status = http.StatusConflict
+		}
+		c.JSON(status, gin.H{"error": err.Error(), "message": "server-issued challenge_id required for liveness events"})
+		return
+	}
 
 	h.scoreMedia(c, event)
 
 	if err := h.eventsSvc.Ingest(c.Request.Context(), event); err != nil {
-		if err == events.ErrConsentRequired {
+		switch err {
+		case events.ErrConsentRequired:
 			c.JSON(http.StatusForbidden, gin.H{"error": "consent_required", "message": "biometric events need consent"})
-			return
+		case events.ErrSessionNotFound:
+			c.JSON(http.StatusNotFound, gin.H{"error": "session_not_found"})
+		case events.ErrSessionOrgMismatch:
+			c.JSON(http.StatusForbidden, gin.H{"error": "session_org_mismatch"})
+		case events.ErrChallengeRequired, events.ErrChallengeInvalid:
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "event_ingestion_failed", "message": err.Error()})
 		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "event_ingestion_failed", "message": err.Error()})
 		return
 	}
 
@@ -71,7 +103,43 @@ func (h *EventHandler) IngestEvent(c *gin.Context) {
 	})
 }
 
-// scoreMedia runs ONNX once, writes scores onto the event, then ingest drops raw AV.
+func (h *EventHandler) bindChallenge(c *gin.Context, event *domain.Event) error {
+	switch event.Type {
+	case domain.EventTypeLivenessPassed, domain.EventTypeLivenessFailed:
+	default:
+		return nil
+	}
+	if h.challenges == nil {
+		if event.Type == domain.EventTypeLivenessPassed {
+			if motion, _ := event.Data["motion"].(map[string]interface{}); motion == nil || len(motion) == 0 {
+				return events.ErrChallengeRequired
+			}
+		}
+		return nil
+	}
+	cid, _ := event.Data["challenge_id"].(string)
+	if cid == "" {
+		return events.ErrChallengeRequired
+	}
+	ch, err := h.challenges.Consume(c.Request.Context(), event.SessionID, cid)
+	if err != nil {
+		return events.ErrChallengeInvalid
+	}
+	event.Data["challenge"] = ch.Action
+	event.Data["challenge_nonce"] = ch.Nonce
+	event.Data["challenge_bound"] = true
+	if ch.Digits != "" {
+		event.Data["expected_digits"] = ch.Digits
+		if motion, ok := event.Data["motion"].(map[string]interface{}); ok && motion != nil {
+			motion["expected_digits"] = ch.Digits
+		} else {
+			event.Data["motion"] = map[string]interface{}{"expected_digits": ch.Digits}
+		}
+	}
+	return nil
+}
+
+// scoreMedia runs ONNX once, writes server scores onto the event, then ingest drops raw AV.
 func (h *EventHandler) scoreMedia(c *gin.Context, event *domain.Event) {
 	if h.ml == nil || event.Data == nil {
 		return
@@ -80,6 +148,7 @@ func (h *EventHandler) scoreMedia(c *gin.Context, event *domain.Event) {
 	img, _ := eventdata.String(event.Data["image_b64"])
 	wav, _ := eventdata.String(event.Data["audio_b64"])
 	feats := eventdata.Floats(event.Data["ml_features"])
+	scored := false
 	switch event.Type {
 	case domain.EventTypeFaceFrame:
 		if resp, err := h.ml.Deepfake(ctx, mlclient.DeepfakeRequest{
@@ -88,6 +157,7 @@ func (h *EventHandler) scoreMedia(c *gin.Context, event *domain.Event) {
 			event.Data["deepfake_probability"] = resp.DeepfakeProbability
 			event.Data["replay_risk"] = resp.ReplayRisk
 			event.Data["ml_status"] = resp.Status
+			scored = true
 		}
 	case domain.EventTypeLivenessPassed, domain.EventTypeLivenessFailed, domain.EventTypeLivenessStarted:
 		ch, _ := eventdata.String(event.Data["challenge"])
@@ -100,6 +170,7 @@ func (h *EventHandler) scoreMedia(c *gin.Context, event *domain.Event) {
 			event.Data["liveness_score"] = resp.LivenessScore
 			event.Data["liveness_passed"] = resp.Passed
 			event.Data["replay_risk"] = resp.ReplayRisk
+			scored = true
 		}
 	case domain.EventTypeVoiceLiveness, domain.EventTypeVoiceCloneRisk:
 		if resp, err := h.ml.Voice(ctx, mlclient.VoiceRequest{
@@ -107,7 +178,11 @@ func (h *EventHandler) scoreMedia(c *gin.Context, event *domain.Event) {
 		}); err == nil && resp != nil {
 			event.Data["clone_probability"] = resp.CloneProbability
 			event.Data["voice_liveness"] = resp.LivenessProbability
+			scored = true
 		}
+	}
+	if scored {
+		event.Data["server_scored"] = true
 	}
 }
 
@@ -137,10 +212,15 @@ func (h *EventHandler) IngestBatch(c *gin.Context) {
 	}
 
 	accepted := make([]string, 0, len(req.Events))
-	for _, e := range req.Events {
+	failures := make([]gin.H, 0)
+	for i, e := range req.Events {
 		ts := time.Now().UTC()
 		if e.Timestamp != "" {
 			if parsed, err := time.Parse(time.RFC3339, e.Timestamp); err == nil {
+				if err := security.ValidateTimestamp(parsed, 5*time.Minute); err != nil {
+					failures = append(failures, gin.H{"index": i, "error": "invalid_timestamp", "message": err.Error()})
+					continue
+				}
 				ts = parsed
 			}
 		}
@@ -153,15 +233,27 @@ func (h *EventHandler) IngestBatch(c *gin.Context) {
 			Timestamp: ts,
 			Data:      e.Data,
 		}
+		if event.Data == nil {
+			event.Data = map[string]interface{}{}
+		}
+
+		events.StripClientAuthScores(event.Data)
+		if err := h.bindChallenge(c, event); err != nil {
+			failures = append(failures, gin.H{"index": i, "error": err.Error()})
+			continue
+		}
 
 		h.scoreMedia(c, event)
-		if err := h.eventsSvc.Ingest(c.Request.Context(), event); err == nil {
-			accepted = append(accepted, event.ID)
+		if err := h.eventsSvc.Ingest(c.Request.Context(), event); err != nil {
+			failures = append(failures, gin.H{"index": i, "error": err.Error()})
+			continue
 		}
+		accepted = append(accepted, event.ID)
 	}
 
 	c.JSON(http.StatusAccepted, gin.H{
 		"accepted_count": len(accepted),
 		"event_ids":      accepted,
+		"failures":       failures,
 	})
 }

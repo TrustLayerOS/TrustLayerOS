@@ -11,6 +11,7 @@ import (
 	"github.com/trustlayer/trustlayeros/internal/domain"
 	"github.com/trustlayer/trustlayeros/internal/engine/evaluate"
 	"github.com/trustlayer/trustlayeros/internal/events"
+	"github.com/trustlayer/trustlayeros/internal/security"
 	"github.com/trustlayer/trustlayeros/internal/session"
 	"github.com/trustlayer/trustlayeros/internal/webhook"
 )
@@ -22,6 +23,7 @@ type SessionHandler struct {
 	evaluator  *evaluate.Service
 	webhookSvc *webhook.Service
 	db         *pgxpool.Pool
+	challenges *security.ChallengeIssuer
 }
 
 func NewSessionHandler(
@@ -38,6 +40,12 @@ func NewSessionHandler(
 		webhookSvc: webhookSvc,
 		db:         db,
 	}
+}
+
+// WithChallenges enables server-issued liveness challenge endpoints.
+func (h *SessionHandler) WithChallenges(ch *security.ChallengeIssuer) *SessionHandler {
+	h.challenges = ch
+	return h
 }
 
 // ListSessions GET /v1/sessions
@@ -143,6 +151,7 @@ func (h *SessionHandler) CreateSession(c *gin.Context) {
 
 // GetSession GET /v1/sessions/:id
 func (h *SessionHandler) GetSession(c *gin.Context) {
+	orgID := middleware.GetOrgID(c)
 	sessionID := c.Param("id")
 
 	sess, err := h.sessionSvc.Get(c.Request.Context(), sessionID)
@@ -150,8 +159,49 @@ func (h *SessionHandler) GetSession(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "session_not_found", "message": err.Error()})
 		return
 	}
+	if orgID != "" && sess.OrganizationID != orgID {
+		c.JSON(http.StatusNotFound, gin.H{"error": "session_not_found"})
+		return
+	}
 
 	c.JSON(http.StatusOK, sess)
+}
+
+// IssueLivenessChallenge POST /v1/sessions/:id/liveness/challenge
+func (h *SessionHandler) IssueLivenessChallenge(c *gin.Context) {
+	orgID := middleware.GetOrgID(c)
+	sessionID := c.Param("id")
+
+	sess, err := h.sessionSvc.Get(c.Request.Context(), sessionID)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "session_not_found"})
+		return
+	}
+	if orgID != "" && sess.OrganizationID != orgID {
+		c.JSON(http.StatusNotFound, gin.H{"error": "session_not_found"})
+		return
+	}
+	if h.challenges == nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "challenge_unavailable"})
+		return
+	}
+
+	var req struct {
+		Count int `json:"count"`
+	}
+	_ = c.ShouldBindJSON(&req)
+
+	challenges, err := h.challenges.Issue(c.Request.Context(), sessionID, req.Count)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "challenge_issue_failed", "message": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"session_id": sessionID,
+		"challenges": challenges,
+		"ttl_seconds": 120,
+	})
 }
 
 // CompleteSession POST /v1/sessions/:id/complete
@@ -160,7 +210,17 @@ func (h *SessionHandler) CompleteSession(c *gin.Context) {
 	sessionID := c.Param("id")
 	ctx := c.Request.Context()
 
-	sess, err := h.sessionSvc.Complete(ctx, sessionID)
+	sess, err := h.sessionSvc.Get(ctx, sessionID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "complete_failed", "message": err.Error()})
+		return
+	}
+	if orgID != "" && sess.OrganizationID != orgID {
+		c.JSON(http.StatusNotFound, gin.H{"error": "session_not_found"})
+		return
+	}
+
+	sess, err = h.sessionSvc.Complete(ctx, sessionID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "complete_failed", "message": err.Error()})
 		return
@@ -175,11 +235,11 @@ func (h *SessionHandler) CompleteSession(c *gin.Context) {
 	}
 
 	h.webhookSvc.Dispatch(ctx, orgID, "session.completed", map[string]interface{}{
-		"session_id":         sessionID,
-		"trust_score":        result.TrustScore.Score,
-		"risk_score":         result.RiskScore.Score,
-		"human_probability":  result.HumanProbability,
-		"recommendation":     result.Recommendation,
+		"session_id":        sessionID,
+		"trust_score":       result.TrustScore.Score,
+		"risk_score":        result.RiskScore.Score,
+		"human_probability": result.HumanProbability,
+		"recommendation":    result.Recommendation,
 	})
 
 	c.JSON(http.StatusOK, result)

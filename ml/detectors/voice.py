@@ -16,7 +16,9 @@ def score_voice(features: list[float]) -> tuple[float, float, list[str]]:
     Returns (clone_probability, liveness_probability, reasons).
     """
     if not features:
-        return 0.12, 0.55, ["no_audio_features"]
+        # Absence of evidence is not authenticity — fail closed.
+        return 0.55, 0.35, ["no_audio_features", "insufficient_evidence"]
+
 
     vec = list(features) + [0.0] * 8
     rms, zcr, centroid, flatness, pitch, stability, harmonic, silence = vec[:8]

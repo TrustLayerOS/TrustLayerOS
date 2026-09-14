@@ -11,7 +11,8 @@ import (
 // AI assistance detection, liveness, and behavioral analysis.
 //
 // With no events the result is conservative (review / low identity), not a
-// fake high-trust pass.
+// fake high-trust pass. Client-asserted liveness / face-match confidence
+// without server_scored is ignored.
 func Evaluate(session *domain.Session, events []*domain.Event) domain.InterviewIntegrityResult {
 	identityScore := 50.0
 	aiAssistanceProb := 0.15
@@ -25,9 +26,18 @@ func Evaluate(session *domain.Session, events []*domain.Event) domain.InterviewI
 	livenessFailed := false
 
 	for _, ev := range events {
+		serverScored := false
+		if ev.Data != nil {
+			serverScored, _ = ev.Data["server_scored"].(bool)
+		}
+
 		switch ev.Type {
 
 		case domain.EventTypeFaceMatchCompleted:
+			if !serverScored {
+				riskFactors = append(riskFactors, "client_face_match_ignored")
+				continue
+			}
 			faceMatchDone = true
 			if confidence, ok := eventdata.Float(ev.Data["confidence"]); ok {
 				if confidence < 0.7 {
@@ -42,12 +52,20 @@ func Evaluate(session *domain.Session, events []*domain.Event) domain.InterviewI
 			}
 
 		case domain.EventTypeLivenessPassed:
-			livenessPassed = true
-			identityScore = math.Min(100, identityScore+18)
-			if challenge, ok := eventdata.String(ev.Data["challenge"]); ok && challenge != "" {
-				riskFactors = append(riskFactors, "liveness_passed")
+			if serverScored {
+				if p, ok := ev.Data["liveness_passed"].(bool); ok && p {
+					livenessPassed = true
+					identityScore = math.Min(100, identityScore+18)
+					riskFactors = append(riskFactors, "liveness_passed")
+				} else if p, ok := ev.Data["liveness_passed"].(bool); ok && !p {
+					livenessFailed = true
+					identityScore = math.Max(0, identityScore-35)
+					riskFactors = append(riskFactors, "liveness_failed")
+				} else {
+					riskFactors = append(riskFactors, "client_liveness_ignored")
+				}
 			} else {
-				riskFactors = append(riskFactors, "liveness_passed")
+				riskFactors = append(riskFactors, "client_liveness_ignored")
 			}
 
 		case domain.EventTypeLivenessFailed:
@@ -56,18 +74,35 @@ func Evaluate(session *domain.Session, events []*domain.Event) domain.InterviewI
 			riskFactors = append(riskFactors, "liveness_failed")
 
 		case domain.EventTypeVoiceVerified, domain.EventTypeVoiceLiveness:
+			if !serverScored && ev.Type == domain.EventTypeVoiceVerified {
+				riskFactors = append(riskFactors, "client_voice_verified_ignored")
+				continue
+			}
 			voiceVerified = true
-			if confidence, ok := eventdata.Float(ev.Data["confidence"]); ok && confidence < 0.7 {
-				identityScore = math.Max(0, identityScore-20)
-				riskFactors = append(riskFactors, "voice_mismatch")
+			if serverScored {
+				if clone, ok := eventdata.Float(ev.Data["clone_probability"]); ok && clone > 0.5 {
+					identityScore = math.Max(0, identityScore-25)
+					riskFactors = append(riskFactors, "voice_mismatch")
+				} else if live, ok := eventdata.Float(ev.Data["voice_liveness"]); ok && live < 0.4 {
+					identityScore = math.Max(0, identityScore-15)
+					riskFactors = append(riskFactors, "voice_mismatch")
+				} else {
+					identityScore = math.Min(100, identityScore+8)
+				}
 			} else {
-				identityScore = math.Min(100, identityScore+8)
+				// Presence of a voice sample without server score — small credit only.
+				identityScore = math.Min(100, identityScore+2)
 			}
 
 		case domain.EventTypeVoiceCloneRisk:
-			if prob, ok := eventdata.Float(ev.Data["probability"]); ok && prob > 0.5 {
-				identityScore = math.Max(0, identityScore-25)
-				riskFactors = append(riskFactors, "voice_mismatch")
+			if serverScored {
+				if prob, ok := eventdata.Float(ev.Data["clone_probability"]); ok && prob > 0.5 {
+					identityScore = math.Max(0, identityScore-25)
+					riskFactors = append(riskFactors, "voice_mismatch")
+				} else if prob, ok := eventdata.Float(ev.Data["probability"]); ok && prob > 0.5 {
+					identityScore = math.Max(0, identityScore-25)
+					riskFactors = append(riskFactors, "voice_mismatch")
+				}
 			}
 
 		case domain.EventTypeWindowSwitch:

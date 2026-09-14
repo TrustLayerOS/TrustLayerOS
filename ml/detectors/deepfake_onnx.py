@@ -40,10 +40,10 @@ class DeepfakeONNX:
         else:
             e = np.exp(logits - np.max(logits))
             raw = float((e / e.sum())[1])
-        # This checkpoint over-flags real webcam JPEG as Deepfake.
-        # Temperature + a small real prior keeps true fakes high while
-        # pulling typical live-camera scores out of "likely_deepfake".
-        prob = _calibrate(raw, temperature=2.0, real_prior=0.42)
+        # Mild calibration for webcam JPEG bias — keep attack sensitivity high.
+        # Prefer raw + calibrated transparency over heavy real-class damping.
+        prob = _calibrate(raw, temperature=1.35, real_prior=0.18)
+
         reasons = ["vit_real_face"] if prob < 0.55 else ["vit_deepfake"]
         if face_bgr is None:
             reasons.append("no_face_crop")

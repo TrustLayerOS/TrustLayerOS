@@ -1,4 +1,3 @@
-// Package security — replay attack protection for events and API requests.
 package security
 
 import (
@@ -23,30 +22,33 @@ func NewReplayProtector(rdb *redis.Client) *ReplayProtector {
 
 // CheckAndStore returns an error if the nonce was already seen within the TTL window.
 // On first use it stores the nonce and returns nil.
+// Redis failures fail closed — authenticity paths must not proceed without replay protection.
 func (r *ReplayProtector) CheckAndStore(ctx context.Context, nonce string) error {
 	if nonce == "" {
 		return fmt.Errorf("nonce is required")
 	}
+	if r == nil || r.redis == nil {
+		return fmt.Errorf("replay protector unavailable")
+	}
 
 	key := "nonce:" + nonce
 
-	// SET nonce 1 NX EX <ttl> — atomic check-and-set
 	set, err := r.redis.SetNX(ctx, key, "1", nonceTTL).Result()
 	if err != nil {
-		// On Redis failure, allow through (fail open) but log externally
-		return nil
+		return fmt.Errorf("replay store unavailable: %w", err)
 	}
-
 	if !set {
 		return fmt.Errorf("replay detected: nonce already used")
 	}
-
 	return nil
 }
 
 // ValidateTimestamp checks that a request timestamp is within an acceptable
 // window to prevent timestamp manipulation attacks.
 func ValidateTimestamp(ts time.Time, tolerance time.Duration) error {
+	if ts.IsZero() {
+		return fmt.Errorf("timestamp is required")
+	}
 	if tolerance == 0 {
 		tolerance = 5 * time.Minute
 	}

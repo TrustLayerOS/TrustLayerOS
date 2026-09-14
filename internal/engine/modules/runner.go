@@ -146,16 +146,19 @@ func (r *Runner) Run(ctx context.Context, session *domain.Session, events []*dom
 }
 
 // deriveHuman combines bot inverse, interview identity, and (1 − deepfake).
-// This is a documented weighted blend, not a trained personhood model.
+// Missing modules fail closed (unknown ≠ authentic).
 func deriveHuman(b Bundle, events []*domain.Event) (human, confidence float64, reasons []string) {
 	if len(events) == 0 {
-		return 0.40, 0.20, []string{"insufficient_signals"}
+		return 0.25, 0.15, []string{"insufficient_signals"}
 	}
 
-	botHuman := 0.70
+	// Optimistic priors removed: absent bot/deepfake evidence is uncertain.
+	botHuman := 0.45
 	if b.Bot != nil {
 		botHuman = b.Bot.HumanProbability
 		reasons = append(reasons, b.Bot.Signals...)
+	} else {
+		reasons = append(reasons, "bot_module_skipped")
 	}
 	if b.Fraud != nil {
 		reasons = append(reasons, b.Fraud.Factors...)
@@ -170,39 +173,57 @@ func deriveHuman(b Bundle, events []*domain.Event) (human, confidence float64, r
 		reasons = append(reasons, b.Anomaly.Deviations...)
 	}
 
-	identity := 0.55
+	identity := 0.40
 	if b.Interview != nil {
 		identity = b.Interview.IdentityConsistency / 100.0
 		reasons = append(reasons, b.Interview.RiskFactors...)
 	}
 
-	realMedia := 0.80
+	realMedia := 0.40
 	if b.Deepfake != nil {
 		realMedia = 1.0 - b.Deepfake.DeepfakeProbability
 		reasons = append(reasons, b.Deepfake.Reasons...)
 		if b.Deepfake.LivenessPassed != nil && *b.Deepfake.LivenessPassed {
 			reasons = append(reasons, "liveness_passed")
+		} else if b.Deepfake.LivenessPassed != nil && !*b.Deepfake.LivenessPassed {
+			reasons = append(reasons, "liveness_failed")
 		}
+	} else {
+		reasons = append(reasons, "deepfake_module_skipped")
 	}
 
 	human = botHuman*0.40 + identity*0.35 + realMedia*0.25
 
 	livenessFailed := false
-	livenessPassed := false
+	serverLivenessPassed := false
 	for _, ev := range events {
 		switch ev.Type {
 		case domain.EventTypeLivenessFailed:
 			livenessFailed = true
 		case domain.EventTypeLivenessPassed:
-			livenessPassed = true
+			// Only count when server annotated pass.
+			if scored, _ := ev.Data["server_scored"].(bool); scored {
+				if p, ok := ev.Data["liveness_passed"].(bool); ok && p {
+					serverLivenessPassed = true
+				} else if p, ok := ev.Data["liveness_passed"].(bool); ok && !p {
+					livenessFailed = true
+				}
+			}
 		}
 	}
 	if livenessFailed {
 		human = math.Min(human, 0.35)
-		reasons = append(reasons, "liveness_failed")
+		if !contains(reasons, "liveness_failed") {
+			reasons = append(reasons, "liveness_failed")
+		}
 	}
-	if livenessPassed && !contains(reasons, "liveness_passed") {
+	if serverLivenessPassed && !contains(reasons, "liveness_passed") {
 		reasons = append(reasons, "liveness_passed")
+	}
+
+	if !b.RanDeepfake || !b.RanBot {
+		human = math.Min(human, 0.50)
+		reasons = append(reasons, "incomplete_authenticity_modules")
 	}
 
 	if len(events) < 3 {

@@ -2,20 +2,48 @@
 
 from detectors.deepfake_onnx import _calibrate
 from detectors.liveness import score_liveness
+from detectors.forensics import score_video
+from detectors.voice import score_voice
 
 
 def test_calibrate_bounds():
-    assert 0.0 < _calibrate(0.73, 2.0, 0.42) < 1.0
-    assert _calibrate(0.05, 2.0, 0.42) < 0.4
+    assert 0.0 < _calibrate(0.73, 1.35, 0.18) < 1.0
+    assert _calibrate(0.05, 1.35, 0.18) < 0.4
 
 
-def test_liveness_attested_without_motion():
+def test_liveness_attested_without_motion_fails():
+    """Client-attested pass with empty motion must never succeed."""
     score, passed, replay, reasons = score_liveness("blink", {}, [], True)
+    assert passed is False
+    assert "missing_motion" in reasons
+    assert "client_attested_ignored" in reasons
+    assert score < 0.5
+
+
+def test_liveness_motion_match_passes():
+    motion = {"blink_delta": 0.02, "temporal_energy": 0.02}
+    # Provide some features so forensics does not force insufficient_evidence.
+    feats = [0.4] * 32
+    feats[9] = 0.4
+    feats[31] = 0.1
+    score, passed, replay, reasons = score_liveness("blink", motion, feats, False)
     assert passed is True
-    assert replay < 0.2
-    assert "client_attested" in reasons
+    assert "challenge_motion_ok" in reasons
 
 
 def test_liveness_unknown_challenge():
-    _, _, _, reasons = score_liveness("spin_around", {}, [], False)
-    assert "unknown_challenge" in reasons
+    _, _, _, reasons = score_liveness("spin_around", {"temporal_energy": 0.05}, [], False)
+    assert "unknown_challenge" in reasons or "challenge_required" in reasons
+
+
+def test_empty_video_features_fail_closed():
+    prob, replay, reasons = score_video([])
+    assert "insufficient_evidence" in reasons
+    assert prob >= 0.5
+    assert replay >= 0.5
+
+
+def test_empty_audio_features_fail_closed():
+    clone, live, reasons = score_voice([])
+    assert "insufficient_evidence" in reasons
+    assert clone >= 0.5

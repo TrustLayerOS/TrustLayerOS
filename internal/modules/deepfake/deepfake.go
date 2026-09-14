@@ -10,7 +10,8 @@ import (
 )
 
 // Evaluate computes a deepfake / replay / voice-clone probability for the session.
-// Feature vectors from face_frame / audio events are sent to the ML service when configured.
+// Client-supplied authenticity probabilities are ignored unless server_scored=true
+// (written by the API after ML annotation).
 func Evaluate(ctx context.Context, session *domain.Session, events []*domain.Event, mlServiceURL string) domain.DeepfakeResult {
 	client := mlclient.New(mlServiceURL)
 	sessionID := ""
@@ -29,73 +30,104 @@ func Evaluate(ctx context.Context, session *domain.Session, events []*domain.Eve
 		imageB64        string
 		audioB64        string
 		livenessPassed  *bool
+		hasMediaEvidence bool
 	)
 
 	for _, ev := range events {
 		if ev.Data == nil {
 			continue
 		}
+		serverScored, _ := ev.Data["server_scored"].(bool)
+
 		switch ev.Type {
 		case domain.EventTypeDeepfakeDetected:
-			if prob, ok := eventdata.Float(ev.Data["probability"]); ok {
-				maxDeepfakeProb = math.Max(maxDeepfakeProb, prob)
-				mlCalled = true
-				reasons = append(reasons, "deepfake_event")
+			if serverScored {
+				if prob, ok := eventdata.Float(ev.Data["probability"]); ok {
+					maxDeepfakeProb = math.Max(maxDeepfakeProb, prob)
+					mlCalled = true
+					reasons = append(reasons, "deepfake_event")
+				}
+			} else {
+				reasons = append(reasons, "client_deepfake_score_ignored")
 			}
 			if feat := eventdata.Floats(ev.Data["ml_features"]); len(feat) > 0 {
 				videoFeat = feat
+				hasMediaEvidence = true
 			}
 
 		case domain.EventTypeFaceFrame, domain.EventTypeFaceMatchCompleted:
 			if feat := eventdata.Floats(ev.Data["ml_features"]); len(feat) > 0 {
 				videoFeat = feat
+				hasMediaEvidence = true
 			}
 			if img, ok := eventdata.String(ev.Data["image_b64"]); ok && img != "" {
 				imageB64 = img
+				hasMediaEvidence = true
 			}
-			if prob, ok := eventdata.Float(ev.Data["deepfake_probability"]); ok {
-				maxDeepfakeProb = math.Max(maxDeepfakeProb, prob)
-				mlCalled = true
-				reasons = append(reasons, "stored_frame_score")
-			}
-			if rr, ok := eventdata.Float(ev.Data["replay_risk"]); ok {
-				replayRisk = math.Max(replayRisk, rr)
+			if serverScored {
+				if prob, ok := eventdata.Float(ev.Data["deepfake_probability"]); ok {
+					maxDeepfakeProb = math.Max(maxDeepfakeProb, prob)
+					mlCalled = true
+					reasons = append(reasons, "stored_frame_score")
+				}
+				if rr, ok := eventdata.Float(ev.Data["replay_risk"]); ok {
+					replayRisk = math.Max(replayRisk, rr)
+				}
 			}
 
 		case domain.EventTypeVoiceLiveness, domain.EventTypeVoiceVerified:
 			if feat := eventdata.Floats(ev.Data["ml_features"]); len(feat) > 0 {
 				audioFeat = feat
+				hasMediaEvidence = true
 			}
 			if wav, ok := eventdata.String(ev.Data["audio_b64"]); ok && wav != "" {
 				audioB64 = wav
+				hasMediaEvidence = true
 			}
-			if prob, ok := eventdata.Float(ev.Data["clone_probability"]); ok {
-				voiceClone = math.Max(voiceClone, prob)
-				mlCalled = true
+			if serverScored {
+				if prob, ok := eventdata.Float(ev.Data["clone_probability"]); ok {
+					voiceClone = math.Max(voiceClone, prob)
+					mlCalled = true
+				}
 			}
 
 		case domain.EventTypeVoiceCloneRisk:
-			if prob, ok := eventdata.Float(ev.Data["probability"]); ok {
-				voiceClone = math.Max(voiceClone, prob)
-				reasons = append(reasons, "voice_clone_signal")
+			if serverScored {
+				if prob, ok := eventdata.Float(ev.Data["probability"]); ok {
+					voiceClone = math.Max(voiceClone, prob)
+					reasons = append(reasons, "voice_clone_signal")
+				}
+				if prob, ok := eventdata.Float(ev.Data["clone_probability"]); ok {
+					voiceClone = math.Max(voiceClone, prob)
+					mlCalled = true
+				}
+			} else if _, ok := eventdata.Float(ev.Data["probability"]); ok {
+				reasons = append(reasons, "client_voice_score_ignored")
 			}
 			if feat := eventdata.Floats(ev.Data["ml_features"]); len(feat) > 0 {
 				audioFeat = feat
+				hasMediaEvidence = true
 			}
 
-		case domain.EventTypeLivenessPassed:
-			v := true
-			livenessPassed = &v
-			if p, ok := ev.Data["liveness_passed"].(bool); ok {
-				livenessPassed = &p
-			}
-
-		case domain.EventTypeLivenessFailed:
-			v := false
-			livenessPassed = &v
-			reasons = append(reasons, "liveness_failed")
-			if p, ok := ev.Data["liveness_passed"].(bool); ok {
-				livenessPassed = &p
+		case domain.EventTypeLivenessPassed, domain.EventTypeLivenessFailed:
+			// Only credit server ML annotation — never the event type alone.
+			if serverScored {
+				if p, ok := ev.Data["liveness_passed"].(bool); ok {
+					livenessPassed = &p
+					if !p {
+						reasons = append(reasons, "liveness_failed")
+					}
+				} else if ev.Type == domain.EventTypeLivenessFailed {
+					v := false
+					livenessPassed = &v
+					reasons = append(reasons, "liveness_failed")
+				}
+			} else if ev.Type == domain.EventTypeLivenessFailed {
+				v := false
+				livenessPassed = &v
+				reasons = append(reasons, "liveness_failed")
+			} else {
+				reasons = append(reasons, "client_liveness_ignored")
 			}
 		}
 	}
@@ -127,7 +159,6 @@ func Evaluate(ctx context.Context, session *domain.Session, events []*domain.Eve
 		}
 	}
 
-	// Challenge-aware liveness from the last passed/failed event + motion payload.
 	if motion := lastLivenessMotion(events); motion != nil {
 		passedClient := false
 		if livenessPassed != nil {
@@ -164,11 +195,12 @@ func Evaluate(ctx context.Context, session *domain.Session, events []*domain.Eve
 
 	confidence := 0.82
 	if !mlCalled {
-		confidence = 0.45
+		confidence = 0.35
 	}
-	if len(events) == 0 {
+	if len(events) == 0 || !hasMediaEvidence && !mlCalled {
 		confidence = 0.20
-		combined = 0.08
+		// Fail closed: no media evidence is not "likely real".
+		combined = math.Max(combined, 0.55)
 		reasons = append(reasons, "insufficient_signals")
 	}
 
@@ -196,13 +228,21 @@ func lastLivenessMotion(events []*domain.Event) *livenessMotion {
 			continue
 		}
 		ch, _ := eventdata.String(ev.Data["challenge"])
-		found = &livenessMotion{challenge: ch, data: ev.Data}
+		motion, _ := ev.Data["motion"].(map[string]interface{})
+		data := ev.Data
+		if motion != nil {
+			data = motion
+			if ch != "" {
+				data["challenge"] = ch
+			}
+		}
+		found = &livenessMotion{challenge: ch, data: data}
 	}
 	return found
 }
 
 func heuristicEstimate(events []*domain.Event) float64 {
-	prob := 0.05
+	prob := 0.35 // uncertain baseline when ML unavailable
 	for _, ev := range events {
 		switch ev.Type {
 		case domain.EventTypeDeepfakeDetected:

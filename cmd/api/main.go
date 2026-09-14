@@ -87,6 +87,8 @@ func main() {
 	reputationSvc := reputation.NewService(pool)
 	webhookSvc    := webhook.NewService(pool, logger)
 	replaySvc     := security.NewReplayProtector(rdb)
+	challengeSvc  := security.NewChallengeIssuer(rdb)
+	eventsSvc = eventsSvc.WithChallenges(challengeSvc)
 	auditLogger   := security.NewAuditLogger(pool, logger)
 	alertSvc      := alerts.NewService(pool, webhookSvc, logger)
 	analyticsQuery := analytics.NewQueryService(pool)
@@ -113,8 +115,8 @@ func main() {
 	// ── Handlers ──────────────────────────────────────────────────────────────
 	sessionHandler := handlers.NewSessionHandler(
 		sessionSvc, eventsSvc, evaluator, webhookSvc, pool,
-	)
-	eventHandler      := handlers.NewEventHandler(eventsSvc, cfg.MLServiceURL)
+	).WithChallenges(challengeSvc)
+	eventHandler      := handlers.NewEventHandler(eventsSvc, cfg.MLServiceURL).WithChallenges(challengeSvc)
 	trustHandler      := handlers.NewTrustHandler(sessionSvc, eventsSvc, trustScorer, riskScorer, reputationSvc, evaluator)
 	webhookHandler    := handlers.NewWebhookHandler(webhookSvc)
 	policyHandler     := handlers.NewPolicyHandler(pool)

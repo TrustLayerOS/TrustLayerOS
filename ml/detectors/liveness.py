@@ -1,9 +1,11 @@
 """
 Challenge-response liveness + replay checks.
 
-Client sends the prompted action (look_left / look_right / blink) and a
-motion summary. We verify the motion agrees with the prompt and that the
+Client sends the prompted action (look_left / look_right / blink / speak_digits)
+and a motion summary. We verify the motion agrees with the prompt and that the
 frame is not a flat screen replay.
+
+passed_client is advisory only — never sufficient for a pass without matching motion.
 """
 
 from __future__ import annotations
@@ -29,6 +31,8 @@ def score_liveness(
     motion = motion or {}
     _, replay, forensic_reasons = score_video(video_features)
     reasons.extend(r for r in forensic_reasons if r != "no_video_features")
+    if "insufficient_evidence" in forensic_reasons:
+        reasons.append("insufficient_evidence")
 
     if challenge and challenge not in CHALLENGES:
         reasons.append("unknown_challenge")
@@ -49,43 +53,59 @@ def score_liveness(
         or abs(peak_right) > 1e-6
     )
 
+    if not has_motion:
+        reasons.append("missing_motion")
+        if passed_client:
+            reasons.append("client_attested_ignored")
+        return 0.1, False, round(max(replay, 0.55), 4), reasons
+
     match = False
-    if passed_client and (energy > 0.002 or abs(peak_left) > 0.004 or abs(peak_right) > 0.004 or abs(blink) > 0.002):
-        match = replay < 0.55
-        if match:
-            reasons.append("challenge_motion_ok")
-    elif passed_client and not has_motion:
-        match = replay < 0.55
-        if match:
-            reasons.append("client_attested")
-    elif challenge == "look_left":
-        match = peak_left < -0.008 or lr < -0.006
+    if challenge == "look_left":
+        match = peak_left < -0.012 or lr < -0.01
         if not match:
             reasons.append("motion_mismatch_look_left")
     elif challenge == "look_right":
-        match = peak_right > 0.008 or lr > 0.006
+        match = peak_right > 0.012 or lr > 0.01
         if not match:
             reasons.append("motion_mismatch_look_right")
     elif challenge == "blink":
-        match = abs(blink) > 0.003 or energy > 0.008
+        match = abs(blink) > 0.005 or energy > 0.012
         if not match:
             reasons.append("motion_mismatch_blink")
     elif challenge == "speak_digits":
-        match = energy > 0.006
-        if not match:
+        # Video motion alone is weak for speak_digits; require clear energy.
+        # Digit/ASR verification is expected from challenge binding on the API.
+        match = energy > 0.01
+        expected = motion.get("expected_digits") or motion.get("digits")
+        spoken = motion.get("spoken_digits") or motion.get("transcript_digits")
+        if expected and spoken:
+            match = match and str(expected).strip() == str(spoken).strip()
+            if not match:
+                reasons.append("digit_mismatch")
+        elif expected and not spoken:
+            reasons.append("digits_not_verified")
+            match = False
+        if not match and "digit_mismatch" not in reasons and "digits_not_verified" not in reasons:
             reasons.append("motion_mismatch_speak")
     else:
-        match = passed_client and energy > 0.003
+        # No known challenge → cannot pass (even if client claims success).
+        reasons.append("challenge_required")
+        match = False
+
+    if passed_client and not match:
+        reasons.append("client_attested_ignored")
 
     if video_features and replay > 0.55:
         reasons.append("likely_replay")
         match = False
+    elif not video_features and replay >= 0.5:
+        # No features → forensics returns insufficient_evidence with elevated replay.
+        match = False
 
     score = 0.15
-    if match and "challenge_motion_ok" not in reasons and "client_attested" not in reasons:
-        reasons.append("challenge_motion_ok")
     if match:
-        score = 0.9 if passed_client else 0.82
+        reasons.append("challenge_motion_ok")
+        score = 0.82 if passed_client else 0.78
     if replay > 0.4:
         score *= 1.0 - 0.5 * replay
 

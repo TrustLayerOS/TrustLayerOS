@@ -6,13 +6,12 @@ fraud / bot / anomaly scorers. Not trained production CNNs.
 """
 
 import logging
+import os
 from contextlib import asynccontextmanager
-
-from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
-
 from pathlib import Path
 
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -23,6 +22,14 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+ML_INTERNAL_TOKEN = os.environ.get("TRUSTLAYER_ML_TOKEN", "").strip()
+ALLOWED_ORIGINS = [
+    o.strip()
+    for o in os.environ.get(
+        "TRUSTLAYER_ML_CORS", "http://localhost:8080,http://127.0.0.1:8080"
+    ).split(",")
+    if o.strip()
+]
 
 
 @asynccontextmanager
@@ -43,10 +50,24 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # Restrict in production
-    allow_methods=["*"],
+    allow_origins=ALLOWED_ORIGINS,
+    allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def require_internal_token(request, call_next):
+    """Optional shared-secret gate when TRUSTLAYER_ML_TOKEN is set."""
+    path = request.url.path
+    if path in ("/health", "/demo") or path.startswith("/static"):
+        return await call_next(request)
+    if ML_INTERNAL_TOKEN:
+        auth = request.headers.get("x-trustlayer-ml-token") or ""
+        if auth != ML_INTERNAL_TOKEN:
+            raise HTTPException(status_code=401, detail="unauthorized")
+    return await call_next(request)
+
 
 app.include_router(inference.router, prefix="/ml", tags=["inference"])
 if STATIC_DIR.exists():

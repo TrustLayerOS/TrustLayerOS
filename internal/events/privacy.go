@@ -7,7 +7,7 @@ import (
 	"github.com/trustlayer/trustlayeros/internal/security"
 )
 
-// NeedsBiometricConsent is true for face / voice / liveness payloads.
+// NeedsBiometricConsent is true for face / voice / liveness / identity media payloads.
 func NeedsBiometricConsent(t domain.EventType) bool {
 	switch t {
 	case domain.EventTypeFaceFrame,
@@ -15,7 +15,10 @@ func NeedsBiometricConsent(t domain.EventType) bool {
 		domain.EventTypeVoiceCloneRisk,
 		domain.EventTypeLivenessStarted,
 		domain.EventTypeLivenessPassed,
-		domain.EventTypeLivenessFailed:
+		domain.EventTypeLivenessFailed,
+		domain.EventTypeFaceMatchCompleted,
+		domain.EventTypeVoiceVerified,
+		domain.EventTypeDeepfakeDetected:
 		return true
 	default:
 		return false
@@ -23,6 +26,8 @@ func NeedsBiometricConsent(t domain.EventType) bool {
 }
 
 // EventConsentAttested is true when the client sent consent: true on the event.
+// This is UX only — authorizeAndMinimize must not treat it as a stored grant when
+// a consent service is configured.
 func EventConsentAttested(data map[string]interface{}) bool {
 	if data == nil {
 		return false
@@ -33,6 +38,33 @@ func EventConsentAttested(data map[string]interface{}) bool {
 	}
 	b, ok := v.(bool)
 	return ok && b
+}
+
+// ClientAuthScoreKeys are forgeable authenticity fields stripped on ingest unless
+// written by the server ML annotator (server_scored=true).
+var ClientAuthScoreKeys = []string{
+	"probability",
+	"deepfake_probability",
+	"clone_probability",
+	"liveness_score",
+	"liveness_passed",
+	"replay_risk",
+	"voice_liveness",
+	"confidence",
+}
+
+// StripClientAuthScores removes client-supplied authenticity scores so only
+// server ML annotation can set them.
+func StripClientAuthScores(data map[string]interface{}) {
+	if data == nil {
+		return
+	}
+	if server, _ := data["server_scored"].(bool); server {
+		return
+	}
+	for _, k := range ClientAuthScoreKeys {
+		delete(data, k)
+	}
 }
 
 // SanitizeBiometricData drops raw AV and optionally encrypts feature vectors.

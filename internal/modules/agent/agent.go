@@ -9,9 +9,10 @@ import (
 
 // Evaluate assesses an AI agent's trustworthiness and authorization status.
 // Heuristic research scorer — agents start neutral and must earn trust.
+// Self-declared identity_verified / agent_id events are NOT sufficient for authorization.
 func Evaluate(session *domain.Session, events []*domain.Event, reputation *domain.ReputationRecord) domain.AgentResult {
-	trustScore := 60.0 // agents start at neutral — they must earn trust
-	behaviorRisk := 15.0
+	trustScore := 50.0
+	behaviorRisk := 25.0
 	ownerVerified := false
 	var permViolations []string
 	var signals []string
@@ -21,10 +22,8 @@ func Evaluate(session *domain.Session, events []*domain.Event, reputation *domai
 	lastEventTime := time.Time{}
 
 	for _, ev := range events {
-		// Track action velocity
 		if !lastEventTime.IsZero() {
 			gap := ev.Timestamp.Sub(lastEventTime)
-			// Agent acting faster than 10 actions/second is suspicious
 			if gap < 100*time.Millisecond && actionsPerformed > 0 {
 				behaviorRisk = math.Min(100, behaviorRisk+5)
 				signals = append(signals, "high_velocity_actions")
@@ -36,15 +35,14 @@ func Evaluate(session *domain.Session, events []*domain.Event, reputation *domai
 		switch ev.Type {
 
 		case domain.EventTypeIdentityVerified:
-			ownerVerified = true
-			trustScore = math.Min(100, trustScore+20)
-			signals = append(signals, "owner_identity_verified")
+			// Client-emitted identity_verified is advisory only — never authorizes.
+			signals = append(signals, "identity_declared_unverified")
+			trustScore = math.Min(100, trustScore+2)
 
 		case domain.EventTypeSuspiciousActivity:
 			unusualActions++
 			behaviorRisk = math.Min(100, behaviorRisk+15)
 
-			// Check for specific agent violations
 			if violation, ok := ev.Data["permission_violation"].(string); ok {
 				permViolations = append(permViolations, violation)
 				trustScore = math.Max(0, trustScore-20)
@@ -60,20 +58,22 @@ func Evaluate(session *domain.Session, events []*domain.Event, reputation *domai
 		case domain.EventTypeCustom:
 			actionType, _ := ev.Data["action_type"].(string)
 
-			// Agent declared its identity/owner
-			if ev.Data["agent_id"] != nil && ev.Data["owner_org"] != nil {
-				trustScore = math.Min(100, trustScore+10)
-				signals = append(signals, "agent_identity_declared")
+			// Self-declared agent_id / owner_org is not cryptographic proof.
+			if ev.Data["agent_id"] != nil {
+				signals = append(signals, "agent_identity_declared_unverified")
+				if sig, ok := ev.Data["agent_signature"].(string); ok && sig != "" {
+					// Presence of a signature field is noted; verification is out of band.
+					signals = append(signals, "agent_signature_present")
+					trustScore = math.Min(100, trustScore+5)
+				}
 			}
 
-			// Agent requested unexpected permissions
 			if _, ok := ev.Data["unexpected_permission_request"].(bool); ok {
 				permViolations = append(permViolations, "unexpected_permission: "+actionType)
 				behaviorRisk = math.Min(100, behaviorRisk+20)
 				trustScore = math.Max(0, trustScore-10)
 			}
 
-			// Data exfiltration pattern
 			if bytes, ok := ev.Data["data_size_bytes"].(float64); ok && bytes > 10_000_000 {
 				behaviorRisk = math.Min(100, behaviorRisk+30)
 				signals = append(signals, "large_data_transfer")
@@ -82,13 +82,15 @@ func Evaluate(session *domain.Session, events []*domain.Event, reputation *domai
 		}
 	}
 
-	// Apply reputation
 	if reputation != nil {
 		repBonus := (reputation.Score - 50) * 0.25
 		trustScore = math.Max(0, math.Min(100, trustScore+repBonus))
+		if reputation.Score >= 80 {
+			ownerVerified = true
+			signals = append(signals, "owner_reputation_verified")
+		}
 	}
 
-	// Penalize for unusual action density
 	if actionsPerformed > 0 {
 		unusualRatio := float64(unusualActions) / float64(actionsPerformed)
 		if unusualRatio > 0.3 {
@@ -97,6 +99,7 @@ func Evaluate(session *domain.Session, events []*domain.Event, reputation *domai
 		}
 	}
 
+	// Authorization requires reputation-backed owner proof — not event self-declaration.
 	isAuthorized := ownerVerified && trustScore >= 50 && len(permViolations) == 0
 	recommendation := classifyAgentRecommendation(trustScore, behaviorRisk, len(permViolations))
 

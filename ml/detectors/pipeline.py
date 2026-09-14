@@ -155,16 +155,29 @@ class MediaPipeline:
             else:
                 score = 0.15 * score + 0.85 * live
             replay = spoof if not video_features else max(replay * 0.35, spoof)
-            if live >= 0.70:
-                passed = True
-                reasons.append("live_face")
-                reasons = [r for r in reasons if not r.startswith("motion_mismatch") and r != "client_reported_fail"]
-            elif live >= 0.55 and (passed or passed_client or not challenge):
-                passed = True
-                reasons.append("live_face")
-            elif live < 0.35:
+            # Anti-spoof can only fail or reinforce — never override a challenge
+            # motion mismatch / missing challenge with a silent FAS pass.
+            motion_failed = any(
+                r.startswith("motion_mismatch")
+                or r in ("missing_motion", "challenge_required", "digit_mismatch", "digits_not_verified")
+                for r in reasons
+            )
+            if live < 0.35:
                 passed = False
                 reasons.append("minifas_fail")
+            elif motion_failed or not challenge:
+                if live >= 0.70:
+                    reasons.append("live_face_insufficient_without_challenge")
+                passed = False
+            elif live >= 0.70 and passed:
+                reasons.append("live_face")
+            elif live >= 0.55 and passed:
+                reasons.append("live_face")
+            elif live >= 0.70 and not passed:
+                # Strong FAS but challenge motion did not match — still fail.
+                reasons.append("live_face_motion_required")
+                passed = False
+
         return {
             "liveness_score": round(float(score), 4),
             "passed": bool(passed),
@@ -185,7 +198,7 @@ class MediaPipeline:
         if audio_features:
             clone_f, live_f, reasons_f = score_voice(audio_features)
         else:
-            clone_f, live_f, reasons_f = 0.0, 0.5, []
+            clone_f, live_f, reasons_f = score_voice([])
         audio, sr = decode_audio(audio_b64, audio_pcm, sample_rate)
         clone_m, live_m, reasons_m = (0.0, 0.5, [])
         if self.voice.ready and audio is not None:

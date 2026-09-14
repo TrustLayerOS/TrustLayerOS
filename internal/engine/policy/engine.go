@@ -103,19 +103,15 @@ func (e *Engine) resolveField(field string, trust domain.TrustScore, risk domain
 		return risk.Dimensions.BehaviorRisk
 	case "content_risk":
 		return risk.Dimensions.ContentRisk
-	case "human_probability":
-		if !sig.HasHuman {
-			return 1
-		}
-		return sig.HumanProbability
 	case "deepfake_risk":
 		if !sig.HasDeepfake {
-			return 0
+			// Missing deepfake module → treat as elevated risk (fail closed).
+			return 0.7
 		}
 		return sig.DeepfakeRisk
 	case "integrity_score":
 		if !sig.HasIntegrity {
-			return 100
+			return 40
 		}
 		return sig.IntegrityScore
 	case "fraud_probability":
@@ -130,7 +126,7 @@ func (e *Engine) resolveField(field string, trust domain.TrustScore, risk domain
 		return sig.SpamProbability
 	case "bot_probability":
 		if !sig.HasBot {
-			return 0
+			return 0.55
 		}
 		return sig.BotProbability
 	case "anomaly_score":
@@ -140,9 +136,14 @@ func (e *Engine) resolveField(field string, trust domain.TrustScore, risk domain
 		return sig.AnomalyScore
 	case "agent_behavior_risk":
 		if !sig.HasAgent {
-			return 0
+			return 0.6
 		}
 		return sig.AgentBehaviorRisk
+	case "human_probability":
+		if !sig.HasHuman {
+			return 0.3
+		}
+		return sig.HumanProbability
 	default:
 		return 0
 	}

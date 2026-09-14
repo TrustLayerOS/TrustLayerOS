@@ -68,9 +68,17 @@ func TestInterviewWindowSwitchHeavyFlags(t *testing.T) {
 
 func TestLivenessPassedRaisesHumanProbability(t *testing.T) {
 	events := []*domain.Event{
-		{Type: domain.EventTypeLivenessPassed, Data: map[string]interface{}{"challenge": "look_left"}},
-		{Type: domain.EventTypeLivenessPassed, Data: map[string]interface{}{"challenge": "blink"}},
-		{Type: domain.EventTypeFaceMatchCompleted, Data: map[string]interface{}{"confidence": 0.94}},
+		{Type: domain.EventTypeLivenessPassed, Data: map[string]interface{}{
+			"challenge": "look_left", "server_scored": true, "liveness_passed": true,
+			"motion": map[string]interface{}{"left_right_delta": -0.02},
+		}},
+		{Type: domain.EventTypeLivenessPassed, Data: map[string]interface{}{
+			"challenge": "blink", "server_scored": true, "liveness_passed": true,
+			"motion": map[string]interface{}{"blink_delta": 0.02},
+		}},
+		{Type: domain.EventTypeFaceFrame, Data: map[string]interface{}{
+			"server_scored": true, "deepfake_probability": 0.08, "ml_features": []interface{}{0.4, 0.4, 0.4},
+		}},
 		{Type: domain.EventTypeMouseActivity, Data: map[string]interface{}{"velocity_variance": 0.4}},
 		{Type: domain.EventTypeTypingPattern, Data: map[string]interface{}{"cadence_variance": 0.3}},
 	}
@@ -81,6 +89,19 @@ func TestLivenessPassedRaisesHumanProbability(t *testing.T) {
 	}
 	if !contains(b.Reasons, "liveness_passed") {
 		t.Fatalf("expected liveness_passed in reasons, got %v", b.Reasons)
+	}
+}
+
+func TestClientLivenessIgnored(t *testing.T) {
+	events := []*domain.Event{
+		{Type: domain.EventTypeLivenessPassed, Data: map[string]interface{}{"challenge": "blink", "passed_client": true}},
+		{Type: domain.EventTypeMouseActivity, Data: map[string]interface{}{"velocity_variance": 0.4}},
+		{Type: domain.EventTypeTypingPattern, Data: map[string]interface{}{"cadence_variance": 0.3}},
+	}
+	r := NewRunner("")
+	b := r.Run(context.Background(), &domain.Session{Type: domain.SessionTypeInterview}, events, []string{"interview", "deepfake", "bot"})
+	if contains(b.Reasons, "liveness_passed") && !contains(b.Reasons, "client_liveness_ignored") {
+		t.Fatalf("client-only liveness should not count as passed, got %v", b.Reasons)
 	}
 }
 

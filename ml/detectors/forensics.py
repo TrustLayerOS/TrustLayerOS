@@ -40,7 +40,9 @@ def score_video(features: list[float]) -> tuple[float, float, list[str]]:
     Returns (deepfake_probability, replay_risk, reasons).
     """
     if not features:
-        return 0.08, 0.05, ["no_video_features"]
+        # Absence of evidence is not authenticity — fail closed.
+        return 0.55, 0.55, ["no_video_features", "insufficient_evidence"]
+
 
     vec = _pad(features, 32)
     logit = -1.4

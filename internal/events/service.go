@@ -17,15 +17,22 @@ import (
 
 const streamName = "trustlayer:events"
 
-var ErrConsentRequired = fmt.Errorf("consent_required")
+var (
+	ErrConsentRequired   = fmt.Errorf("consent_required")
+	ErrSessionNotFound   = fmt.Errorf("session_not_found")
+	ErrSessionOrgMismatch = fmt.Errorf("session_org_mismatch")
+	ErrChallengeRequired = fmt.Errorf("challenge_required")
+	ErrChallengeInvalid  = fmt.Errorf("challenge_invalid")
+)
 
 // Service handles event ingestion.
 type Service struct {
-	db      *pgxpool.Pool
-	redis   *redis.Client
-	logger  *zap.Logger
-	consent *compliance.Service
-	enc     *security.Encryptor
+	db        *pgxpool.Pool
+	redis     *redis.Client
+	logger    *zap.Logger
+	consent   *compliance.Service
+	enc       *security.Encryptor
+	challenges *security.ChallengeIssuer
 }
 
 func NewService(db *pgxpool.Pool, rdb *redis.Client, logger *zap.Logger) *Service {
@@ -36,6 +43,12 @@ func NewService(db *pgxpool.Pool, rdb *redis.Client, logger *zap.Logger) *Servic
 func (s *Service) WithPrivacy(consent *compliance.Service, enc *security.Encryptor) *Service {
 	s.consent = consent
 	s.enc = enc
+	return s
+}
+
+// WithChallenges enables server-issued liveness challenge verification.
+func (s *Service) WithChallenges(ch *security.ChallengeIssuer) *Service {
+	s.challenges = ch
 	return s
 }
 
@@ -138,6 +151,11 @@ func (s *Service) validate(e *domain.Event) error {
 	if e.Type == "" {
 		return fmt.Errorf("event type is required")
 	}
+	if !e.Timestamp.IsZero() {
+		if err := security.ValidateTimestamp(e.Timestamp, 5*time.Minute); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -145,19 +163,63 @@ func (s *Service) authorizeAndMinimize(ctx context.Context, event *domain.Event)
 	if event.Data == nil {
 		event.Data = map[string]interface{}{}
 	}
+
+	if err := s.assertSessionOrg(ctx, event.SessionID, event.OrgID); err != nil {
+		return err
+	}
+
+	// Client scores already stripped in the handler before ML; strip again if missed.
+	StripClientAuthScores(event.Data)
+
+	// Challenge binding is performed in the HTTP handler before ML scoring.
+	// Here we only enforce the fail-closed motion rule if challenges are unset.
+	if s.challenges == nil {
+		if event.Type == domain.EventTypeLivenessPassed {
+			if motion, _ := event.Data["motion"].(map[string]interface{}); motion == nil || len(motion) == 0 {
+				if bound, _ := event.Data["challenge_bound"].(bool); !bound {
+					return ErrChallengeRequired
+				}
+			}
+		}
+	} else if event.Type == domain.EventTypeLivenessPassed || event.Type == domain.EventTypeLivenessFailed {
+		if bound, _ := event.Data["challenge_bound"].(bool); !bound {
+			return ErrChallengeRequired
+		}
+	}
+
 	if NeedsBiometricConsent(event.Type) {
-		ok := EventConsentAttested(event.Data)
-		if !ok && s.consent != nil && event.OrgID != "" {
+		ok := false
+		if s.consent != nil && event.OrgID != "" {
 			userID := s.sessionUser(ctx, event.SessionID)
 			if userID != "" {
 				granted, _ := s.consent.HasConsent(ctx, event.OrgID, userID, "biometric")
 				ok = granted
 			}
 		}
+		// Client consent flag is only accepted when no consent ledger is configured
+		// (dev / single-tenant). Production deployments should wire compliance.Service.
+		if !ok && s.consent == nil {
+			ok = EventConsentAttested(event.Data)
+		}
 		if !ok {
 			return ErrConsentRequired
 		}
 		event.Data = SanitizeBiometricData(event.Data, s.enc)
+	}
+	return nil
+}
+
+func (s *Service) assertSessionOrg(ctx context.Context, sessionID, orgID string) error {
+	if s.db == nil || sessionID == "" {
+		return nil
+	}
+	var owner string
+	err := s.db.QueryRow(ctx, `SELECT organization_id FROM sessions WHERE id = $1`, sessionID).Scan(&owner)
+	if err != nil {
+		return ErrSessionNotFound
+	}
+	if orgID != "" && owner != orgID {
+		return ErrSessionOrgMismatch
 	}
 	return nil
 }
