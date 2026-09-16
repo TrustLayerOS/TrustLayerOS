@@ -77,7 +77,8 @@ type AuthResult struct {
 		Name string `json:"name"`
 		Plan string `json:"plan"`
 	} `json:"organization"`
-	Role string `json:"role"`
+	Role          string `json:"role"`
+	PlatformAdmin bool   `json:"platform_admin"`
 }
 
 // UserService manages console users, orgs, membership, and invites.
@@ -261,17 +262,20 @@ func (s *UserService) buildAuthResult(userID, email, name, orgID, orgName, plan,
 	if err != nil {
 		return nil, err
 	}
+	platformAdmin := s.IsPlatformAdmin(context.Background(), userID)
 	res := &AuthResult{
 		Token:     token,
 		TokenType: "Bearer",
 		ExpiresIn: int(sessionTTL.Seconds()),
 		User: &User{
-			ID:          userID,
-			Email:       email,
-			Name:        name,
-			LastLoginAt: lastLogin,
+			ID:            userID,
+			Email:         email,
+			Name:          name,
+			PlatformAdmin: platformAdmin,
+			LastLoginAt:   lastLogin,
 		},
-		Role: role,
+		Role:          role,
+		PlatformAdmin: platformAdmin,
 	}
 	res.Organization.ID = orgID
 	res.Organization.Name = orgName

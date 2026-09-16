@@ -10,15 +10,24 @@ export function PlatformGuard({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (loading) return;
-    if (!session?.platform_admin) {
+    if (!session) return; // AuthGuard handles login redirect
+    if (!session.platform_admin) {
       router.replace("/dashboard");
     }
   }, [session, loading, router]);
 
-  if (loading || !session?.platform_admin) {
+  if (loading || !session) {
     return (
       <div className="flex h-screen items-center justify-center bg-background text-sm text-muted">
         Checking operator access…
+      </div>
+    );
+  }
+
+  if (!session.platform_admin) {
+    return (
+      <div className="flex h-screen items-center justify-center bg-background text-sm text-muted">
+        Redirecting…
       </div>
     );
   }

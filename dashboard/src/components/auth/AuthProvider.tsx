@@ -14,7 +14,6 @@ import {
   Membership,
   clearAuth,
   getSession,
-  saveAuth,
   roleLabel,
 } from "@/lib/auth";
 
@@ -35,11 +34,12 @@ async function fetchMe(token: string): Promise<{
   role: AuthSession["role"];
   memberships: Membership[];
   platform_admin?: boolean;
-} | null> {
+} | null | "unauthorized"> {
   try {
     const res = await fetch("/api/v1/account/me", {
       headers: { Authorization: `Bearer ${token}` },
     });
+    if (res.status === 401) return "unauthorized";
     if (!res.ok) return null;
     return res.json();
   } catch {
@@ -58,10 +58,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLoading(false);
       return;
     }
+    // Keep cached session visible while validating (avoids /platform → /login flash).
+    setSession(current);
     const me = await fetchMe(current.token);
-    if (!me) {
+    if (me === "unauthorized") {
       clearAuth();
       setSession(null);
+      setLoading(false);
+      return;
+    }
+    if (!me) {
+      // Transient error — keep cached session (including platform_admin).
       setLoading(false);
       return;
     }
@@ -71,7 +78,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       organization: me.organization,
       role: me.role,
       memberships: me.memberships,
-      platform_admin: me.platform_admin,
+      platform_admin: me.platform_admin ?? current.platform_admin,
     };
     localStorage.setItem("tl_session", JSON.stringify(next));
     setSession(next);
@@ -79,18 +86,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const applyAuth = useCallback(async (res: AuthResponse) => {
-    saveAuth(res);
     const me = await fetchMe(res.token);
+    const platformAdmin =
+      (me && me !== "unauthorized" ? me.platform_admin : undefined) ??
+      res.platform_admin ??
+      false;
     const next: AuthSession = {
       token: res.token,
-      user: me?.user ?? res.user,
-      organization: me?.organization ?? res.organization,
-      role: me?.role ?? res.role,
-      memberships: me?.memberships,
-      platform_admin: me?.platform_admin,
+      user: (me && me !== "unauthorized" ? me.user : undefined) ?? res.user,
+      organization:
+        (me && me !== "unauthorized" ? me.organization : undefined) ??
+        res.organization,
+      role: (me && me !== "unauthorized" ? me.role : undefined) ?? res.role,
+      memberships: me && me !== "unauthorized" ? me.memberships : undefined,
+      platform_admin: platformAdmin,
     };
+    localStorage.setItem("tl_token", res.token);
     localStorage.setItem("tl_session", JSON.stringify(next));
     setSession(next);
+    window.dispatchEvent(new Event("tl-auth-change"));
   }, []);
 
   const logout = useCallback(() => {

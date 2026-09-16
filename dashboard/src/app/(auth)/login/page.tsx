@@ -40,7 +40,7 @@ export default function LoginPage() {
         throw new Error(data.message || "Login failed");
       }
       await applyAuth(data as AuthResponse);
-      router.push("/dashboard");
+      router.push(data.platform_admin ? "/platform" : "/dashboard");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Login failed");
     } finally {

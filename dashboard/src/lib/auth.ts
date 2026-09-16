@@ -45,6 +45,7 @@ export interface AuthResponse {
   user: AuthUser;
   organization: AuthOrg;
   role: Role;
+  platform_admin?: boolean;
 }
 
 const TOKEN_KEY = "tl_token";
@@ -79,6 +80,7 @@ export function saveAuth(res: AuthResponse, memberships?: Membership[]) {
     organization: res.organization,
     role: res.role,
     memberships,
+    platform_admin: res.platform_admin ?? false,
   };
   localStorage.setItem(TOKEN_KEY, res.token);
   localStorage.setItem(SESSION_KEY, JSON.stringify(session));
