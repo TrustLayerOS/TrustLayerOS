@@ -150,6 +150,8 @@ docker-compose up postgres redis clickhouse
 
 ```bash
 psql $DATABASE_URL -f migrations/001_initial.sql
+# …then 003, 004, 005, and for privacy / soft-uniqueness:
+psql $DATABASE_URL -f migrations/006_privacy_uniqueness.sql
 ```
 
 ### 4. Start the API server

@@ -121,6 +121,30 @@ func (h *ComplianceHandler) DeleteUserData(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"deleted": true, "user_id": userID})
 }
 
+// ExportUserData GET /v1/compliance/users/:user_id/export
+func (h *ComplianceHandler) ExportUserData(c *gin.Context) {
+	orgID := middleware.GetOrgID(c)
+	userID := c.Param("user_id")
+
+	exp, err := h.complianceSvc.ExportUserData(c.Request.Context(), orgID, userID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "export_failed", "message": err.Error()})
+		return
+	}
+
+	h.auditLogger.Log(c.Request.Context(), security.AuditEntry{
+		OrganizationID: orgID,
+		ActorID:        firstNonEmpty(middleware.GetUserID(c), orgID),
+		ActorType:      actorType(c),
+		Action:         "user_data.exported",
+		ResourceType:   "user",
+		ResourceID:     userID,
+		IPAddress:      c.ClientIP(),
+	})
+
+	c.JSON(http.StatusOK, exp)
+}
+
 // GetRetentionPolicy GET /v1/compliance/retention
 func (h *ComplianceHandler) GetRetentionPolicy(c *gin.Context) {
 	orgID := middleware.GetOrgID(c)

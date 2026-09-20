@@ -224,6 +224,12 @@ export default function LandingPage() {
             </span>
           </Link>
           <div className="flex items-center gap-2 sm:gap-3">
+            <Link
+              href="/competitors"
+              className="btn-ghost hidden text-sm sm:inline-flex"
+            >
+              vs competitors
+            </Link>
             <ThemeToggle className="landing-glass-btn" />
             <Link href="/login" className="btn-ghost hidden sm:inline-flex">
               Log in
@@ -245,14 +251,15 @@ export default function LandingPage() {
               style={layer(0.12)}
             >
               <p className="landing-kicker animate-fade-up">
-                The trust OS for digital interactions
+                Continuous session authenticity
               </p>
               <h1 className="landing-brand-hero animate-fade-up mt-5">
                 TrustLayer
               </h1>
               <p className="animate-fade-up mx-auto mt-6 max-w-xl text-base leading-relaxed text-muted-foreground md:text-lg">
-                Know who initiated an interaction, how authentic it is, and what
-                action to take — in milliseconds.
+                The API apps call to know if the other side is a real human — not a deepfake,
+                bot, or synthetic identity — without forcing users to give up privacy.
+                Features and scores by default; raw media only with consent and retention limits.
               </p>
               <div className="animate-fade-up mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
                 <Link href="/signup" className="btn-primary px-7 py-3 text-[15px]">
@@ -371,6 +378,17 @@ export default function LandingPage() {
         {/* Closing CTA */}
         <section className="relative z-10 pb-28 pt-8 md:pb-36">
           <div className="mx-auto max-w-6xl px-6 md:px-8">
+            <Reveal>
+              <div className="mb-10 text-center">
+                <p className="landing-kicker">Not them</p>
+                <p className="mt-3 text-sm text-muted-foreground">
+                  Not Worldcoin · Not KYC · Not CAPTCHA —{" "}
+                  <Link href="/competitors" className="text-foreground underline-offset-4 hover:underline">
+                    see the matrix
+                  </Link>
+                </p>
+              </div>
+            </Reveal>
             <Reveal>
               <div className="landing-glass landing-cta relative overflow-hidden px-8 py-16 text-center md:px-16 md:py-20">
                 <div className="landing-cta-sheen" />

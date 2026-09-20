@@ -32,6 +32,7 @@ import (
 	"github.com/trustlayer/trustlayeros/internal/reputation"
 	"github.com/trustlayer/trustlayeros/internal/security"
 	"github.com/trustlayer/trustlayeros/internal/session"
+	"github.com/trustlayer/trustlayeros/internal/uniqueness"
 	"github.com/trustlayer/trustlayeros/internal/webhook"
 	"go.uber.org/zap"
 )
@@ -99,7 +100,9 @@ func main() {
 		WithToken(cfg.MLToken).
 		WithCircuitBreaker(5, 30*time.Second)
 	moduleRunner := modules.NewRunnerWithClient(moduleClient)
-	evaluator     := evaluate.New(trustScorer, riskScorer, policyEngine, reputationSvc, moduleRunner)
+	uniquenessSvc := uniqueness.NewService(pool)
+	evaluator     := evaluate.New(trustScorer, riskScorer, policyEngine, reputationSvc, moduleRunner).
+		WithUniqueness(uniquenessSvc)
 
 	if err := apiKeySvc.EnsureDemoKeys(ctx, cfg.DemoOrgID, cfg.DemoPublicKey, cfg.DemoSecretKey, cfg.DemoSurfacesEnabled()); err != nil {
 		logger.Warn("seeding demo api keys", zap.Error(err))

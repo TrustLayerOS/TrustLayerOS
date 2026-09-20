@@ -4,6 +4,7 @@ package compliance
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -121,13 +122,26 @@ func (s *Service) HasConsent(ctx context.Context, orgID, userID, consentType str
 // ─── Data Deletion (GDPR Right to Erasure) ────────────────────────────────────
 
 // DeleteUserData permanently deletes all data for a user across sessions,
-// events, reputation, and consent records.
+// events, reputation, consent, and org-scoped soft-uniqueness signals.
+// Tables touched (org-scoped):
+//   events, trust_history, sessions, consent_records, org_attacker_signals
+// Global (entity_id = user): reputation, reputation_events
 func (s *Service) DeleteUserData(ctx context.Context, orgID, userID string) error {
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("starting transaction: %w", err)
 	}
 	defer tx.Rollback(ctx)
+
+	_, err = tx.Exec(ctx, `
+		DELETE FROM org_attacker_signals
+		WHERE organization_id = $1
+		  AND last_session_id IN (
+		      SELECT id FROM sessions WHERE organization_id = $1 AND user_id = $2
+		  )`, orgID, userID)
+	if err != nil {
+		return fmt.Errorf("deleting org attacker signals: %w", err)
+	}
 
 	// Delete events for user's sessions
 	_, err = tx.Exec(ctx, `
@@ -165,6 +179,13 @@ func (s *Service) DeleteUserData(ctx context.Context, orgID, userID string) erro
 		return fmt.Errorf("deleting reputation: %w", err)
 	}
 
+	_, err = tx.Exec(ctx, `
+		DELETE FROM reputation_events WHERE entity_type = 'user' AND entity_id = $1`,
+		userID)
+	if err != nil {
+		return fmt.Errorf("deleting reputation events: %w", err)
+	}
+
 	// Delete consent records
 	_, err = tx.Exec(ctx, `
 		DELETE FROM consent_records WHERE organization_id = $1 AND user_id = $2`,
@@ -176,25 +197,134 @@ func (s *Service) DeleteUserData(ctx context.Context, orgID, userID string) erro
 	return tx.Commit(ctx)
 }
 
+// UserExport is a machine-readable dump for a subject (GDPR access / portability).
+type UserExport struct {
+	UserID         string                   `json:"user_id"`
+	OrganizationID string                   `json:"organization_id"`
+	ExportedAt     time.Time                `json:"exported_at"`
+	Tables         map[string]int           `json:"tables_row_counts"`
+	Sessions       []map[string]interface{} `json:"sessions"`
+	Events         []map[string]interface{} `json:"events"`
+	Consents       []ConsentRecord          `json:"consents"`
+	Reputation     map[string]interface{}   `json:"reputation,omitempty"`
+}
+
+// ExportUserData returns sessions, events (scores only — raw media already stripped),
+// consent, and reputation for a subject ID within the org.
+func (s *Service) ExportUserData(ctx context.Context, orgID, userID string) (*UserExport, error) {
+	out := &UserExport{
+		UserID:         userID,
+		OrganizationID: orgID,
+		ExportedAt:     time.Now().UTC(),
+		Tables:         map[string]int{},
+		Sessions:       []map[string]interface{}{},
+		Events:         []map[string]interface{}{},
+	}
+
+	sessRows, err := s.db.Query(ctx, `
+		SELECT id, type, status, trust_score, risk_score, created_at, completed_at
+		FROM sessions WHERE organization_id = $1 AND user_id = $2
+		ORDER BY created_at DESC LIMIT 500`, orgID, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer sessRows.Close()
+	var sessionIDs []string
+	for sessRows.Next() {
+		var id, typ, status string
+		var trust, risk *float64
+		var created time.Time
+		var completed *time.Time
+		if err := sessRows.Scan(&id, &typ, &status, &trust, &risk, &created, &completed); err != nil {
+			return nil, err
+		}
+		sessionIDs = append(sessionIDs, id)
+		row := map[string]interface{}{
+			"id": id, "type": typ, "status": status, "created_at": created,
+		}
+		if trust != nil {
+			row["trust_score"] = *trust
+		}
+		if risk != nil {
+			row["risk_score"] = *risk
+		}
+		if completed != nil {
+			row["completed_at"] = *completed
+		}
+		out.Sessions = append(out.Sessions, row)
+	}
+	out.Tables["sessions"] = len(out.Sessions)
+
+	if len(sessionIDs) > 0 {
+		evRows, err := s.db.Query(ctx, `
+			SELECT id, session_id, type, data, timestamp, created_at
+			FROM events
+			WHERE session_id = ANY($1)
+			ORDER BY timestamp ASC LIMIT 5000`, sessionIDs)
+		if err != nil {
+			return nil, err
+		}
+		defer evRows.Close()
+		for evRows.Next() {
+			var id, sid, typ string
+			var data []byte
+			var ts, created time.Time
+			if err := evRows.Scan(&id, &sid, &typ, &data, &ts, &created); err != nil {
+				return nil, err
+			}
+			var payload map[string]interface{}
+			_ = json.Unmarshal(data, &payload)
+			// Defense in depth: never export raw media even if somehow stored.
+			delete(payload, "image_b64")
+			delete(payload, "audio_b64")
+			delete(payload, "audio_pcm")
+			out.Events = append(out.Events, map[string]interface{}{
+				"id": id, "session_id": sid, "type": typ, "data": payload,
+				"timestamp": ts, "created_at": created,
+			})
+		}
+	}
+	out.Tables["events"] = len(out.Events)
+
+	consents, err := s.ListConsents(ctx, orgID, userID)
+	if err != nil {
+		return nil, err
+	}
+	out.Consents = consents
+	out.Tables["consent_records"] = len(consents)
+
+	var repID string
+	var score float64
+	var updated time.Time
+	err = s.db.QueryRow(ctx, `
+		SELECT id, score, updated_at FROM reputation
+		WHERE entity_type = 'user' AND entity_id = $1`, userID).Scan(&repID, &score, &updated)
+	if err == nil {
+		out.Reputation = map[string]interface{}{"id": repID, "score": score, "updated_at": updated}
+		out.Tables["reputation"] = 1
+	}
+
+	return out, nil
+}
+
 // ─── Retention Enforcement ────────────────────────────────────────────────────
 
 // EnforceRetention deletes data that exceeds the org's configured retention period.
-// This should be run periodically (e.g. daily by a cron job).
+// This should be run periodically (e.g. daily by a cron job / worker ticker).
 func (s *Service) EnforceRetention(ctx context.Context, orgID string) (deleted int64, err error) {
-	// Get retention policy
-	var sessionDays, eventDays int
-	row := s.db.QueryRow(ctx, `
-		SELECT session_retention_days, event_retention_days
-		FROM retention_policies WHERE organization_id = $1`, orgID)
-	if err := row.Scan(&sessionDays, &eventDays); err != nil {
+	pol, _ := s.GetRetentionPolicy(ctx, orgID)
+	sessionDays := pol.SessionRetentionDays
+	eventDays := pol.EventRetentionDays
+	if sessionDays <= 0 {
 		sessionDays = 90
+	}
+	if eventDays <= 0 {
 		eventDays = 90
 	}
 
 	eventCutoff := time.Now().UTC().AddDate(0, 0, -eventDays)
 	sessionCutoff := time.Now().UTC().AddDate(0, 0, -sessionDays)
 
-	// Delete old events
 	result, err := s.db.Exec(ctx,
 		"DELETE FROM events WHERE org_id = $1 AND created_at < $2",
 		orgID, eventCutoff,
@@ -204,7 +334,6 @@ func (s *Service) EnforceRetention(ctx context.Context, orgID string) (deleted i
 	}
 	deleted += result.RowsAffected()
 
-	// Delete completed old sessions
 	result, err = s.db.Exec(ctx, `
 		DELETE FROM sessions
 		WHERE organization_id = $1 AND status = 'completed' AND completed_at < $2`,
@@ -215,37 +344,114 @@ func (s *Service) EnforceRetention(ctx context.Context, orgID string) (deleted i
 	}
 	deleted += result.RowsAffected()
 
+	if pol.AuditRetentionDays > 0 {
+		auditCutoff := time.Now().UTC().AddDate(0, 0, -pol.AuditRetentionDays)
+		result, err = s.db.Exec(ctx,
+			"DELETE FROM audit_logs WHERE organization_id = $1 AND created_at < $2",
+			orgID, auditCutoff,
+		)
+		if err == nil {
+			deleted += result.RowsAffected()
+		}
+	}
+
 	return deleted, nil
+}
+
+// EnforceRetentionAll runs retention for every org that has a policy row,
+// and ensures every organization gets the default 90/90/365 policy if missing.
+func (s *Service) EnforceRetentionAll(ctx context.Context) (orgs int, deleted int64, err error) {
+	if err := s.EnsureDefaultsForAllOrgs(ctx); err != nil {
+		return 0, 0, err
+	}
+	rows, err := s.db.Query(ctx, `SELECT organization_id FROM retention_policies`)
+	if err != nil {
+		return 0, 0, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var orgID string
+		if err := rows.Scan(&orgID); err != nil {
+			return orgs, deleted, err
+		}
+		n, err := s.EnforceRetention(ctx, orgID)
+		if err != nil {
+			return orgs, deleted, fmt.Errorf("org %s: %w", orgID, err)
+		}
+		orgs++
+		deleted += n
+	}
+	return orgs, deleted, rows.Err()
+}
+
+// EnsureDefaultsForAllOrgs inserts the default retention policy for orgs that lack one.
+func (s *Service) EnsureDefaultsForAllOrgs(ctx context.Context) error {
+	_, err := s.db.Exec(ctx, `
+		INSERT INTO retention_policies (
+			organization_id, session_retention_days, event_retention_days, audit_retention_days, store_raw_media, updated_at
+		)
+		SELECT o.id, 90, 90, 365, FALSE, NOW()
+		FROM organizations o
+		WHERE NOT EXISTS (
+			SELECT 1 FROM retention_policies r WHERE r.organization_id = o.id
+		)`)
+	return err
+}
+
+// StoreRawMedia reports whether the org opted into retaining raw AV after scoring.
+// Default is false (strip media).
+func (s *Service) StoreRawMedia(ctx context.Context, orgID string) bool {
+	pol, err := s.GetRetentionPolicy(ctx, orgID)
+	if err != nil || pol == nil {
+		return false
+	}
+	return pol.StoreRawMedia
 }
 
 // ─── Retention Policy ─────────────────────────────────────────────────────────
 
 type RetentionPolicy struct {
-	SessionRetentionDays int `json:"session_retention_days"`
-	EventRetentionDays   int `json:"event_retention_days"`
-	AuditRetentionDays   int `json:"audit_retention_days"`
+	SessionRetentionDays int  `json:"session_retention_days"`
+	EventRetentionDays   int  `json:"event_retention_days"`
+	AuditRetentionDays   int  `json:"audit_retention_days"`
+	StoreRawMedia        bool `json:"store_raw_media"`
 }
 
 func (s *Service) GetRetentionPolicy(ctx context.Context, orgID string) (*RetentionPolicy, error) {
 	pol := &RetentionPolicy{}
 	err := s.db.QueryRow(ctx, `
-		SELECT session_retention_days, event_retention_days, audit_retention_days
+		SELECT session_retention_days, event_retention_days, audit_retention_days,
+		       COALESCE(store_raw_media, false)
 		FROM retention_policies WHERE organization_id = $1`, orgID).
-		Scan(&pol.SessionRetentionDays, &pol.EventRetentionDays, &pol.AuditRetentionDays)
+		Scan(&pol.SessionRetentionDays, &pol.EventRetentionDays, &pol.AuditRetentionDays, &pol.StoreRawMedia)
 	if err != nil {
-		return &RetentionPolicy{SessionRetentionDays: 90, EventRetentionDays: 90, AuditRetentionDays: 365}, nil
+		// Ensure a durable default row for dashboard / worker.
+		_ = s.UpdateRetentionPolicy(ctx, orgID, RetentionPolicy{
+			SessionRetentionDays: 90, EventRetentionDays: 90, AuditRetentionDays: 365, StoreRawMedia: false,
+		})
+		return &RetentionPolicy{SessionRetentionDays: 90, EventRetentionDays: 90, AuditRetentionDays: 365, StoreRawMedia: false}, nil
 	}
 	return pol, nil
 }
 
 func (s *Service) UpdateRetentionPolicy(ctx context.Context, orgID string, pol RetentionPolicy) error {
+	if pol.SessionRetentionDays <= 0 {
+		pol.SessionRetentionDays = 90
+	}
+	if pol.EventRetentionDays <= 0 {
+		pol.EventRetentionDays = 90
+	}
+	if pol.AuditRetentionDays <= 0 {
+		pol.AuditRetentionDays = 365
+	}
 	_, err := s.db.Exec(ctx, `
-		INSERT INTO retention_policies (organization_id, session_retention_days, event_retention_days, audit_retention_days, updated_at)
-		VALUES ($1, $2, $3, $4, $5)
+		INSERT INTO retention_policies (
+			organization_id, session_retention_days, event_retention_days, audit_retention_days, store_raw_media, updated_at
+		) VALUES ($1, $2, $3, $4, $5, $6)
 		ON CONFLICT (organization_id)
 		DO UPDATE SET session_retention_days = $2, event_retention_days = $3,
-		              audit_retention_days = $4, updated_at = $5`,
-		orgID, pol.SessionRetentionDays, pol.EventRetentionDays, pol.AuditRetentionDays,
+		              audit_retention_days = $4, store_raw_media = $5, updated_at = $6`,
+		orgID, pol.SessionRetentionDays, pol.EventRetentionDays, pol.AuditRetentionDays, pol.StoreRawMedia,
 		time.Now().UTC(),
 	)
 	return err

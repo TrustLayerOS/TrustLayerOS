@@ -8,6 +8,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { formatDate } from "@/lib/utils";
 import {
   deleteUserData,
+  exportUserData,
   getRetentionPolicy,
   grantConsent,
   listConsents,
@@ -30,9 +31,11 @@ export default function CompliancePage() {
     session_retention_days: 90,
     event_retention_days: 90,
     audit_retention_days: 365,
+    store_raw_media: false,
   });
 
   const [deleteUserId, setDeleteUserId] = useState("");
+  const [exportUserId, setExportUserId] = useState("");
   const [consentUserId, setConsentUserId] = useState("");
   const [consentType, setConsentType] = useState("signal_collection");
   const [message, setMessage] = useState("");
@@ -98,6 +101,23 @@ export default function CompliancePage() {
     }
   }
 
+  async function onExportUser() {
+    if (!exportUserId) return;
+    try {
+      const data = await exportUserData(exportUserId);
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `trustlayer-export-${exportUserId}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      flash(`Exported ${exportUserId} (${Object.keys(data.tables_row_counts || {}).join(", ")}).`);
+    } catch (err) {
+      fail(err);
+    }
+  }
+
   const consents = consentData?.consents ?? [];
 
   return (
@@ -154,6 +174,22 @@ export default function CompliancePage() {
             </div>
           ))}
         </div>
+        <label className="flex items-start gap-2 text-sm text-foreground cursor-pointer">
+          <input
+            type="checkbox"
+            checked={!!retForm.store_raw_media}
+            onChange={(e) => setRetForm({ ...retForm, store_raw_media: e.target.checked })}
+            className="mt-1"
+          />
+          <span>
+            <span className="font-medium">Store raw media after scoring</span>
+            <span className="block text-xs text-muted mt-0.5">
+              Off by default. When off, <code>image_b64</code> / <code>audio_*</code> are stripped
+              after server ML scoring — only scores and encrypted features remain. The worker
+              enforces these retention days hourly.
+            </span>
+          </span>
+        </label>
         <button onClick={saveRetention} className="btn-primary text-sm">
           Save Retention Policy
         </button>
@@ -241,6 +277,33 @@ export default function CompliancePage() {
               </table>
             </div>
           )}
+        </div>
+      </div>
+
+      <div className="card p-5 space-y-4">
+        <h2 className="text-sm font-medium text-foreground flex items-center gap-2">
+          <FileDown className="w-4 h-4 text-brand-400" />
+          Subject export (GDPR Article 15 / 20)
+        </h2>
+        <p className="text-xs text-muted">
+          Download sessions, events (scores only — raw media never included), consent, and
+          reputation for a subject ID. Tables: sessions, events, consent_records, reputation,
+          reputation_events, org_attacker_signals (on delete).
+        </p>
+        <div className="flex gap-3">
+          <input
+            value={exportUserId}
+            onChange={(e) => setExportUserId(e.target.value)}
+            placeholder="user_id to export"
+            className="flex-1 bg-surface-2 border border-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-muted focus:outline-none focus:border-brand-500"
+          />
+          <button
+            onClick={onExportUser}
+            disabled={!exportUserId}
+            className="btn-primary text-sm disabled:opacity-40"
+          >
+            Export JSON
+          </button>
         </div>
       </div>
 

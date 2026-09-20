@@ -10,15 +10,17 @@ import (
 	"github.com/trustlayer/trustlayeros/internal/engine/risk"
 	"github.com/trustlayer/trustlayeros/internal/engine/trust"
 	"github.com/trustlayer/trustlayeros/internal/reputation"
+	"github.com/trustlayer/trustlayeros/internal/uniqueness"
 )
 
 // Service runs trust + risk + shield modules + policy in one shot.
 type Service struct {
-	Trust      *trust.Scorer
-	Risk       *risk.Scorer
-	Policy     *policy.Engine
-	Reputation *reputation.Service
-	Modules    *modules.Runner
+	Trust       *trust.Scorer
+	Risk        *risk.Scorer
+	Policy      *policy.Engine
+	Reputation  *reputation.Service
+	Modules     *modules.Runner
+	Uniqueness  *uniqueness.Service
 }
 
 func New(
@@ -35,6 +37,12 @@ func New(
 		Reputation: reputationSvc,
 		Modules:    moduleRunner,
 	}
+}
+
+// WithUniqueness attaches org-scoped soft uniqueness (repeat-attacker signals).
+func (s *Service) WithUniqueness(u *uniqueness.Service) *Service {
+	s.Uniqueness = u
+	return s
 }
 
 // Run scores a session and returns the public evaluation payload.
@@ -56,6 +64,21 @@ func (s *Service) Run(
 	var bundle modules.Bundle
 	if s.Modules != nil {
 		bundle = s.Modules.Run(ctx, sess, events, requested)
+	}
+
+	// Org-scoped soft uniqueness: never global / iris personhood.
+	if s.Uniqueness != nil && orgID != "" {
+		signals := s.Uniqueness.Lookup(ctx, orgID, events, sess.Metadata)
+		for _, sig := range signals {
+			if sig.HitCount >= 1 && sig.RiskScore >= 55 {
+				bundle.Reasons = append(bundle.Reasons, "org_repeat_attacker_"+sig.Type)
+				bundle.HumanProbability = clamp01(bundle.HumanProbability - 0.12)
+				if riskScore.Score < sig.RiskScore {
+					riskScore.Score = sig.RiskScore
+				}
+				riskScore.PrimaryFactors = append(riskScore.PrimaryFactors, "org_repeat_attacker_"+sig.Type)
+			}
+		}
 	}
 
 	signals := domain.PolicySignals{
@@ -89,7 +112,23 @@ func (s *Service) Run(
 
 	decision, _ := s.Policy.Evaluate(ctx, orgID, trustScore, riskScore, signals)
 
-	return BuildResult(sess, trustScore, riskScore, decision, bundle)
+	result := BuildResult(sess, trustScore, riskScore, decision, bundle)
+
+	if s.Uniqueness != nil && orgID != "" {
+		_ = s.Uniqueness.RecordFromSession(ctx, orgID, sess.ID, events, sess.Metadata, result.DeepfakeRisk, result.RiskScore.Score)
+	}
+
+	return result
+}
+
+func clamp01(v float64) float64 {
+	if v < 0 {
+		return 0
+	}
+	if v > 1 {
+		return 1
+	}
+	return v
 }
 
 func BuildResult(

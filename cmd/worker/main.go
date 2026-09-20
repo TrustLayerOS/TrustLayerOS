@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
 	"github.com/trustlayer/trustlayeros/internal/analytics"
+	"github.com/trustlayer/trustlayeros/internal/compliance"
 	"github.com/trustlayer/trustlayeros/internal/config"
 	"github.com/trustlayer/trustlayeros/internal/db"
 	"github.com/trustlayer/trustlayeros/internal/domain"
@@ -121,11 +122,35 @@ func main() {
 
 	// Start processor
 	processor := events.NewProcessor(rdb, logger, scoreUpdater)
+	complianceSvc := compliance.NewService(pool)
 
 	logger.Info("event worker starting")
 
 	// Run in goroutine so we can catch signals
 	go processor.Run(ctx)
+
+	// Enforce per-org retention policies on a ticker (defaults applied for missing rows).
+	go func() {
+		run := func() {
+			orgs, deleted, err := complianceSvc.EnforceRetentionAll(ctx)
+			if err != nil {
+				logger.Warn("retention enforcement failed", zap.Error(err))
+				return
+			}
+			logger.Info("retention enforced", zap.Int("orgs", orgs), zap.Int64("rows_deleted", deleted))
+		}
+		run()
+		t := time.NewTicker(1 * time.Hour)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				run()
+			}
+		}
+	}()
 
 	// Wait for shutdown signal
 	quit := make(chan os.Signal, 1)

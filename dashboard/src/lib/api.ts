@@ -323,6 +323,7 @@ export interface RetentionPolicy {
   session_retention_days: number;
   event_retention_days: number;
   audit_retention_days: number;
+  store_raw_media: boolean;
 }
 
 export function listConsents(userId?: string) {
@@ -362,6 +363,19 @@ export function deleteUserData(userId: string) {
     `${BASE}/compliance/users/${encodeURIComponent(userId)}`,
     { method: "DELETE" }
   );
+}
+
+export function exportUserData(userId: string) {
+  return request<{
+    user_id: string;
+    organization_id: string;
+    exported_at: string;
+    tables_row_counts: Record<string, number>;
+    sessions: unknown[];
+    events: unknown[];
+    consents: ConsentRecord[];
+    reputation?: Record<string, unknown>;
+  }>(`${BASE}/compliance/users/${encodeURIComponent(userId)}/export`);
 }
 
 // ─── Analytics ────────────────────────────────────────────────────────────────
