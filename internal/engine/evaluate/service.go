@@ -2,25 +2,32 @@ package evaluate
 
 import (
 	"context"
+	"log/slog"
 	"time"
 
+	"github.com/trustlayer/trustlayeros/internal/calibration"
 	"github.com/trustlayer/trustlayeros/internal/domain"
 	"github.com/trustlayer/trustlayeros/internal/engine/modules"
 	"github.com/trustlayer/trustlayeros/internal/engine/policy"
 	"github.com/trustlayer/trustlayeros/internal/engine/risk"
 	"github.com/trustlayer/trustlayeros/internal/engine/trust"
+	"github.com/trustlayer/trustlayeros/internal/models"
+	"github.com/trustlayer/trustlayeros/internal/modules/anomaly"
+	"github.com/trustlayer/trustlayeros/internal/modules/bot"
+	"github.com/trustlayer/trustlayeros/internal/modules/fraud"
 	"github.com/trustlayer/trustlayeros/internal/reputation"
 	"github.com/trustlayer/trustlayeros/internal/uniqueness"
 )
 
 // Service runs trust + risk + shield modules + policy in one shot.
 type Service struct {
-	Trust       *trust.Scorer
-	Risk        *risk.Scorer
-	Policy      *policy.Engine
-	Reputation  *reputation.Service
-	Modules     *modules.Runner
-	Uniqueness  *uniqueness.Service
+	Trust      *trust.Scorer
+	Risk       *risk.Scorer
+	Policy     *policy.Engine
+	Reputation *reputation.Service
+	Modules    *modules.Runner
+	Uniqueness *uniqueness.Service
+	Registry   *models.Service
 }
 
 func New(
@@ -42,6 +49,12 @@ func New(
 // WithUniqueness attaches org-scoped soft uniqueness (repeat-attacker signals).
 func (s *Service) WithUniqueness(u *uniqueness.Service) *Service {
 	s.Uniqueness = u
+	return s
+}
+
+// WithRegistry enables shadow scoring from the model registry (M4).
+func (s *Service) WithRegistry(r *models.Service) *Service {
+	s.Registry = r
 	return s
 }
 
@@ -113,12 +126,69 @@ func (s *Service) Run(
 	decision, _ := s.Policy.Evaluate(ctx, orgID, trustScore, riskScore, signals)
 
 	result := BuildResult(sess, trustScore, riskScore, decision, bundle)
+	result.ShadowScores = s.collectShadow(ctx, sess, events)
+	if len(result.ShadowScores) > 0 {
+		slog.Info("shadow_model_scores",
+			"session_id", sess.ID,
+			"shadow", result.ShadowScores,
+		)
+	}
 
 	if s.Uniqueness != nil && orgID != "" {
 		_ = s.Uniqueness.RecordFromSession(ctx, orgID, sess.ID, events, sess.Metadata, result.DeepfakeRisk, result.RiskScore.Score)
 	}
 
 	return result
+}
+
+func (s *Service) collectShadow(ctx context.Context, sess *domain.Session, events []*domain.Event) map[string]interface{} {
+	if s.Registry == nil {
+		return nil
+	}
+	out := map[string]interface{}{}
+	type pair struct {
+		name string
+		run  func() interface{}
+	}
+	pairs := []pair{
+		{"bot_detector", func() interface{} {
+			r := bot.EvaluateHeuristic(sess, events)
+			return map[string]interface{}{
+				"bot_probability": r.BotProbability,
+				"is_bot":          r.IsBot,
+				"implementation":  "heuristic",
+			}
+		}},
+		{"fraud_detector", func() interface{} {
+			r := fraud.EvaluateHeuristic(sess, events)
+			return map[string]interface{}{
+				"fraud_probability": r.FraudProbability,
+				"implementation":    "heuristic",
+			}
+		}},
+		{"anomaly_detector", func() interface{} {
+			r := anomaly.EvaluateHeuristic(sess, events)
+			return map[string]interface{}{
+				"anomaly_score":  r.AnomalyScore,
+				"is_anomaly":     r.IsAnomaly,
+				"implementation": "heuristic",
+			}
+		}},
+	}
+	for _, p := range pairs {
+		versions, err := s.Registry.ShadowVersions(ctx, p.name)
+		if err != nil || len(versions) == 0 {
+			continue
+		}
+		out[p.name] = map[string]interface{}{
+			"versions": versions,
+			"score":    p.run(),
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 func clamp01(v float64) float64 {
@@ -147,6 +217,15 @@ func BuildResult(
 		reasons = explanation
 	}
 
+	prov := make([]domain.FieldProvenance, 0, len(calibration.Provenance()))
+	for _, p := range calibration.Provenance() {
+		prov = append(prov, domain.FieldProvenance{
+			Field:  p.Field,
+			Source: p.Source,
+			Note:   p.Note,
+		})
+	}
+
 	return domain.EvaluationResult{
 		SessionID:        sess.ID,
 		HumanProbability: bundle.HumanProbability,
@@ -168,7 +247,8 @@ func BuildResult(
 			Spam:      bundle.Spam,
 			Agent:     bundle.Agent,
 		},
-		CreatedAt: time.Now().UTC(),
+		FieldProvenance: prov,
+		CreatedAt:       time.Now().UTC(),
 	}
 }
 

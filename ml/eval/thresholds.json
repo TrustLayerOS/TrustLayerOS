@@ -1,0 +1,18 @@
+{
+  "version": "calibrated-v0.1.0",
+  "calibrated": true,
+  "calibrated_on": "2026-09-20",
+  "n_samples": 300,
+  "min_samples_for_production": 50,
+  "human_allow": 0.8,
+  "human_verify_below": 0.45,
+  "deepfake_block": 0.6,
+  "deepfake_suspicious": 0.55,
+  "integrity_review_below": 65,
+  "liveness_pass": 0.7,
+  "voice_clone_high": 0.35,
+  "fraud_block": 0.6,
+  "bot_is_bot": 0.55,
+  "anomaly_flag": 0.4,
+  "note": "Fitted on synthetic labeled fixtures in ml/eval/fixtures (hold-out 20%). Replace with real clips before claiming production ROC. Media ONNX heads remain OSS; tabular bot/fraud/anomaly use logistic weights."
+}

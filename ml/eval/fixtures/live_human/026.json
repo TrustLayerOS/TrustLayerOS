@@ -1,0 +1,215 @@
+{
+  "id": "fix_live_human_026",
+  "class": "live_human",
+  "labels": {
+    "deepfake": 0,
+    "bot": 0,
+    "fraud": 0,
+    "anomaly": 0,
+    "liveness_fail": 0,
+    "voice_clone": 0
+  },
+  "session": {
+    "type": "interview",
+    "modules": [
+      "interview",
+      "deepfake",
+      "bot",
+      "fraud",
+      "anomaly"
+    ]
+  },
+  "events": [
+    {
+      "type": "session_started",
+      "data": {}
+    },
+    {
+      "type": "mouse_activity",
+      "data": {
+        "velocity_variance": 0.3673418710801631,
+        "robotic": false
+      }
+    },
+    {
+      "type": "mouse_activity",
+      "data": {
+        "velocity_variance": 0.265494086245536,
+        "robotic": false
+      }
+    },
+    {
+      "type": "mouse_activity",
+      "data": {
+        "velocity_variance": 0.16355102134418215,
+        "robotic": false
+      }
+    },
+    {
+      "type": "mouse_activity",
+      "data": {
+        "velocity_variance": 0.2796098481151822,
+        "robotic": false
+      }
+    },
+    {
+      "type": "mouse_activity",
+      "data": {
+        "velocity_variance": 0.30565846815042785,
+        "robotic": false
+      }
+    },
+    {
+      "type": "mouse_activity",
+      "data": {
+        "velocity_variance": 0.2746232755955471,
+        "robotic": false
+      }
+    },
+    {
+      "type": "mouse_activity",
+      "data": {
+        "velocity_variance": 0.26051023893056535,
+        "robotic": false
+      }
+    },
+    {
+      "type": "mouse_activity",
+      "data": {
+        "velocity_variance": 0.16290294379658668,
+        "robotic": false
+      }
+    },
+    {
+      "type": "mouse_activity",
+      "data": {
+        "velocity_variance": 0.2167640595682331,
+        "robotic": false
+      }
+    },
+    {
+      "type": "mouse_activity",
+      "data": {
+        "velocity_variance": 0.18275330723761163,
+        "robotic": false
+      }
+    },
+    {
+      "type": "mouse_activity",
+      "data": {
+        "velocity_variance": 0.22200728624708221,
+        "robotic": false
+      }
+    },
+    {
+      "type": "mouse_activity",
+      "data": {
+        "velocity_variance": 0.37021165433945136,
+        "robotic": false
+      }
+    },
+    {
+      "type": "mouse_activity",
+      "data": {
+        "velocity_variance": 0.2711779492374995,
+        "robotic": false
+      }
+    },
+    {
+      "type": "mouse_activity",
+      "data": {
+        "velocity_variance": 0.1572173606104158,
+        "robotic": false
+      }
+    },
+    {
+      "type": "mouse_activity",
+      "data": {
+        "velocity_variance": 0.30750556925101513,
+        "robotic": false
+      }
+    },
+    {
+      "type": "mouse_activity",
+      "data": {
+        "velocity_variance": 0.3498284333186177,
+        "robotic": false
+      }
+    },
+    {
+      "type": "mouse_activity",
+      "data": {
+        "velocity_variance": 0.32744570627506475,
+        "robotic": false
+      }
+    },
+    {
+      "type": "mouse_activity",
+      "data": {
+        "velocity_variance": 0.22768753459833377,
+        "robotic": false
+      }
+    },
+    {
+      "type": "typing_pattern",
+      "data": {
+        "cadence_variance": 0.1738827395391346,
+        "automated": false
+      }
+    },
+    {
+      "type": "typing_pattern",
+      "data": {
+        "cadence_variance": 0.09584556421785884,
+        "automated": false
+      }
+    },
+    {
+      "type": "typing_pattern",
+      "data": {
+        "cadence_variance": 0.24868371369718734,
+        "automated": false
+      }
+    },
+    {
+      "type": "typing_pattern",
+      "data": {
+        "cadence_variance": 0.23519807934230852,
+        "automated": false
+      }
+    },
+    {
+      "type": "typing_pattern",
+      "data": {
+        "cadence_variance": 0.15844614201039317,
+        "automated": false
+      }
+    },
+    {
+      "type": "liveness_challenge_passed",
+      "data": {
+        "challenge": "blink",
+        "passed_client": true,
+        "server_scored": true,
+        "liveness_passed": true,
+        "liveness_score": 0.7734932298179115
+      }
+    },
+    {
+      "type": "face_frame",
+      "data": {
+        "server_scored": true,
+        "deepfake_probability": 0.1531429078030242,
+        "replay_risk": 0.12475632570607931
+      }
+    },
+    {
+      "type": "voice_liveness",
+      "data": {
+        "server_scored": true,
+        "clone_probability": 0.17182256541860447,
+        "voice_liveness": 0.8272180037673779
+      }
+    }
+  ]
+}

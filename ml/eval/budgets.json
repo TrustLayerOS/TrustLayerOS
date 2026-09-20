@@ -1,0 +1,19 @@
+{
+  "max_fnr": {
+    "deepfake": 0.35,
+    "bot": 0.30,
+    "liveness_fail": 0.25,
+    "voice_clone": 0.35,
+    "anomaly": 0.35
+  },
+  "max_fpr": {
+    "deepfake": 0.25,
+    "bot": 0.25,
+    "liveness_fail": 0.20,
+    "voice_clone": 0.25,
+    "anomaly": 0.30,
+    "fraud": 0.30
+  },
+  "max_f1_drift": 0.15,
+  "note": "CI budgets for synthetic hold-out. Tighten after real labeled clips land."
+}

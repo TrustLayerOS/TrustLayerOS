@@ -3,17 +3,46 @@ package fraud
 import (
 	"math"
 
+	"github.com/trustlayer/trustlayeros/internal/calibration"
 	"github.com/trustlayer/trustlayeros/internal/domain"
+	"github.com/trustlayer/trustlayeros/internal/features"
 )
 
-// Evaluate computes a fraud risk assessment for a session.
+// Evaluate computes fraud risk. Prefers calibrated logistic weights when present.
 func Evaluate(session *domain.Session, events []*domain.Event) domain.FraudResult {
-	score := 10.0 // baseline
+	if calibration.HasTabular() {
+		x := features.FraudVector(events)
+		p := calibration.Weights().Fraud.Predict(x)
+		factors := []string{"calibrated_tabular_v0"}
+		if x[0] > 0 {
+			factors = append(factors, "device_change_detected")
+		}
+		if x[1] >= 3 {
+			factors = append(factors, "credential_stuffing_pattern")
+		}
+		if x[3] > 0.5 {
+			factors = append(factors, "suspicious_network")
+		}
+		return domain.FraudResult{
+			FraudProbability: math.Round(p*1000) / 1000,
+			RiskScore:        math.Round(p*1000) / 10,
+			Factors:          factors,
+		}
+	}
+	return EvaluateHeuristic(session, events)
+}
+
+// EvaluateHeuristic is the research fallback; also used for shadow scoring.
+func EvaluateHeuristic(session *domain.Session, events []*domain.Event) domain.FraudResult {
+	return evaluateHeuristic(session, events)
+}
+
+func evaluateHeuristic(session *domain.Session, events []*domain.Event) domain.FraudResult {
+	score := 10.0
 	var factors []string
 
 	deviceChanges := 0
 	failedLogins := 0
-	suspiciousEvents := 0
 	networkRisk := false
 
 	for _, ev := range events {
@@ -29,7 +58,6 @@ func Evaluate(session *domain.Session, events []*domain.Event) domain.FraudResul
 			}
 
 		case domain.EventTypeSuspiciousActivity:
-			suspiciousEvents++
 			score = math.Min(100, score+15)
 			factors = append(factors, "suspicious_activity")
 
@@ -55,6 +83,7 @@ func Evaluate(session *domain.Session, events []*domain.Event) domain.FraudResul
 	if deviceChanges > 1 {
 		factors = append(factors, "multiple_device_changes")
 	}
+	factors = append(factors, "heuristic_fallback")
 
 	prob := score / 100.0
 	return domain.FraudResult{

@@ -1,0 +1,44 @@
+{
+  "id": "fix_voice_clone_048",
+  "class": "voice_clone",
+  "labels": {
+    "deepfake": 1,
+    "bot": 0,
+    "fraud": 0,
+    "anomaly": 0,
+    "liveness_fail": 0,
+    "voice_clone": 1
+  },
+  "session": {
+    "type": "interview",
+    "modules": [
+      "interview",
+      "deepfake",
+      "bot",
+      "fraud",
+      "anomaly"
+    ]
+  },
+  "events": [
+    {
+      "type": "session_started",
+      "data": {}
+    },
+    {
+      "type": "voice_liveness",
+      "data": {
+        "server_scored": true,
+        "clone_probability": 0.6784670808476667,
+        "voice_liveness": 0.293769375367081
+      }
+    },
+    {
+      "type": "face_frame",
+      "data": {
+        "server_scored": true,
+        "deepfake_probability": 0.32698423968390555,
+        "replay_risk": 0.2
+      }
+    }
+  ]
+}

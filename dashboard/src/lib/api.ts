@@ -439,6 +439,10 @@ export interface ModelVersion {
   deployed_at?: string;
   artifact_path?: string;
   implementation?: string;
+  calibration_note?: string;
+  calibrated_on?: string;
+  n_samples?: number;
+  shadow_of?: string;
 }
 
 export interface ModelData {
@@ -446,10 +450,37 @@ export interface ModelData {
   versions: ModelVersion[];
 }
 
+export interface ThresholdTable {
+  version: string;
+  calibrated: boolean;
+  calibrated_on?: string;
+  n_samples: number;
+  min_samples_for_production: number;
+  human_allow: number;
+  human_verify_below: number;
+  deepfake_block: number;
+  deepfake_suspicious: number;
+  integrity_review_below: number;
+  liveness_pass: number;
+  voice_clone_high: number;
+  fraud_block: number;
+  bot_is_bot: number;
+  anomaly_flag: number;
+  note: string;
+}
+
+export interface FieldProvenance {
+  field: string;
+  source: string;
+  note: string;
+}
+
 export interface ModelsResponse {
   models: ModelData[];
   ml_service_online: boolean;
   ml_service_url?: string;
+  thresholds?: ThresholdTable;
+  field_provenance?: FieldProvenance[];
 }
 
 export function listModels() {
@@ -461,4 +492,18 @@ export function getModelMetrics() {
     models: Record<string, Record<string, unknown>>;
     count: number;
   }>(`${BASE}/models/metrics/summary`);
+}
+
+export function shadowModelVersion(name: string, version: string) {
+  return request<{ status: string }>(
+    `${BASE}/models/${encodeURIComponent(name)}/versions/${encodeURIComponent(version)}/shadow`,
+    { method: "POST" }
+  );
+}
+
+export function rollbackModelVersion(name: string, version: string) {
+  return request<{ status: string }>(
+    `${BASE}/models/${encodeURIComponent(name)}/versions/${encodeURIComponent(version)}/rollback`,
+    { method: "POST" }
+  );
 }

@@ -1,0 +1,47 @@
+{
+  "id": "fix_screen_replay_036",
+  "class": "screen_replay",
+  "labels": {
+    "deepfake": 1,
+    "bot": 0,
+    "fraud": 0,
+    "anomaly": 0,
+    "liveness_fail": 1,
+    "voice_clone": 0
+  },
+  "session": {
+    "type": "interview",
+    "modules": [
+      "interview",
+      "deepfake",
+      "bot",
+      "fraud",
+      "anomaly"
+    ]
+  },
+  "events": [
+    {
+      "type": "session_started",
+      "data": {}
+    },
+    {
+      "type": "liveness_challenge_failed",
+      "data": {
+        "challenge": "blink",
+        "passed_client": false,
+        "server_scored": true,
+        "liveness_passed": false,
+        "liveness_score": 0.224509515034029,
+        "replay_risk": 0.856791002574521
+      }
+    },
+    {
+      "type": "face_frame",
+      "data": {
+        "server_scored": true,
+        "deepfake_probability": 0.6571785130165941,
+        "replay_risk": 0.9369950509863214
+      }
+    }
+  ]
+}

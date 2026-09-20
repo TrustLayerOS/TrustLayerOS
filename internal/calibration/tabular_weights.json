@@ -1,0 +1,95 @@
+{
+  "version": "calibrated-v0.1.0",
+  "features": {
+    "bot": [
+      "mouse_events",
+      "typing_events",
+      "robotic",
+      "automated_typing",
+      "automation",
+      "cadence_var",
+      "velocity_var",
+      "event_count",
+      "no_interaction"
+    ],
+    "fraud": [
+      "device_changes",
+      "failed_logins",
+      "suspicious",
+      "vpn",
+      "identity_verified",
+      "event_count"
+    ],
+    "anomaly": [
+      "window_switches",
+      "device_changes",
+      "suspicious",
+      "ai_assist",
+      "failed_logins",
+      "event_count"
+    ]
+  },
+  "bot": {
+    "bias": -0.9278320552432641,
+    "coef": [
+      -0.26060254528222915,
+      -0.0061233951636004945,
+      1.2148188713923034,
+      1.2148188713923034,
+      1.2148188713923034,
+      -0.8679341617652812,
+      -0.8757827426922886,
+      -0.0054425509853412764,
+      -1.701519690995344
+    ],
+    "feature_names": [
+      "mouse_events",
+      "typing_events",
+      "robotic",
+      "automated_typing",
+      "automation",
+      "cadence_var",
+      "velocity_var",
+      "event_count",
+      "no_interaction"
+    ]
+  },
+  "fraud": {
+    "bias": -1.171618384313858,
+    "coef": [
+      1.0990568854030351,
+      1.6184426083802397,
+      0.38984460809922583,
+      0.4127132396303881,
+      0.0,
+      -0.643315931823252
+    ],
+    "feature_names": [
+      "device_changes",
+      "failed_logins",
+      "suspicious",
+      "vpn",
+      "identity_verified",
+      "event_count"
+    ]
+  },
+  "anomaly": {
+    "bias": -0.9313420935843558,
+    "coef": [
+      1.4857871737609065,
+      -0.04137377100814341,
+      -0.026415297030200183,
+      0.12141619914133475,
+      -0.06388956463879375,
+      -0.8992545695960372
+    ],
+    "feature_names": [
+      "window_switches",
+      "device_changes",
+      "suspicious",
+      "ai_assist",
+      "failed_logins",
+      "event_count"
+    ]
+  }
+}

@@ -3,13 +3,50 @@ package bot
 import (
 	"math"
 
+	"github.com/trustlayer/trustlayeros/internal/calibration"
 	"github.com/trustlayer/trustlayeros/internal/domain"
+	"github.com/trustlayer/trustlayeros/internal/features"
 )
 
-// Evaluate computes a bot probability score from behavioral signals in the session events.
-// Missing interaction signals raise suspicion — clients that omit robotic flags are not assumed human.
+// Evaluate computes bot probability. Prefers calibrated logistic weights when present.
 func Evaluate(session *domain.Session, events []*domain.Event) domain.BotResult {
-	botScore := 35.0 // uncertain baseline (not "assume human")
+	if calibration.HasTabular() {
+		return evaluateCalibrated(session, events)
+	}
+	return EvaluateHeuristic(session, events)
+}
+
+// EvaluateHeuristic is the research fallback; also used for shadow scoring.
+func EvaluateHeuristic(session *domain.Session, events []*domain.Event) domain.BotResult {
+	return evaluateHeuristic(session, events)
+}
+
+func evaluateCalibrated(session *domain.Session, events []*domain.Event) domain.BotResult {
+	x := features.BotVector(session, events)
+	p := calibration.Weights().Bot.Predict(x)
+	th := calibration.Get()
+	signals := []string{"calibrated_tabular_v0"}
+	if x[8] > 0.5 {
+		signals = append(signals, "no_interaction_signals")
+	}
+	if x[2] > 0.5 {
+		signals = append(signals, "robotic_mouse_movement")
+	}
+	if x[4] > 0.5 {
+		signals = append(signals, "automation_framework_detected")
+	}
+	isBot := p >= th.BotIsBot
+	return domain.BotResult{
+		BotProbability:   round3(p),
+		HumanProbability: round3(1 - p),
+		IsBot:            isBot,
+		Confidence:       0.72,
+		Signals:          signals,
+	}
+}
+
+func evaluateHeuristic(session *domain.Session, events []*domain.Event) domain.BotResult {
+	botScore := 35.0
 	var signals []string
 
 	mouseEvents := 0
@@ -88,6 +125,7 @@ func Evaluate(session *domain.Session, events []*domain.Event) domain.BotResult 
 	if hasPositiveHumanCue {
 		signals = append(signals, "human_variance_present")
 	}
+	signals = append(signals, "heuristic_fallback")
 
 	isBot := botScore >= 60
 	humanProb := math.Max(0, (100-botScore)/100.0)
@@ -101,4 +139,8 @@ func Evaluate(session *domain.Session, events []*domain.Event) domain.BotResult 
 		Confidence:       math.Round(confidence*100) / 100,
 		Signals:          signals,
 	}
+}
+
+func round3(v float64) float64 {
+	return math.Round(v*1000) / 1000
 }

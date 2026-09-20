@@ -201,7 +201,18 @@ type EvaluationResult struct {
 	Explanation      []string           `json:"explanation"`
 	PolicyActions    []PolicyAction     `json:"policy_actions,omitempty"`
 	Modules          EvaluationModules  `json:"modules"`
-	CreatedAt        time.Time          `json:"created_at"`
+	// FieldProvenance labels each top-level score as onnx / calibrated_tabular / rule / blend.
+	FieldProvenance []FieldProvenance `json:"field_provenance,omitempty"`
+	// ShadowScores are logged for shadow-registry versions; they never drive recommendation.
+	ShadowScores map[string]interface{} `json:"shadow_scores,omitempty"`
+	CreatedAt    time.Time              `json:"created_at"`
+}
+
+// FieldProvenance documents how an evaluate field was produced.
+type FieldProvenance struct {
+	Field  string `json:"field"`
+	Source string `json:"source"`
+	Note   string `json:"note"`
 }
 
 // EvaluationModules is the typed module block returned by POST /v1/evaluate.

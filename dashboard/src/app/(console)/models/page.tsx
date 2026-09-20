@@ -1,11 +1,18 @@
 "use client";
 
+import { useState } from "react";
 import useSWR from "swr";
 import { Brain, Activity, Circle } from "lucide-react";
 import { Badge, statusVariant } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { formatDate } from "@/lib/utils";
-import { listModels, getModelMetrics } from "@/lib/api";
+import {
+  listModels,
+  getModelMetrics,
+  shadowModelVersion,
+  rollbackModelVersion,
+  type ModelVersion,
+} from "@/lib/api";
 
 function MetricBar({ value, max = 1 }: { value: number; max?: number }) {
   const pct = Math.min(100, (value / max) * 100);
@@ -26,18 +33,81 @@ function MetricBar({ value, max = 1 }: { value: number; max?: number }) {
   );
 }
 
+function displayStatus(v: ModelVersion): string {
+  // Hard UI rule: never show production without a calibration note + samples.
+  if (
+    v.status === "production" &&
+    (!v.calibration_note || !v.n_samples || v.n_samples < 50)
+  ) {
+    return "staging";
+  }
+  return v.status;
+}
+
+function implLabel(v: ModelVersion): string {
+  const impl = v.implementation || "";
+  if (impl === "heuristic" || (v.version || "").startsWith("heuristic-")) {
+    return "heuristic / research — not production ML";
+  }
+  if (impl === "forensics") return "forensics (not a trained CNN)";
+  if (impl === "onnx-uncalibrated" || impl === "onnx") {
+    return "uncalibrated OSS ONNX — not production ML";
+  }
+  if (impl === "calibrated_tabular") {
+    return "supervised v0 / calibrated tabular";
+  }
+  return impl;
+}
+
+function isUncalibrated(v: ModelVersion): boolean {
+  const impl = v.implementation || "";
+  if (impl === "onnx-uncalibrated" || impl === "onnx" || impl === "heuristic") {
+    return true;
+  }
+  return !v.calibration_note || !v.calibrated_on;
+}
+
 export default function ModelsPage() {
-  const { data, error, isLoading } = useSWR("models", listModels, {
+  const { data, error, isLoading, mutate } = useSWR("models", listModels, {
     refreshInterval: 30000,
   });
   const { data: metrics } = useSWR("model-metrics", getModelMetrics, {
     refreshInterval: 30000,
   });
+  const [busy, setBusy] = useState<string | null>(null);
+  const [actionErr, setActionErr] = useState<string | null>(null);
 
   const models = data?.models ?? [];
+  const thresholds = data?.thresholds;
   const metricEntries = Object.entries(
     (metrics?.models ?? {}) as Record<string, Record<string, unknown>>
   ).filter(([, m]) => typeof m.f1_score === "number");
+
+  async function onShadow(name: string, version: string) {
+    setBusy(`${name}:${version}:shadow`);
+    setActionErr(null);
+    try {
+      await shadowModelVersion(name, version);
+      await mutate();
+    } catch (e) {
+      setActionErr(e instanceof Error ? e.message : "Shadow failed");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function onRollback(name: string, version: string) {
+    setBusy(`${name}:${version}:rollback`);
+    setActionErr(null);
+    try {
+      await rollbackModelVersion(name, version);
+      await mutate();
+    } catch (e) {
+      setActionErr(e instanceof Error ? e.message : "Rollback failed");
+    } finally {
+      setBusy(null);
+    }
+  }
 
   return (
     <div className="space-y-6 max-w-5xl">
@@ -45,7 +115,7 @@ export default function ModelsPage() {
         <div>
           <h1 className="text-xl font-semibold text-foreground">ML Models</h1>
           <p className="text-sm text-muted mt-0.5">
-            Model registry from Postgres · live inference service status
+            Model registry · calibration contract · shadow / rollback without code deploy
           </p>
         </div>
         {data && (
@@ -66,9 +136,60 @@ export default function ModelsPage() {
         )}
       </div>
 
+      {thresholds && (
+        <div className="card px-5 py-4 space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-sm font-medium text-foreground">
+              Threshold table {thresholds.version}
+            </p>
+            {thresholds.calibrated &&
+            thresholds.n_samples >= thresholds.min_samples_for_production ? (
+              <Badge variant="green">
+                calibrated on {thresholds.n_samples} labeled sessions (
+                {thresholds.calibrated_on})
+              </Badge>
+            ) : (
+              <Badge variant="yellow">uncalibrated</Badge>
+            )}
+          </div>
+          <p className="text-xs text-muted">{thresholds.note}</p>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+            <div>
+              <p className="text-muted">human allow / verify</p>
+              <p className="font-mono text-foreground">
+                ≥{thresholds.human_allow} / &lt;{thresholds.human_verify_below}
+              </p>
+            </div>
+            <div>
+              <p className="text-muted">deepfake block</p>
+              <p className="font-mono text-foreground">
+                ≥{thresholds.deepfake_block}
+              </p>
+            </div>
+            <div>
+              <p className="text-muted">bot / fraud</p>
+              <p className="font-mono text-foreground">
+                ≥{thresholds.bot_is_bot} / ≥{thresholds.fraud_block}
+              </p>
+            </div>
+            <div>
+              <p className="text-muted">anomaly flag</p>
+              <p className="font-mono text-foreground">
+                ≥{thresholds.anomaly_flag}
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
       {error && (
         <p className="text-sm text-red-400 bg-red-950/40 border border-red-900/50 rounded-lg px-3 py-2">
           {error instanceof Error ? error.message : "Failed to load models"}
+        </p>
+      )}
+      {actionErr && (
+        <p className="text-sm text-amber-400 bg-amber-950/30 border border-amber-900/40 rounded-lg px-3 py-2">
+          {actionErr}
         </p>
       )}
 
@@ -83,16 +204,24 @@ export default function ModelsPage() {
                 {`${((m.f1_score as number) * 100).toFixed(1)}%`}
               </p>
               <p className="text-[10px] text-muted">
-                F1 Score · {String(m.version ?? "—")}
+                F1 · {String(m.version ?? "—")}
+                {typeof m.calibrated_on === "string"
+                  ? ` · ${m.calibrated_on}`
+                  : ""}
               </p>
+              {typeof m.calibration_note === "string" && m.calibration_note && (
+                <p className="text-[10px] text-muted mt-1 line-clamp-2">
+                  {m.calibration_note}
+                </p>
+              )}
             </div>
           ))}
         </div>
       ) : (
         !isLoading && (
           <div className="card px-5 py-3 text-xs text-muted">
-            No evaluated metrics yet. Registered models use heuristic scorers in
-            the ML service until trained artifacts are promoted.
+            No production metrics yet. Models without a calibration note cannot
+            show as production.
           </div>
         )
       )}
@@ -128,78 +257,129 @@ export default function ModelsPage() {
             </div>
 
             <div className="divide-y divide-border">
-              {model.versions.map((v) => (
-                <div key={v.version} className="px-5 py-4">
-                  <div className="flex items-start justify-between gap-4 mb-3">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-mono font-medium text-foreground">
-                        {v.version}
+              {model.versions.map((v) => {
+                const status = displayStatus(v);
+                const uncal = isUncalibrated(v);
+                return (
+                  <div key={v.version} className="px-5 py-4">
+                    <div className="flex items-start justify-between gap-4 mb-3">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-mono font-medium text-foreground">
+                          {v.version}
+                        </span>
+                        <Badge variant={statusVariant(status)}>{status}</Badge>
+                        {uncal && (
+                          <Badge variant="yellow">uncalibrated</Badge>
+                        )}
+                        {!uncal && v.n_samples != null && v.calibrated_on && (
+                          <Badge variant="green">
+                            calibrated on {v.n_samples} labeled sessions (
+                            {v.calibrated_on})
+                          </Badge>
+                        )}
+                        {v.implementation && (
+                          <span className="badge badge-gray">
+                            {implLabel(v)}
+                          </span>
+                        )}
+                        {v.traffic_weight > 0 && status === "production" && (
+                          <span className="text-xs text-muted flex items-center gap-1">
+                            <Activity className="w-3 h-3" />
+                            {v.traffic_weight}% traffic
+                          </span>
+                        )}
+                        {v.shadow_of && (
+                          <span className="text-xs text-muted">
+                            shadow of {v.shadow_of}
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-xs text-muted shrink-0">
+                        {v.deployed_at
+                          ? `Deployed ${formatDate(v.deployed_at)}`
+                          : `Created ${formatDate(v.created_at)}`}
                       </span>
-                      <Badge variant={statusVariant(v.status)}>{v.status}</Badge>
-                      {v.implementation && (
-                        <span className="badge badge-gray">
-                          {v.implementation === "heuristic" ||
-                          (v.version || "").startsWith("heuristic-")
-                            ? "heuristic / research — not production ML"
-                            : v.implementation === "forensics"
-                              ? "forensics (not a trained CNN)"
-                              : v.implementation === "onnx-uncalibrated"
-                                ? "uncalibrated OSS ONNX — not production ML"
-                                : v.implementation}
-                        </span>
-                      )}
-                      {v.traffic_weight > 0 && (
-                        <span className="text-xs text-muted flex items-center gap-1">
-                          <Activity className="w-3 h-3" />
-                          {v.traffic_weight}% traffic
-                        </span>
-                      )}
                     </div>
-                    <span className="text-xs text-muted shrink-0">
-                      {v.deployed_at
-                        ? `Deployed ${formatDate(v.deployed_at)}`
-                        : `Created ${formatDate(v.created_at)}`}
-                    </span>
+
+                    {v.calibration_note && (
+                      <p className="text-xs text-muted mb-3">
+                        {v.calibration_note}
+                      </p>
+                    )}
+
+                    {v.f1_score != null ? (
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-8 gap-y-3">
+                        {[
+                          { label: "Precision", value: v.precision_score ?? 0 },
+                          { label: "Recall", value: v.recall_score ?? 0 },
+                          { label: "F1 Score", value: v.f1_score },
+                          { label: "AUC-ROC", value: v.auc_roc ?? 0 },
+                        ].map((m) => (
+                          <div key={m.label}>
+                            <p className="text-[10px] text-muted mb-1">
+                              {m.label}
+                            </p>
+                            <MetricBar value={m.value} />
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-muted">
+                        Metrics unavailable until evaluation against a labeled
+                        dataset
+                        {v.artifact_path ? ` · ${v.artifact_path}` : ""}
+                      </p>
+                    )}
+
+                    {v.false_pos_rate != null && (
+                      <p className="text-[11px] text-muted mt-2">
+                        False positive rate:{" "}
+                        <span
+                          className={
+                            v.false_pos_rate > 0.1
+                              ? "text-amber-400"
+                              : "text-emerald-400"
+                          }
+                        >
+                          {(v.false_pos_rate * 100).toFixed(1)}%
+                        </span>
+                      </p>
+                    )}
+
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {status !== "shadow" && status !== "production" && (
+                        <button
+                          type="button"
+                          className="btn-ghost text-xs px-2 py-1"
+                          disabled={busy !== null}
+                          onClick={() => onShadow(model.model_name, v.version)}
+                        >
+                          {busy === `${model.model_name}:${v.version}:shadow`
+                            ? "…"
+                            : "Enable shadow"}
+                        </button>
+                      )}
+                      {status !== "production" &&
+                        v.calibration_note &&
+                        (v.n_samples ?? 0) >= 50 && (
+                          <button
+                            type="button"
+                            className="btn-ghost text-xs px-2 py-1"
+                            disabled={busy !== null}
+                            onClick={() =>
+                              onRollback(model.model_name, v.version)
+                            }
+                          >
+                            {busy ===
+                            `${model.model_name}:${v.version}:rollback`
+                              ? "…"
+                              : "Rollback / promote"}
+                          </button>
+                        )}
+                    </div>
                   </div>
-
-                  {v.f1_score != null ? (
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-8 gap-y-3">
-                      {[
-                        { label: "Precision", value: v.precision_score ?? 0 },
-                        { label: "Recall", value: v.recall_score ?? 0 },
-                        { label: "F1 Score", value: v.f1_score },
-                        { label: "AUC-ROC", value: v.auc_roc ?? 0 },
-                      ].map((m) => (
-                        <div key={m.label}>
-                          <p className="text-[10px] text-muted mb-1">{m.label}</p>
-                          <MetricBar value={m.value} />
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="text-xs text-muted">
-                      Active in ML service · metrics unavailable until evaluation
-                      against a labeled dataset
-                      {v.artifact_path ? ` · ${v.artifact_path}` : ""}
-                    </p>
-                  )}
-
-                  {v.false_pos_rate != null && (
-                    <p className="text-[11px] text-muted mt-2">
-                      False positive rate:{" "}
-                      <span
-                        className={
-                          v.false_pos_rate > 0.1
-                            ? "text-amber-400"
-                            : "text-emerald-400"
-                        }
-                      >
-                        {(v.false_pos_rate * 100).toFixed(1)}%
-                      </span>
-                    </p>
-                  )}
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         ))

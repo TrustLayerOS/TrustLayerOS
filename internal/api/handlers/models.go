@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/trustlayer/trustlayeros/internal/calibration"
 	"github.com/trustlayer/trustlayeros/internal/models"
 )
 
@@ -40,4 +41,37 @@ func (h *ModelsHandler) MetricsSummary(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, summary)
+}
+
+// Thresholds GET /v1/models/thresholds — single allow/verify/block contract.
+func (h *ModelsHandler) Thresholds(c *gin.Context) {
+	c.JSON(http.StatusOK, gin.H{
+		"thresholds":       calibration.Get(),
+		"field_provenance": calibration.Provenance(),
+		"can_claim_production": calibration.CanClaimProduction(calibration.Get()),
+	})
+}
+
+// EnableShadow POST /v1/models/:name/versions/:version/shadow
+// Shadow versions score for logging; production still decides.
+func (h *ModelsHandler) EnableShadow(c *gin.Context) {
+	name := c.Param("name")
+	version := c.Param("version")
+	if err := h.svc.EnableShadow(c.Request.Context(), name, version); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "shadow_failed", "message": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"status": "shadow", "name": name, "version": version})
+}
+
+// Rollback POST /v1/models/:name/versions/:version/rollback
+// Promotes a calibrated version to production without a code deploy.
+func (h *ModelsHandler) Rollback(c *gin.Context) {
+	name := c.Param("name")
+	version := c.Param("version")
+	if err := h.svc.Rollback(c.Request.Context(), name, version); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "rollback_failed", "message": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"status": "production", "name": name, "version": version})
 }

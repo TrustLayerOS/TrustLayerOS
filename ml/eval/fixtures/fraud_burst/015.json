@@ -1,0 +1,88 @@
+{
+  "id": "fix_fraud_burst_015",
+  "class": "fraud_burst",
+  "labels": {
+    "deepfake": 0,
+    "bot": 0,
+    "fraud": 1,
+    "anomaly": 0,
+    "liveness_fail": 0,
+    "voice_clone": 0
+  },
+  "session": {
+    "type": "interview",
+    "modules": [
+      "interview",
+      "deepfake",
+      "bot",
+      "fraud",
+      "anomaly"
+    ]
+  },
+  "events": [
+    {
+      "type": "session_started",
+      "data": {}
+    },
+    {
+      "type": "device_change",
+      "data": {
+        "is_new": true
+      }
+    },
+    {
+      "type": "device_change",
+      "data": {
+        "is_new": true
+      }
+    },
+    {
+      "type": "login_attempt",
+      "data": {
+        "failed": true,
+        "vpn_detected": true
+      }
+    },
+    {
+      "type": "login_attempt",
+      "data": {
+        "failed": true,
+        "vpn_detected": true
+      }
+    },
+    {
+      "type": "login_attempt",
+      "data": {
+        "failed": true,
+        "vpn_detected": true
+      }
+    },
+    {
+      "type": "login_attempt",
+      "data": {
+        "failed": true,
+        "vpn_detected": true
+      }
+    },
+    {
+      "type": "login_attempt",
+      "data": {
+        "failed": true,
+        "vpn_detected": true
+      }
+    },
+    {
+      "type": "login_attempt",
+      "data": {
+        "failed": true,
+        "vpn_detected": true
+      }
+    },
+    {
+      "type": "suspicious_activity",
+      "data": {
+        "vpn_detected": true
+      }
+    }
+  ]
+}

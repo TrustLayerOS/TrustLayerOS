@@ -60,6 +60,8 @@ export function statusVariant(status: string): Variant {
       return "yellow";
     case "staging":
       return "gray";
+    case "shadow":
+      return "blue";
     default:
       return "gray";
   }

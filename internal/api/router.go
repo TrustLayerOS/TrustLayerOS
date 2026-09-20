@@ -150,6 +150,9 @@ func SetupRouter(deps RouterDeps) *gin.Engine {
 		// ── ML Model Registry ─────────────────────────────────────────────
 		v1.GET("/models", middleware.RequireAnyRole(auth.RolesAll...), deps.ModelsHandler.List)
 		v1.GET("/models/metrics/summary", middleware.RequireAnyRole(auth.RolesAll...), deps.ModelsHandler.MetricsSummary)
+		v1.GET("/models/thresholds", middleware.RequireAnyRole(auth.RolesAll...), deps.ModelsHandler.Thresholds)
+		v1.POST("/models/:name/versions/:version/shadow", middleware.RequireAnyRole(auth.RolesOpsWrite...), deps.ModelsHandler.EnableShadow)
+		v1.POST("/models/:name/versions/:version/rollback", middleware.RequireAnyRole(auth.RolesOpsWrite...), deps.ModelsHandler.Rollback)
 
 		// ── Compliance ────────────────────────────────────────────────────
 		compliance := v1.Group("/compliance")

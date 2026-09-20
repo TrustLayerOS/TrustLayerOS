@@ -30,6 +30,11 @@ jobs:
         working-directory: ml
       - run: python -m pytest tests/test_evaluate_contract.py -q
         working-directory: ml
+      - name: Track A eval budgets (hold-out)
+        run: |
+          python run_eval.py --ci
+          python check_drift.py
+        working-directory: ml/eval
       - name: pip-audit
         run: |
           pip install pip-audit

@@ -1,0 +1,112 @@
+{
+  "id": "fix_window_switch_029",
+  "class": "window_switch",
+  "labels": {
+    "deepfake": 0,
+    "bot": 0,
+    "fraud": 0,
+    "anomaly": 1,
+    "liveness_fail": 0,
+    "voice_clone": 0
+  },
+  "session": {
+    "type": "interview",
+    "modules": [
+      "interview",
+      "deepfake",
+      "bot",
+      "fraud",
+      "anomaly"
+    ]
+  },
+  "events": [
+    {
+      "type": "session_started",
+      "data": {}
+    },
+    {
+      "type": "window_switch",
+      "data": {
+        "index": 0
+      }
+    },
+    {
+      "type": "window_switch",
+      "data": {
+        "index": 1
+      }
+    },
+    {
+      "type": "window_switch",
+      "data": {
+        "index": 2
+      }
+    },
+    {
+      "type": "window_switch",
+      "data": {
+        "index": 3
+      }
+    },
+    {
+      "type": "window_switch",
+      "data": {
+        "index": 4
+      }
+    },
+    {
+      "type": "window_switch",
+      "data": {
+        "index": 5
+      }
+    },
+    {
+      "type": "window_switch",
+      "data": {
+        "index": 6
+      }
+    },
+    {
+      "type": "window_switch",
+      "data": {
+        "index": 7
+      }
+    },
+    {
+      "type": "window_switch",
+      "data": {
+        "index": 8
+      }
+    },
+    {
+      "type": "window_switch",
+      "data": {
+        "index": 9
+      }
+    },
+    {
+      "type": "window_switch",
+      "data": {
+        "index": 10
+      }
+    },
+    {
+      "type": "window_switch",
+      "data": {
+        "index": 11
+      }
+    },
+    {
+      "type": "window_switch",
+      "data": {
+        "index": 12
+      }
+    },
+    {
+      "type": "ai_assistance_signal",
+      "data": {
+        "probability": 0.7718105022683595
+      }
+    }
+  ]
+}

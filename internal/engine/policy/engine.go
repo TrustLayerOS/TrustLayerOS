@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/trustlayer/trustlayeros/internal/calibration"
 	"github.com/trustlayer/trustlayeros/internal/domain"
 )
 
@@ -241,7 +242,7 @@ func defaultPolicies() []domain.Policy {
 			ConditionLogic: "AND",
 			Action:         domain.PolicyActionBlock,
 			Conditions: []domain.PolicyCondition{
-				{Field: "fraud_probability", Operator: "gte", Value: float64(0.6)},
+				{Field: "fraud_probability", Operator: "gte", Value: calibration.Get().FraudBlock},
 			},
 		},
 		{
@@ -274,7 +275,7 @@ func defaultPolicies() []domain.Policy {
 			ConditionLogic: "AND",
 			Action:         domain.PolicyActionBlock,
 			Conditions: []domain.PolicyCondition{
-				{Field: "deepfake_risk", Operator: "gte", Value: float64(0.6)},
+				{Field: "deepfake_risk", Operator: "gte", Value: calibration.Get().DeepfakeBlock},
 			},
 		},
 		{
@@ -285,7 +286,7 @@ func defaultPolicies() []domain.Policy {
 			ConditionLogic: "AND",
 			Action:         domain.PolicyActionVerify,
 			Conditions: []domain.PolicyCondition{
-				{Field: "human_probability", Operator: "lt", Value: float64(0.45)},
+				{Field: "human_probability", Operator: "lt", Value: calibration.Get().HumanVerifyBelow},
 			},
 		},
 		{
@@ -296,7 +297,7 @@ func defaultPolicies() []domain.Policy {
 			ConditionLogic: "AND",
 			Action:         domain.PolicyActionReview,
 			Conditions: []domain.PolicyCondition{
-				{Field: "integrity_score", Operator: "lt", Value: float64(65)},
+				{Field: "integrity_score", Operator: "lt", Value: calibration.Get().IntegrityReviewBelow},
 			},
 		},
 		{

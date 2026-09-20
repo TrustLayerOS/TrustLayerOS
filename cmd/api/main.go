@@ -102,7 +102,8 @@ func main() {
 	moduleRunner := modules.NewRunnerWithClient(moduleClient)
 	uniquenessSvc := uniqueness.NewService(pool)
 	evaluator     := evaluate.New(trustScorer, riskScorer, policyEngine, reputationSvc, moduleRunner).
-		WithUniqueness(uniquenessSvc)
+		WithUniqueness(uniquenessSvc).
+		WithRegistry(modelsSvc)
 
 	if err := apiKeySvc.EnsureDemoKeys(ctx, cfg.DemoOrgID, cfg.DemoPublicKey, cfg.DemoSecretKey, cfg.DemoSurfacesEnabled()); err != nil {
 		logger.Warn("seeding demo api keys", zap.Error(err))

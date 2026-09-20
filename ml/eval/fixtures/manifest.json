@@ -1,0 +1,12 @@
+{
+  "classes": {
+    "live_human": 50,
+    "screen_replay": 50,
+    "voice_clone": 50,
+    "empty_bot": 50,
+    "window_switch": 50,
+    "fraud_burst": 50
+  },
+  "total": 300,
+  "holdout_fraction": 0.2
+}

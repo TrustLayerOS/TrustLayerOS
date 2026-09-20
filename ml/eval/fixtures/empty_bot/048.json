@@ -1,0 +1,120 @@
+{
+  "id": "fix_empty_bot_048",
+  "class": "empty_bot",
+  "labels": {
+    "deepfake": 0,
+    "bot": 1,
+    "fraud": 0,
+    "anomaly": 0,
+    "liveness_fail": 0,
+    "voice_clone": 0
+  },
+  "session": {
+    "type": "user_verification",
+    "modules": [
+      "interview",
+      "deepfake",
+      "bot",
+      "fraud",
+      "anomaly"
+    ]
+  },
+  "events": [
+    {
+      "type": "session_started",
+      "data": {}
+    },
+    {
+      "type": "custom",
+      "data": {
+        "n": 0
+      }
+    },
+    {
+      "type": "custom",
+      "data": {
+        "n": 1
+      }
+    },
+    {
+      "type": "custom",
+      "data": {
+        "n": 2
+      }
+    },
+    {
+      "type": "custom",
+      "data": {
+        "n": 3
+      }
+    },
+    {
+      "type": "custom",
+      "data": {
+        "n": 4
+      }
+    },
+    {
+      "type": "custom",
+      "data": {
+        "n": 5
+      }
+    },
+    {
+      "type": "custom",
+      "data": {
+        "n": 6
+      }
+    },
+    {
+      "type": "custom",
+      "data": {
+        "n": 7
+      }
+    },
+    {
+      "type": "custom",
+      "data": {
+        "n": 8
+      }
+    },
+    {
+      "type": "custom",
+      "data": {
+        "n": 9
+      }
+    },
+    {
+      "type": "custom",
+      "data": {
+        "n": 10
+      }
+    },
+    {
+      "type": "custom",
+      "data": {
+        "n": 11
+      }
+    },
+    {
+      "type": "suspicious_activity",
+      "data": {
+        "automation_framework": true
+      }
+    },
+    {
+      "type": "mouse_activity",
+      "data": {
+        "robotic": true,
+        "velocity_variance": 0.01
+      }
+    },
+    {
+      "type": "typing_pattern",
+      "data": {
+        "automated": true,
+        "cadence_variance": 0.005
+      }
+    }
+  ]
+}
