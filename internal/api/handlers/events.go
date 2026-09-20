@@ -21,8 +21,8 @@ type EventHandler struct {
 	challenges *security.ChallengeIssuer
 }
 
-func NewEventHandler(eventsSvc *events.Service, mlServiceURL string) *EventHandler {
-	return &EventHandler{eventsSvc: eventsSvc, ml: mlclient.New(mlServiceURL)}
+func NewEventHandler(eventsSvc *events.Service, ml *mlclient.Client) *EventHandler {
+	return &EventHandler{eventsSvc: eventsSvc, ml: ml}
 }
 
 // WithChallenges wires server-issued liveness challenge verification.

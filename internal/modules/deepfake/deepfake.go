@@ -12,8 +12,10 @@ import (
 // Evaluate computes a deepfake / replay / voice-clone probability for the session.
 // Client-supplied authenticity probabilities are ignored unless server_scored=true
 // (written by the API after ML annotation).
-func Evaluate(ctx context.Context, session *domain.Session, events []*domain.Event, mlServiceURL string) domain.DeepfakeResult {
-	client := mlclient.New(mlServiceURL)
+func Evaluate(ctx context.Context, session *domain.Session, events []*domain.Event, client *mlclient.Client) domain.DeepfakeResult {
+	if client == nil {
+		client = mlclient.New("")
+	}
 	sessionID := ""
 	if session != nil {
 		sessionID = session.ID

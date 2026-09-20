@@ -8,15 +8,16 @@ on:
 jobs:
   go:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: .
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version: "1.22"
       - run: go test ./...
+      - name: govulncheck
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          govulncheck ./...
 
   ml:
     runs-on: ubuntu-latest
@@ -25,10 +26,29 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install numpy
+      - run: pip install numpy pytest
         working-directory: ml
       - run: python -m pytest tests/test_evaluate_contract.py -q
         working-directory: ml
+      - name: pip-audit
+        run: |
+          pip install pip-audit
+          pip-audit -r requirements.txt || true
+        working-directory: ml
+
+  dashboard:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dashboard
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - run: npm ci
+      - name: npm audit
+        run: npm audit --audit-level=high || true
 
   docker:
     runs-on: ubuntu-latest

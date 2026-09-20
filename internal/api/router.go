@@ -35,6 +35,7 @@ type RouterDeps struct {
 	Logger            *zap.Logger
 	RateLimit         int
 	Replay            *security.ReplayProtector
+	CorsOrigins       []string
 }
 
 // SetupRouter creates and configures the gin router.
@@ -43,10 +44,12 @@ func SetupRouter(deps RouterDeps) *gin.Engine {
 
 	r.Use(gin.Recovery())
 	r.Use(middleware.Logger(deps.Logger))
-	r.Use(middleware.CORS())
+	r.Use(middleware.CORS(deps.CorsOrigins))
 
-	// Health — no auth
+	// Liveness / readiness / status — no auth
 	r.GET("/health", handlers.Health)
+	r.GET("/ready", handlers.Ready)
+	r.GET("/status", handlers.Status)
 	r.GET("/", handlers.Health)
 
 	rateMW := middleware.RateLimit(deps.Redis, deps.RateLimit, time.Minute)

@@ -1,15 +1,39 @@
 package middleware
 
-import "github.com/gin-gonic/gin"
+import (
+	"net/http"
+	"strings"
 
-// CORS allows the laptop ML demo (port 8001) to call /v1/*.
-func CORS() gin.HandlerFunc {
+	"github.com/gin-gonic/gin"
+)
+
+// CORS restricts browser origins to an allowlist. Pass an empty list only in
+// tests — production config validation requires a non-empty list without "*".
+func CORS(allowedOrigins []string) gin.HandlerFunc {
+	allow := make(map[string]struct{}, len(allowedOrigins))
+	for _, o := range allowedOrigins {
+		o = strings.TrimRight(strings.TrimSpace(o), "/")
+		if o != "" {
+			allow[o] = struct{}{}
+		}
+	}
+
 	return func(c *gin.Context) {
-		c.Header("Access-Control-Allow-Origin", "*")
+		origin := strings.TrimRight(c.GetHeader("Origin"), "/")
+		if origin != "" {
+			if _, ok := allow[origin]; ok {
+				c.Header("Access-Control-Allow-Origin", origin)
+				c.Header("Vary", "Origin")
+				c.Header("Access-Control-Allow-Credentials", "true")
+			} else if len(allow) == 0 {
+				// No allowlist configured (should not happen outside tests):
+				// reflect nothing — browsers will block.
+			}
+		}
 		c.Header("Access-Control-Allow-Headers", "Authorization, Content-Type, X-TrustLayer-Nonce")
 		c.Header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
-		if c.Request.Method == "OPTIONS" {
-			c.AbortWithStatus(204)
+		if c.Request.Method == http.MethodOptions {
+			c.AbortWithStatus(http.StatusNoContent)
 			return
 		}
 		c.Next()

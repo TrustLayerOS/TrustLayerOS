@@ -67,11 +67,14 @@ services:
     environment:
       - PYTHONUNBUFFERED=1
       - TL_MODELS_DIR=/app/models
+      - ENVIRONMENT=development
+      - TRUSTLAYER_ML_TOKEN=${TRUSTLAYER_ML_TOKEN:-}
+      - TRUSTLAYER_ML_CORS=http://localhost:8080,http://127.0.0.1:8080,http://localhost:3000,http://127.0.0.1:3000
     volumes:
       - ./ml/models:/app/models
       - ./ml/static:/app/static
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8001/health"]
+      test: ["CMD", "curl", "-f", "http://localhost:8001/ready"]
       interval: 10s
       timeout: 5s
       retries: 8
@@ -91,18 +94,20 @@ services:
       PORT: "8080"
       ENVIRONMENT: development
       JWT_SECRET: dev-jwt-secret-change-in-production
-      WEBHOOK_SECRET: dev-webhook-secret
-      API_KEY_SECRET: dev-apikey-secret
-      ENCRYPTION_KEY: dev-encryption-key
+      WEBHOOK_SECRET: dev-webhook-secret-change-me-too
+      API_KEY_SECRET: dev-apikey-secret-change-me-too
+      ENCRYPTION_KEY: dev-encryption-key-change-me-too
       RATE_LIMIT_REQUESTS: "200"
       SMTP_HOST: mailpit
       SMTP_PORT: "1025"
       SMTP_FROM: noreply@trustlayer.local
       DASHBOARD_URL: http://localhost:3000
+      CORS_ORIGINS: http://localhost:3000,http://127.0.0.1:3000,http://localhost:8001,http://127.0.0.1:8001
       TRUSTLAYER_PLATFORM_ADMINS: ${TRUSTLAYER_PLATFORM_ADMINS:-}
       DEMO_ORG_ID: ${DEMO_ORG_ID:-org_dev}
       DEMO_USER_EMAIL: ${DEMO_USER_EMAIL:-demo@trustlayer.local}
       DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:-trustlayer-demo}
+      TRUSTLAYER_ML_TOKEN: ${TRUSTLAYER_ML_TOKEN:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -113,7 +118,7 @@ services:
       mailpit:
         condition: service_started
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://localhost:8080/health"]
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/ready"]
       interval: 10s
       timeout: 5s
       retries: 8

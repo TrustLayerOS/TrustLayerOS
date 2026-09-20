@@ -43,8 +43,8 @@ func (h *ComplianceHandler) GrantConsent(c *gin.Context) {
 
 	h.auditLogger.Log(c.Request.Context(), security.AuditEntry{
 		OrganizationID: orgID,
-		ActorID:        middleware.GetOrgID(c),
-		ActorType:      "api_key",
+		ActorID:        firstNonEmpty(middleware.GetUserID(c), orgID),
+		ActorType:      actorType(c),
 		Action:         "consent.granted",
 		ResourceType:   "user",
 		ResourceID:     req.UserID,
@@ -83,6 +83,17 @@ func (h *ComplianceHandler) RevokeConsent(c *gin.Context) {
 		return
 	}
 
+	h.auditLogger.Log(c.Request.Context(), security.AuditEntry{
+		OrganizationID: orgID,
+		ActorID:        firstNonEmpty(middleware.GetUserID(c), orgID),
+		ActorType:      actorType(c),
+		Action:         "consent.revoked",
+		ResourceType:   "user",
+		ResourceID:     req.UserID,
+		IPAddress:      c.ClientIP(),
+		Metadata:       map[string]interface{}{"consent_type": req.ConsentType},
+	})
+
 	c.JSON(http.StatusOK, gin.H{"revoked": true})
 }
 
@@ -99,8 +110,8 @@ func (h *ComplianceHandler) DeleteUserData(c *gin.Context) {
 
 	h.auditLogger.Log(c.Request.Context(), security.AuditEntry{
 		OrganizationID: orgID,
-		ActorID:        orgID,
-		ActorType:      "api_key",
+		ActorID:        firstNonEmpty(middleware.GetUserID(c), orgID),
+		ActorType:      actorType(c),
 		Action:         "user_data.deleted",
 		ResourceType:   "user",
 		ResourceID:     userID,
@@ -152,4 +163,20 @@ func (h *ComplianceHandler) GetAuditLogs(c *gin.Context) {
 		logs = []*security.AuditEntry{}
 	}
 	c.JSON(http.StatusOK, gin.H{"logs": logs, "count": len(logs)})
+}
+
+func firstNonEmpty(vals ...string) string {
+	for _, v := range vals {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+func actorType(c *gin.Context) string {
+	if middleware.GetUserID(c) != "" {
+		return "user"
+	}
+	return "api_key"
 }

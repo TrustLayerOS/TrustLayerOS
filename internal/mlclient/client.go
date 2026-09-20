@@ -6,13 +6,21 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"sync"
 	"time"
 )
 
 // Client calls the TrustLayer ML service. Empty BaseURL disables remote calls.
 type Client struct {
 	BaseURL    string
+	Token      string
 	HTTPClient *http.Client
+
+	mu           sync.Mutex
+	failures     int
+	openUntil    time.Time
+	failureLimit int
+	cooldown     time.Duration
 }
 
 func New(baseURL string) *Client {
@@ -21,7 +29,31 @@ func New(baseURL string) *Client {
 		HTTPClient: &http.Client{
 			Timeout: 20 * time.Second,
 		},
+		failureLimit: 5,
+		cooldown:     30 * time.Second,
 	}
+}
+
+// WithToken sets the shared secret sent as X-TrustLayer-ML-Token.
+func (c *Client) WithToken(token string) *Client {
+	if c != nil {
+		c.Token = token
+	}
+	return c
+}
+
+// WithCircuitBreaker overrides open-after-N-failures and cooldown.
+func (c *Client) WithCircuitBreaker(failureLimit int, cooldown time.Duration) *Client {
+	if c == nil {
+		return c
+	}
+	if failureLimit > 0 {
+		c.failureLimit = failureLimit
+	}
+	if cooldown > 0 {
+		c.cooldown = cooldown
+	}
+	return c
 }
 
 type DeepfakeRequest struct {
@@ -102,9 +134,38 @@ func (c *Client) Voice(ctx context.Context, req VoiceRequest) (*VoiceResponse, e
 	return &out, nil
 }
 
+func (c *Client) circuitOpen() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if time.Now().Before(c.openUntil) {
+		return fmt.Errorf("ml circuit open until %s", c.openUntil.UTC().Format(time.RFC3339))
+	}
+	return nil
+}
+
+func (c *Client) recordSuccess() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.failures = 0
+	c.openUntil = time.Time{}
+}
+
+func (c *Client) recordFailure() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.failures++
+	if c.failures >= c.failureLimit {
+		c.openUntil = time.Now().Add(c.cooldown)
+		c.failures = 0
+	}
+}
+
 func (c *Client) post(ctx context.Context, path string, body, dest interface{}) error {
 	if !c.enabled() {
 		return fmt.Errorf("ml client disabled")
+	}
+	if err := c.circuitOpen(); err != nil {
+		return err
 	}
 	payload, err := json.Marshal(body)
 	if err != nil {
@@ -115,13 +176,23 @@ func (c *Client) post(ctx context.Context, path string, body, dest interface{}) 
 		return err
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
+	if c.Token != "" {
+		httpReq.Header.Set("X-TrustLayer-ML-Token", c.Token)
+	}
 	resp, err := c.HTTPClient.Do(httpReq)
 	if err != nil {
+		c.recordFailure()
 		return err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
+		c.recordFailure()
 		return fmt.Errorf("ml %s: status %d", path, resp.StatusCode)
 	}
-	return json.NewDecoder(resp.Body).Decode(dest)
+	if err := json.NewDecoder(resp.Body).Decode(dest); err != nil {
+		c.recordFailure()
+		return err
+	}
+	c.recordSuccess()
+	return nil
 }

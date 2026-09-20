@@ -180,12 +180,34 @@ Dev demo key (never use in production): `tl_public_demodemo12DEADBEEF00000001`.
 
 Compose mounts Postgres `001` + `003` + `004`, ClickHouse `002`, and healthchecks api / ml / dashboard.
 
+### Production hardening
+
+| Topic | Doc |
+|---|---|
+| Secret hygiene & rotation | [`docs/ops/secrets.md`](docs/ops/secrets.md) |
+| TLS / deploy | [`docs/ops/deploy.md`](docs/ops/deploy.md) |
+| Backup & restore drill | [`docs/ops/backup-restore.md`](docs/ops/backup-restore.md) |
+| SLOs & load test | [`docs/ops/slo.md`](docs/ops/slo.md) |
+| Incident runbook | [`docs/ops/incident-runbook.md`](docs/ops/incident-runbook.md) |
+| Status endpoint | `GET /status` · [`docs/ops/status.md`](docs/ops/status.md) |
+
+Probes: `GET /health` (liveness) · `GET /ready` (Postgres + Redis) · `GET /status` (component map).
+
+```bash
+go run ./scripts/loadtest -base http://127.0.0.1:8080 -key "$TRUSTLAYER_LOADTEST_KEY" -rps 50 -dur 30s -burst 200
+```
+
+`ENVIRONMENT=production` refuses weak/`changeme` secrets, requires `CORS_ORIGINS` (no `*`), and never seeds demo keys or serves ML `/demo`.
+
 ---
 
 ## API Endpoints
 
 | Method | Path | Description |
 |---|---|---|
+| `GET` | `/health` | Liveness probe |
+| `GET` | `/ready` | Readiness (Postgres + Redis) |
+| `GET` | `/status` | Component status + SLO targets |
 | `POST` | `/v1/sessions` | Create a trust session |
 | `GET` | `/v1/sessions/:id` | Get session details |
 | `POST` | `/v1/sessions/:id/complete` | Complete and finalize session |

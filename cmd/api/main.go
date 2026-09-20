@@ -26,6 +26,7 @@ import (
 	"github.com/trustlayer/trustlayeros/internal/engine/trust"
 	"github.com/trustlayer/trustlayeros/internal/events"
 	"github.com/trustlayer/trustlayeros/internal/mail"
+	"github.com/trustlayer/trustlayeros/internal/mlclient"
 	"github.com/trustlayer/trustlayeros/internal/models"
 	"github.com/trustlayer/trustlayeros/internal/platform"
 	"github.com/trustlayer/trustlayeros/internal/reputation"
@@ -94,16 +95,19 @@ func main() {
 	analyticsQuery := analytics.NewQueryService(pool)
 	modelsSvc      := models.NewService(pool, cfg.MLServiceURL)
 
-	moduleRunner  := modules.NewRunner(cfg.MLServiceURL)
+	moduleClient := mlclient.New(cfg.MLServiceURL).
+		WithToken(cfg.MLToken).
+		WithCircuitBreaker(5, 30*time.Second)
+	moduleRunner := modules.NewRunnerWithClient(moduleClient)
 	evaluator     := evaluate.New(trustScorer, riskScorer, policyEngine, reputationSvc, moduleRunner)
 
-	if err := apiKeySvc.EnsureDemoKeys(ctx, cfg.DemoOrgID, cfg.DemoPublicKey, cfg.DemoSecretKey, cfg.IsDevelopment()); err != nil {
+	if err := apiKeySvc.EnsureDemoKeys(ctx, cfg.DemoOrgID, cfg.DemoPublicKey, cfg.DemoSecretKey, cfg.DemoSurfacesEnabled()); err != nil {
 		logger.Warn("seeding demo api keys", zap.Error(err))
 	}
 
-	if err := userSvc.EnsureDemoUser(ctx, cfg.DemoOrgID, "Demo Org", cfg.DemoUserEmail, cfg.DemoUserPassword, cfg.IsDevelopment()); err != nil {
+	if err := userSvc.EnsureDemoUser(ctx, cfg.DemoOrgID, "Demo Org", cfg.DemoUserEmail, cfg.DemoUserPassword, cfg.DemoSurfacesEnabled()); err != nil {
 		logger.Warn("seeding demo console login", zap.Error(err))
-	} else if cfg.IsDevelopment() {
+	} else if cfg.DemoSurfacesEnabled() {
 		logger.Info("demo login ready",
 			zap.String("org", cfg.DemoOrgID),
 			zap.String("email", cfg.DemoUserEmail),
@@ -118,19 +122,26 @@ func main() {
 	if err := userSvc.EnsurePlatformSchema(ctx); err != nil {
 		logger.Warn("platform schema", zap.Error(err))
 	}
+	// Never auto-grant platform admin outside development (second arg = grantFirstUser).
 	if err := userSvc.EnsurePlatformAdmins(ctx, config.SplitEmails(cfg.PlatformAdmins), cfg.IsDevelopment()); err != nil {
 		logger.Warn("granting platform admins", zap.Error(err))
 	}
+
+	handlers.SetHealthDeps(handlers.HealthDeps{
+		DB:    pool,
+		Redis: rdb,
+		MLURL: cfg.MLServiceURL,
+	})
 
 	// ── Handlers ──────────────────────────────────────────────────────────────
 	sessionHandler := handlers.NewSessionHandler(
 		sessionSvc, eventsSvc, evaluator, webhookSvc, pool,
 	).WithChallenges(challengeSvc)
-	eventHandler      := handlers.NewEventHandler(eventsSvc, cfg.MLServiceURL).WithChallenges(challengeSvc)
+	eventHandler      := handlers.NewEventHandler(eventsSvc, moduleClient).WithChallenges(challengeSvc)
 	trustHandler      := handlers.NewTrustHandler(sessionSvc, eventsSvc, trustScorer, riskScorer, reputationSvc, evaluator)
 	webhookHandler    := handlers.NewWebhookHandler(webhookSvc)
 	policyHandler     := handlers.NewPolicyHandler(pool)
-	authHandler       := handlers.NewAuthHandler(apiKeySvc, jwtSvc, pool)
+	authHandler       := handlers.NewAuthHandler(apiKeySvc, jwtSvc, pool).WithAudit(auditLogger)
 	accountHandler    := handlers.NewAccountHandler(userSvc, mailer, cfg.DashboardURL, logger)
 	orgHandler        := handlers.NewOrgHandler(userSvc, mailer, cfg.DashboardURL, logger)
 	streamHandler     := handlers.NewStreamHandler(sessionSvc, eventsSvc, evaluator)
@@ -163,6 +174,7 @@ func main() {
 		Logger:            logger,
 		RateLimit:         cfg.RateLimitRequests,
 		Replay:            replaySvc,
+		CorsOrigins:       cfg.CorsOriginList(),
 	})
 
 	server := &http.Server{

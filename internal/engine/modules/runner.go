@@ -22,7 +22,12 @@ type Runner struct {
 }
 
 func NewRunner(mlServiceURL string) *Runner {
-	return &Runner{ML: mlclient.New(mlServiceURL)}
+	return NewRunnerWithClient(mlclient.New(mlServiceURL))
+}
+
+// NewRunnerWithClient uses a shared ML client (token + circuit breaker).
+func NewRunnerWithClient(client *mlclient.Client) *Runner {
+	return &Runner{ML: client}
 }
 
 // Bundle is the combined module output plus derived top-level scores.
@@ -101,9 +106,9 @@ func (r *Runner) Run(ctx context.Context, session *domain.Session, events []*dom
 	names = ResolveNames(names)
 
 	b := Bundle{}
-	mlURL := ""
-	if r != nil && r.ML != nil {
-		mlURL = r.ML.BaseURL
+	var ml *mlclient.Client
+	if r != nil {
+		ml = r.ML
 	}
 
 	for _, name := range names {
@@ -114,7 +119,7 @@ func (r *Runner) Run(ctx context.Context, session *domain.Session, events []*dom
 			b.RanInterview = true
 			b.IntegrityScore = res.IntegrityScore
 		case "deepfake":
-			res := deepfake.Evaluate(ctx, session, events, mlURL)
+			res := deepfake.Evaluate(ctx, session, events, ml)
 			b.Deepfake = &res
 			b.RanDeepfake = true
 			b.DeepfakeRisk = res.DeepfakeProbability

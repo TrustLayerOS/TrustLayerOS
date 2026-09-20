@@ -19,6 +19,7 @@ import (
 	"github.com/trustlayer/trustlayeros/internal/engine/risk"
 	"github.com/trustlayer/trustlayeros/internal/engine/trust"
 	"github.com/trustlayer/trustlayeros/internal/events"
+	"github.com/trustlayer/trustlayeros/internal/mlclient"
 	"github.com/trustlayer/trustlayeros/internal/reputation"
 	"github.com/trustlayer/trustlayeros/internal/session"
 	"go.uber.org/zap"
@@ -54,11 +55,14 @@ func main() {
 	// Services
 	eventsSvc     := events.NewService(pool, rdb, logger)
 	sessionSvc    := session.NewService(pool)
+	moduleClient := mlclient.New(cfg.MLServiceURL).
+		WithToken(cfg.MLToken).
+		WithCircuitBreaker(5, 30*time.Second)
+	moduleRunner := modules.NewRunnerWithClient(moduleClient)
 	reputationSvc := reputation.NewService(pool)
 	trustScorer   := trust.NewScorer()
 	riskScorer    := risk.NewScorer()
 	chWriter     := analytics.NewWriter(cfg.ClickHouseURL, logger)
-	moduleRunner := modules.NewRunner(cfg.MLServiceURL)
 
 	// Event handler: update session scores + write to ClickHouse
 	scoreUpdater := func(ctx context.Context, event *domain.Event) error {

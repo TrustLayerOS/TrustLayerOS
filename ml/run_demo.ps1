@@ -29,6 +29,13 @@ Write-Host "Then sign in to http://localhost:3000 as demo@trustlayer.local / tru
 Write-Host "to see each run under Sessions. To log into a different org, paste that org's"
 Write-Host "public key into the demo page, or open /demo?key=tl_public_..."
 Write-Host ""
+Write-Host "NOTE: /demo is disabled when ENVIRONMENT=production."
+Write-Host ""
+
+$env:ENVIRONMENT = if ($env:ENVIRONMENT) { $env:ENVIRONMENT } else { "development" }
+if ($env:ENVIRONMENT -eq "production") {
+    Write-Error "Refusing to start the media demo with ENVIRONMENT=production."
+}
 
 Start-Process "http://127.0.0.1:8001/demo"
 & $py -m uvicorn main:app --host 127.0.0.1 --port 8001

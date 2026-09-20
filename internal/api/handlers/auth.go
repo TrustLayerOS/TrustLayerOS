@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/trustlayer/trustlayeros/internal/api/middleware"
 	"github.com/trustlayer/trustlayeros/internal/auth"
+	"github.com/trustlayer/trustlayeros/internal/security"
 )
 
 // AuthHandler handles API key management and token issuance.
@@ -16,10 +17,40 @@ type AuthHandler struct {
 	apiKeySvc *auth.APIKeyService
 	jwtSvc    *auth.JWTService
 	db        *pgxpool.Pool
+	audit     *security.AuditLogger
 }
 
 func NewAuthHandler(apiKeySvc *auth.APIKeyService, jwtSvc *auth.JWTService, db *pgxpool.Pool) *AuthHandler {
 	return &AuthHandler{apiKeySvc: apiKeySvc, jwtSvc: jwtSvc, db: db}
+}
+
+// WithAudit enables audit logging for key create / rotate.
+func (h *AuthHandler) WithAudit(audit *security.AuditLogger) *AuthHandler {
+	h.audit = audit
+	return h
+}
+
+func (h *AuthHandler) auditKey(c *gin.Context, action, projectID, name string) {
+	if h.audit == nil {
+		return
+	}
+	actor := middleware.GetUserID(c)
+	actorType := "user"
+	if actor == "" {
+		actor = middleware.GetOrgID(c)
+		actorType = "api_key"
+	}
+	h.audit.Log(c.Request.Context(), security.AuditEntry{
+		OrganizationID: middleware.GetOrgID(c),
+		ActorID:        actor,
+		ActorType:      actorType,
+		Action:         action,
+		ResourceType:   "api_key",
+		ResourceID:     projectID,
+		IPAddress:      c.ClientIP(),
+		UserAgent:      c.GetHeader("User-Agent"),
+		Metadata:       map[string]interface{}{"name": name},
+	})
 }
 
 // GenerateKeys POST /v1/auth/keys
@@ -58,6 +89,8 @@ func (h *AuthHandler) GenerateKeys(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "key_generation_failed", "message": err.Error()})
 		return
 	}
+
+	h.auditKey(c, "api_key.created", projectID, req.Name)
 
 	c.JSON(http.StatusCreated, gin.H{
 		"public_key":  publicKey,
@@ -151,6 +184,8 @@ func (h *AuthHandler) RotateKeys(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "key_generation_failed", "message": err.Error()})
 		return
 	}
+
+	h.auditKey(c, "api_key.rotated", projectID, req.Name)
 
 	c.JSON(http.StatusOK, gin.H{
 		"public_key": publicKey,

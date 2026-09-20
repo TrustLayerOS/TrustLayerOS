@@ -5,6 +5,8 @@ Forensic detectors (deepfake / liveness / voice) plus heuristic
 fraud / bot / anomaly scorers. Not trained production CNNs.
 """
 
+from __future__ import annotations
+
 import logging
 import os
 from contextlib import asynccontextmanager
@@ -12,7 +14,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from detectors.pipeline import get_pipeline
@@ -23,18 +25,43 @@ logger = logging.getLogger(__name__)
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 ML_INTERNAL_TOKEN = os.environ.get("TRUSTLAYER_ML_TOKEN", "").strip()
-ALLOWED_ORIGINS = [
-    o.strip()
-    for o in os.environ.get(
-        "TRUSTLAYER_ML_CORS", "http://localhost:8080,http://127.0.0.1:8080"
-    ).split(",")
-    if o.strip()
-]
+ENVIRONMENT = os.environ.get("ENVIRONMENT", "development").strip().lower()
+ENABLE_DEMO_FLAG = os.environ.get("TRUSTLAYER_ENABLE_DEMO", "").strip().lower() in (
+    "1",
+    "true",
+    "yes",
+)
+
+
+def demo_enabled() -> bool:
+    """Public /demo is for local demos only — never in production."""
+    if ENVIRONMENT == "production":
+        return False
+    return ENVIRONMENT == "development" or ENABLE_DEMO_FLAG
+
+
+def cors_origins() -> list[str]:
+    raw = os.environ.get("TRUSTLAYER_ML_CORS", "").strip()
+    if raw:
+        return [o.strip() for o in raw.split(",") if o.strip() and o.strip() != "*"]
+    if ENVIRONMENT == "development":
+        return [
+            "http://localhost:8080",
+            "http://127.0.0.1:8080",
+            "http://localhost:3000",
+            "http://127.0.0.1:3000",
+            "http://localhost:8001",
+            "http://127.0.0.1:8001",
+        ]
+    # Staging / production: empty means no browser CORS (API-to-API only).
+    return []
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    logger.info("TrustLayer ML service starting up...")
+    logger.info("TrustLayer ML service starting up (env=%s demo=%s)", ENVIRONMENT, demo_enabled())
+    if ENVIRONMENT == "production" and not ML_INTERNAL_TOKEN:
+        logger.warning("TRUSTLAYER_ML_TOKEN is empty in production — ML endpoints are open to the network")
     pipe = get_pipeline()
     logger.info("media models: %s", pipe.status())
     yield
@@ -48,19 +75,26 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=ALLOWED_ORIGINS,
-    allow_methods=["GET", "POST"],
-    allow_headers=["*"],
-)
+_origins = cors_origins()
+if _origins:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=_origins,
+        allow_methods=["GET", "POST"],
+        allow_headers=["*"],
+    )
 
 
 @app.middleware("http")
 async def require_internal_token(request, call_next):
-    """Optional shared-secret gate when TRUSTLAYER_ML_TOKEN is set."""
+    """Shared-secret gate when TRUSTLAYER_ML_TOKEN is set."""
     path = request.url.path
-    if path in ("/health", "/demo") or path.startswith("/static"):
+    public = {"/health", "/ready"}
+    if path in public:
+        return await call_next(request)
+    if path == "/demo" or path.startswith("/static"):
+        if not demo_enabled():
+            return JSONResponse({"error": "demo_disabled", "message": "Media demo is disabled outside development"}, status_code=404)
         return await call_next(request)
     if ML_INTERNAL_TOKEN:
         auth = request.headers.get("x-trustlayer-ml-token") or ""
@@ -70,7 +104,7 @@ async def require_internal_token(request, call_next):
 
 
 app.include_router(inference.router, prefix="/ml", tags=["inference"])
-if STATIC_DIR.exists():
+if STATIC_DIR.exists() and demo_enabled():
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 from routers import models as models_router
@@ -82,13 +116,32 @@ app.include_router(training_router.router, prefix="/ml", tags=["training"])
 
 @app.get("/health")
 async def health():
-    pipe = get_pipeline()
-    return {"status": "ok", "service": "trustlayer-ml", **pipe.status()}
+    """Liveness: process is up."""
+    return {"status": "ok", "service": "trustlayer-ml", "probe": "liveness", "environment": ENVIRONMENT}
+
+
+@app.get("/ready")
+async def ready():
+    """Readiness: models pipeline constructed."""
+    try:
+        pipe = get_pipeline()
+        status = pipe.status()
+        return {"status": "ready", "service": "trustlayer-ml", "probe": "readiness", **status}
+    except Exception as exc:  # noqa: BLE001
+        return JSONResponse(
+            {"status": "not_ready", "service": "trustlayer-ml", "error": str(exc)},
+            status_code=503,
+        )
 
 
 @app.get("/demo")
 async def demo_page():
+    if not demo_enabled():
+        return JSONResponse(
+            {"error": "demo_disabled", "message": "Set ENVIRONMENT=development to enable /demo"},
+            status_code=404,
+        )
     demo = STATIC_DIR / "demo.html"
     if not demo.exists():
-        return {"error": "demo.html missing"}
+        return JSONResponse({"error": "demo.html missing"}, status_code=404)
     return FileResponse(demo)
