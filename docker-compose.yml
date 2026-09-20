@@ -100,6 +100,9 @@ services:
       SMTP_FROM: noreply@trustlayer.local
       DASHBOARD_URL: http://localhost:3000
       TRUSTLAYER_PLATFORM_ADMINS: ${TRUSTLAYER_PLATFORM_ADMINS:-}
+      DEMO_ORG_ID: ${DEMO_ORG_ID:-org_dev}
+      DEMO_USER_EMAIL: ${DEMO_USER_EMAIL:-demo@trustlayer.local}
+      DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:-trustlayer-demo}
     depends_on:
       postgres:
         condition: service_healthy

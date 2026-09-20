@@ -26,6 +26,12 @@ type Config struct {
 	DemoPublicKey   string `mapstructure:"DEMO_PUBLIC_KEY"`
 	DemoSecretKey   string `mapstructure:"DEMO_SECRET_KEY"`
 
+	// Org the demo API keys are issued against, plus a console login seeded into
+	// that same org so demo runs are visible in the dashboard. Development only.
+	DemoOrgID        string `mapstructure:"DEMO_ORG_ID"`
+	DemoUserEmail    string `mapstructure:"DEMO_USER_EMAIL"`
+	DemoUserPassword string `mapstructure:"DEMO_USER_PASSWORD"`
+
 	// ML Service
 	MLServiceURL string `mapstructure:"ML_SERVICE_URL"`
 
@@ -76,6 +82,9 @@ func Load() (*Config, error) {
 	v.SetDefault("SMTP_PORT", 1025)
 	v.SetDefault("SMTP_FROM", "noreply@trustlayer.local")
 	v.SetDefault("DASHBOARD_URL", "http://localhost:3000")
+	v.SetDefault("DEMO_ORG_ID", "org_dev")
+	v.SetDefault("DEMO_USER_EMAIL", "demo@trustlayer.local")
+	v.SetDefault("DEMO_USER_PASSWORD", "trustlayer-demo")
 
 	// Read from .env file if present
 	v.SetConfigFile(".env")

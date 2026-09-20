@@ -327,6 +327,84 @@ func (s *UserService) EnsurePlatformAdmins(ctx context.Context, emails []string,
 	return err
 }
 
+// EnsureDemoUser seeds a console login that belongs to the same organization the
+// demo API keys are issued against, so sessions created by the media demo are
+// visible in the dashboard instead of landing in an org nobody can log into.
+// Idempotent, and a no-op outside development.
+func (s *UserService) EnsureDemoUser(ctx context.Context, orgID, orgName, email, password string, dev bool) error {
+	if !dev {
+		return nil
+	}
+	orgID = strings.TrimSpace(orgID)
+	email = strings.ToLower(strings.TrimSpace(email))
+	if orgID == "" || email == "" {
+		return nil
+	}
+
+	hash, err := hashPassword(password)
+	if err != nil {
+		return err
+	}
+	now := time.Now().UTC()
+
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	_, err = tx.Exec(ctx, `
+		INSERT INTO organizations (id, name, plan, created_at, updated_at)
+		VALUES ($1, $2, 'enterprise', $3, $3)
+		ON CONFLICT (id) DO NOTHING`,
+		orgID, orgName, now,
+	)
+	if err != nil {
+		return err
+	}
+
+	var userID string
+	err = tx.QueryRow(ctx, `SELECT id FROM users WHERE LOWER(email) = $1`, email).Scan(&userID)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		userID = newID("usr")
+		_, err = tx.Exec(ctx, `
+			INSERT INTO users (id, email, password_hash, name, email_verified, created_at, updated_at)
+			VALUES ($1, $2, $3, $4, TRUE, $5, $5)`,
+			userID, email, hash, "Demo User", now,
+		)
+		if err != nil {
+			return err
+		}
+	case err != nil:
+		return err
+	}
+
+	_, err = tx.Exec(ctx, `
+		INSERT INTO org_members (id, organization_id, user_id, role, joined_at)
+		SELECT $1, $2, $3, $4, $5
+		WHERE NOT EXISTS (
+			SELECT 1 FROM org_members WHERE organization_id = $2 AND user_id = $3
+		)`,
+		newID("mem"), orgID, userID, RoleAdmin, now,
+	)
+	if err != nil {
+		return err
+	}
+
+	_, err = tx.Exec(ctx, `
+		INSERT INTO projects (id, organization_id, name, created_at)
+		SELECT $1, $2, $3, $4
+		WHERE NOT EXISTS (SELECT 1 FROM projects WHERE organization_id = $2)`,
+		newID("proj"), orgID, "Demo Project", now,
+	)
+	if err != nil {
+		return err
+	}
+
+	return tx.Commit(ctx)
+}
+
 // GetUser returns a user by ID.
 func (s *UserService) GetUser(ctx context.Context, userID string) (*User, error) {
 	var u User

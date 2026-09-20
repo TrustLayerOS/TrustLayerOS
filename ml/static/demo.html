@@ -76,6 +76,30 @@
     .warn { color: var(--warn); }
     .bad { color: var(--bad); }
     .reasons { color: var(--muted); font-size: 0.8rem; line-height: 1.45; }
+    .sink {
+      margin-top: 12px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 10px 12px;
+      background: #101118;
+      font-size: 0.82rem;
+    }
+    .sink.ok { border-color: #1f5b41; background: #0f1a16; }
+    .sink.down { border-color: #6b2b2b; background: #1a1111; }
+    .sink .headline { font-weight: 650; }
+    .sink.ok .headline { color: var(--good); }
+    .sink.down .headline { color: var(--bad); }
+    .sink .detail { color: var(--muted); margin-top: 4px; }
+    .sink input {
+      width: 100%;
+      margin-top: 8px;
+      background: #0b0c10;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 7px 9px;
+      color: var(--text);
+      font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
     .log {
       margin-top: 16px;
       background: #0e0f14;
@@ -113,6 +137,15 @@
           <button id="btnS4" class="ghost">4 · Empty bot</button>
         </div>
         <div class="status" id="hw">Checking models…</div>
+        <div class="sink" id="sink">
+          <div class="headline" id="sinkHead">Checking the API…</div>
+          <div class="detail" id="sinkDetail">Scene runs are recorded against the org that owns this API key.</div>
+          <input id="apiKey" spellcheck="false" placeholder="tl_public_…" />
+          <div class="btns" style="margin-top:8px">
+            <button id="btnKey" class="ghost">Use this key</button>
+            <button id="btnKeyReset" class="ghost">Reset to demo org</button>
+          </div>
+        </div>
       </div>
       <div class="card scores">
         <div class="score">
@@ -149,10 +182,20 @@
     const btnLive = document.getElementById("btnLive");
     const btnVoice = document.getElementById("btnVoice");
     const consentEl = document.getElementById("consent");
-    const API = "http://127.0.0.1:8080";
+    const params = new URLSearchParams(location.search);
+    const API = params.get("api") || "http://127.0.0.1:8080";
     const DEMO_KEY = "tl_public_demodemo12DEADBEEF00000001";
+    const KEY_STORE = "tl_demo_api_key";
+    const sinkEl = document.getElementById("sink");
+    const sinkHead = document.getElementById("sinkHead");
+    const sinkDetail = document.getElementById("sinkDetail");
+    const keyInput = document.getElementById("apiKey");
     let stream = null;
     let audioCtx = null;
+    let apiKey = params.get("key") || localStorage.getItem(KEY_STORE) || DEMO_KEY;
+    let apiReady = false;
+    let loggedOrg = "";
+    let lastVoiceWav = "";
 
     function requireConsent() {
       if (!consentEl.checked) {
@@ -185,6 +228,55 @@
       }
     }
 
+    // Scenes are only allowed to run when the API can record them — a scene that
+    // scores well but never reaches the dashboard is worse than no scene at all.
+    // "Run all tests" is scene 1, so it is gated too. The bare detector buttons
+    // are not — they never touch the API.
+    function syncSceneButtons() {
+      const hasCam = !!stream;
+      btnAll.disabled = !apiReady || !hasCam;
+      document.getElementById("btnS1").disabled = !apiReady || !hasCam;
+      document.getElementById("btnS2").disabled = !apiReady || !hasCam;
+      document.getElementById("btnS3").disabled = !apiReady;
+      document.getElementById("btnS4").disabled = !apiReady;
+    }
+
+    function paintSink() {
+      const masked = apiKey.slice(0, 18) + "…";
+      if (apiReady) {
+        sinkEl.className = "sink ok";
+        sinkHead.textContent = "Logging to the dashboard" + (loggedOrg ? ` · ${loggedOrg}` : "");
+        sinkDetail.textContent = `${API} · key ${masked}. Open the dashboard Sessions page to see each run.`;
+      } else {
+        sinkEl.className = "sink down";
+        sinkHead.textContent = "Not logging — scenes disabled";
+        sinkDetail.textContent = `${API} did not accept key ${masked}. Run "docker compose up" in TrustLayerOS, or paste a public key from the dashboard Settings page.`;
+      }
+      syncSceneButtons();
+    }
+
+    // Validates reachability and the key in one call: /v1/sessions is org-scoped,
+    // so a 200 means this key maps to an org the API will write against.
+    async function checkSink() {
+      keyInput.value = apiKey;
+      try {
+        const r = await fetch(API + "/v1/sessions?limit=1", {
+          headers: { Authorization: "Bearer " + apiKey },
+        });
+        if (!r.ok) throw new Error("api " + r.status);
+        const j = await r.json();
+        const rows = j.sessions || j.data || [];
+        loggedOrg = (rows[0] && rows[0].organization_id) || loggedOrg;
+        apiReady = true;
+        log("API ready at " + API + (loggedOrg ? " (org " + loggedOrg + ")" : ""));
+      } catch (e) {
+        apiReady = false;
+        loggedOrg = "";
+        log("API not usable: " + e);
+      }
+      paintSink();
+    }
+
     async function startCam() {
       stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: "user", width: 640, height: 480 },
@@ -192,8 +284,8 @@
       });
       preview.srcObject = stream;
       audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      btnAll.disabled = btnLive.disabled = btnVoice.disabled = false;
-      document.getElementById("btnS1").disabled = document.getElementById("btnS2").disabled = false;
+      btnLive.disabled = btnVoice.disabled = false;
+      syncSceneButtons();
       promptEl.textContent = "Camera live. Sit in good light, face the camera.";
       log("Camera started");
     }
@@ -314,6 +406,36 @@
       return { pcm: Array.from(out), sampleRate: audioCtx.sampleRate };
     }
 
+    // The API scores voice from a base64 WAV, so the raw float PCM is resampled to
+    // 16 kHz (what the model wants anyway) and packed into a 16-bit WAV container.
+    function pcmToWavB64(pcm, sampleRate, targetRate = 16000) {
+      const ratio = sampleRate / targetRate;
+      const n = Math.max(1, Math.floor(pcm.length / ratio));
+      const buf = new ArrayBuffer(44 + n * 2);
+      const view = new DataView(buf);
+      const ascii = (off, s) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
+      ascii(0, "RIFF");
+      view.setUint32(4, 36 + n * 2, true);
+      ascii(8, "WAVEfmt ");
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, 1, true);
+      view.setUint32(24, targetRate, true);
+      view.setUint32(28, targetRate * 2, true);
+      view.setUint16(32, 2, true);
+      view.setUint16(34, 16, true);
+      ascii(36, "data");
+      view.setUint32(40, n * 2, true);
+      for (let i = 0; i < n; i++) {
+        const s = Math.max(-1, Math.min(1, pcm[Math.floor(i * ratio)] || 0));
+        view.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+      }
+      const bytes = new Uint8Array(buf);
+      let bin = "";
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      return btoa(bin);
+    }
+
     async function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
 
     async function runLiveness() {
@@ -375,6 +497,7 @@
       promptEl.textContent = "Speak normally for about 2 seconds…";
       log("Recording voice");
       const { pcm, sampleRate } = await recordPcm(2000);
+      lastVoiceWav = pcmToWavB64(pcm, sampleRate);
       const r = await fetch("/ml/voice", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -430,35 +553,43 @@
     }
 
     async function apiEvaluate(extraEvents, scene) {
-      const headers = { "Content-Type": "application/json", Authorization: "Bearer " + DEMO_KEY };
-      try {
-        const s = await fetch(API + "/v1/sessions", {
-          method: "POST", headers,
-          body: JSON.stringify({ type: "interview", modules: ["interview", "deepfake", "bot"], metadata: { scene } }),
-        });
-        if (!s.ok) throw new Error("api " + s.status);
-        const sess = await s.json();
-        for (const ev of extraEvents) {
-          await fetch(API + "/v1/events", {
-            method: "POST",
-            headers: { ...headers, "X-TrustLayer-Nonce": "n_" + Date.now() + "_" + Math.random() },
-            body: JSON.stringify({ session_id: sess.id, type: ev.type, data: { ...ev.data, consent: true } }),
-          });
+      if (!apiReady) {
+        await checkSink();
+        if (!apiReady) {
+          promptEl.textContent = "API is not logging — scene aborted.";
+          throw new Error("api_unavailable: refusing to run a scene that would not be recorded");
         }
-        const evr = await fetch(API + "/v1/evaluate", {
-          method: "POST", headers,
-          body: JSON.stringify({ session_id: sess.id, modules: ["interview", "deepfake", "bot"] }),
-        });
-        return await evr.json();
-      } catch (e) {
-        log("API evaluate fallback: " + e);
-        const r = await fetch("/ml/evaluate", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ extra_events: extraEvents, scene, passed_client: true }),
-        });
-        return await r.json();
       }
+      const headers = { "Content-Type": "application/json", Authorization: "Bearer " + apiKey };
+      const s = await fetch(API + "/v1/sessions", {
+        method: "POST", headers,
+        body: JSON.stringify({ type: "interview", modules: ["interview", "deepfake", "bot"], metadata: { scene } }),
+      });
+      if (!s.ok) {
+        apiReady = false;
+        paintSink();
+        throw new Error("create session failed: api " + s.status);
+      }
+      const sess = await s.json();
+      if (sess.organization_id && sess.organization_id !== loggedOrg) {
+        loggedOrg = sess.organization_id;
+        paintSink();
+      }
+      for (const ev of extraEvents) {
+        const er = await fetch(API + "/v1/events", {
+          method: "POST",
+          headers: { ...headers, "X-TrustLayer-Nonce": "n_" + Date.now() + "_" + Math.random() },
+          body: JSON.stringify({ session_id: sess.id, type: ev.type, data: { ...ev.data, consent: true } }),
+        });
+        if (!er.ok) throw new Error(`event ${ev.type} rejected: api ${er.status}`);
+      }
+      const evr = await fetch(API + "/v1/evaluate", {
+        method: "POST", headers,
+        body: JSON.stringify({ session_id: sess.id, modules: ["interview", "deepfake", "bot"] }),
+      });
+      if (!evr.ok) throw new Error("evaluate failed: api " + evr.status);
+      log(`scene "${scene}" logged as session ${sess.id}`);
+      return await evr.json();
     }
 
     function paintEvaluate(j) {
@@ -472,12 +603,16 @@
     async function sceneLive() {
       requireConsent();
       await runAll();
-      const ev = await apiEvaluate([
+      const events = [
         { type: "liveness_challenge_passed", data: { challenge: "blink", passed_client: true } },
         { type: "face_frame", data: { image_b64: grabJpeg() } },
         { type: "mouse_activity", data: {} },
         { type: "typing_pattern", data: {} },
-      ], "live");
+      ];
+      if (lastVoiceWav) {
+        events.push({ type: "voice_liveness", data: { audio_b64: lastVoiceWav } });
+      }
+      const ev = await apiEvaluate(events, "live");
       paintEvaluate(ev);
     }
     async function sceneReplay() {
@@ -515,7 +650,25 @@
     document.getElementById("btnS2").onclick = () => sceneReplay().catch((e) => log(String(e)));
     document.getElementById("btnS3").onclick = () => sceneSwitch().catch((e) => log(String(e)));
     document.getElementById("btnS4").onclick = () => sceneBot().catch((e) => log(String(e)));
+
+    document.getElementById("btnKey").onclick = () => {
+      const k = keyInput.value.trim();
+      if (!k) return;
+      apiKey = k;
+      loggedOrg = "";
+      localStorage.setItem(KEY_STORE, k);
+      checkSink();
+    };
+    document.getElementById("btnKeyReset").onclick = () => {
+      apiKey = DEMO_KEY;
+      loggedOrg = "";
+      localStorage.removeItem(KEY_STORE);
+      checkSink();
+    };
+
+    syncSceneButtons();
     health();
+    checkSink();
   </script>
 </body>
 </html>

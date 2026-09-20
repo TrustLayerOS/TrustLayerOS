@@ -97,8 +97,18 @@ func main() {
 	moduleRunner  := modules.NewRunner(cfg.MLServiceURL)
 	evaluator     := evaluate.New(trustScorer, riskScorer, policyEngine, reputationSvc, moduleRunner)
 
-	if err := apiKeySvc.EnsureDemoKeys(ctx, "org_dev", cfg.DemoPublicKey, cfg.DemoSecretKey, cfg.IsDevelopment()); err != nil {
+	if err := apiKeySvc.EnsureDemoKeys(ctx, cfg.DemoOrgID, cfg.DemoPublicKey, cfg.DemoSecretKey, cfg.IsDevelopment()); err != nil {
 		logger.Warn("seeding demo api keys", zap.Error(err))
+	}
+
+	if err := userSvc.EnsureDemoUser(ctx, cfg.DemoOrgID, "Demo Org", cfg.DemoUserEmail, cfg.DemoUserPassword, cfg.IsDevelopment()); err != nil {
+		logger.Warn("seeding demo console login", zap.Error(err))
+	} else if cfg.IsDevelopment() {
+		logger.Info("demo login ready",
+			zap.String("org", cfg.DemoOrgID),
+			zap.String("email", cfg.DemoUserEmail),
+			zap.String("dashboard", cfg.DashboardURL),
+		)
 	}
 
 	if err := modelsSvc.EnsureDefaults(ctx); err != nil {

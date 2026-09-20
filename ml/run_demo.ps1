@@ -23,6 +23,12 @@ Write-Host ""
 Write-Host "Starting ML service on http://127.0.0.1:8001/demo"
 Write-Host "Leave this window open. Ctrl+C to stop."
 Write-Host ""
+Write-Host "Scene runs are logged only when the API is up:"
+Write-Host "  docker compose up --build   (from the TrustLayerOS root)"
+Write-Host "Then sign in to http://localhost:3000 as demo@trustlayer.local / trustlayer-demo"
+Write-Host "to see each run under Sessions. To log into a different org, paste that org's"
+Write-Host "public key into the demo page, or open /demo?key=tl_public_..."
+Write-Host ""
 
 Start-Process "http://127.0.0.1:8001/demo"
 & $py -m uvicorn main:app --host 127.0.0.1 --port 8001
