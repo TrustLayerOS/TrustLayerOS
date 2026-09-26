@@ -1,5 +1,6 @@
 {
   "version": "calibrated-v0.1.0",
+  "label_source": "synthetic_fixtures",
   "note": "Supervised v0 on synthetic fixtures. Sequence head is used only when a capped mouse or key sequence is present.",
   "features": {
     "bot": [

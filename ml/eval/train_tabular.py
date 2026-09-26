@@ -11,16 +11,41 @@ from __future__ import annotations
 
 import json
 import math
+import sys
 from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 FIX = ROOT / "fixtures"
 GO_CAL = ROOT.parents[1] / "internal" / "calibration"
+REAL = ROOT.parents[1] / "data" / "behavior"
+BEHAVIOR_CLASSES = ("live_human", "bot", "fraud", "anomaly")
+MIN_PER_CLASS = 50
 
 
 def sigmoid(z: float) -> float:
     return 1.0 / (1.0 + math.exp(-max(-30, min(30, z))))
+
+
+def behavior_counts() -> dict[str, int]:
+    found = {}
+    for name in BEHAVIOR_CLASSES:
+        folder = REAL / name
+        found[name] = len(list(folder.glob("*.json"))) if folder.is_dir() else 0
+    return found
+
+
+def behavior_ready(found: dict[str, int] | None = None) -> bool:
+    found = behavior_counts() if found is None else found
+    return all(found.get(name, 0) >= MIN_PER_CLASS for name in BEHAVIOR_CLASSES)
+
+
+def load_real() -> list[dict]:
+    rows = []
+    for name in BEHAVIOR_CLASSES:
+        for path in sorted((REAL / name).glob("*.json")):
+            rows.append(json.loads(path.read_text(encoding="utf-8")))
+    return rows
 
 
 def load_train() -> list[dict]:
@@ -35,16 +60,26 @@ def load_train() -> list[dict]:
     return rows
 
 
-# Reuse feature extractors from run_eval
-from run_eval import (  # noqa: E402
-    BOT_FEATURES,
-    SEQ_FEATURES,
-    anomaly_vec,
-    bot_vec,
-    fraud_vec,
-    has_sequence,
-    sequence_vec,
-)
+try:
+    from run_eval import (  # noqa: E402
+        BOT_FEATURES,
+        SEQ_FEATURES,
+        anomaly_vec,
+        bot_vec,
+        fraud_vec,
+        has_sequence,
+        sequence_vec,
+    )
+except ImportError:  # imported as eval.train_tabular
+    from eval.run_eval import (  # noqa: E402
+        BOT_FEATURES,
+        SEQ_FEATURES,
+        anomaly_vec,
+        bot_vec,
+        fraud_vec,
+        has_sequence,
+        sequence_vec,
+    )
 
 
 def fit_logistic(X: list[list[float]], y: list[int], lr: float = 0.15, epochs: int = 400) -> tuple[float, list[float]]:
@@ -72,7 +107,17 @@ def fit_logistic(X: list[list[float]], y: list[int], lr: float = 0.15, epochs: i
 
 
 def main() -> None:
-    rows = load_train()
+    use_real = "--real" in sys.argv
+    label_source = "synthetic_fixtures"
+    if use_real:
+        found = behavior_counts()
+        if not behavior_ready(found):
+            print(f"real behavior labels short {found}; leaving tabular_weights.json unchanged")
+            return
+        rows = load_real()
+        label_source = "real_sessions"
+    else:
+        rows = load_train()
     if len(rows) < 50:
         raise SystemExit("Need fixtures — run generate_fixtures.py")
 
@@ -101,7 +146,11 @@ def main() -> None:
 
     weights = {
         "version": "calibrated-v0.1.0",
-        "note": "Supervised v0 on synthetic fixtures. Sequence head is used only when a capped mouse or key sequence is present.",
+        "label_source": label_source,
+        "note": (
+            "Sequence head is used only when a capped mouse or key sequence is present. "
+            f"label_source={label_source}."
+        ),
         "features": {
             "bot": BOT_FEATURES,
             "fraud": fraud_names,
@@ -123,9 +172,11 @@ def main() -> None:
     th = json.loads(th_path.read_text(encoding="utf-8"))
     th["calibrated"] = True
     th["calibrated_on"] = date.today().isoformat()
-    th["n_samples"] = len(rows) + int(len(rows) * 0.25)  # train + approx holdout size note
-    # More accurately count all fixtures
-    total = sum(1 for _ in FIX.rglob("*.json") if _.name != "manifest.json")
+    th["label_source"] = label_source
+    if label_source == "real_sessions":
+        total = len(rows)
+    else:
+        total = sum(1 for _ in FIX.rglob("*.json") if _.name != "manifest.json")
     th["n_samples"] = total
     th["version"] = "calibrated-v0.1.0"
     th_path.write_text(json.dumps(th, indent=2), encoding="utf-8")

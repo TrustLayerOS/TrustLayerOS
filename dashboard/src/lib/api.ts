@@ -555,6 +555,7 @@ export interface HumanMapMeta {
   n_samples: number;
   n_holdout: number;
   holdout_accuracy: number;
+  label_source?: string;
 }
 
 export interface ReviewGate {

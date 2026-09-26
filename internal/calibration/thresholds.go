@@ -81,6 +81,7 @@ type HumanCalibration struct {
 	NSamples        int       `json:"n_samples"`
 	NHoldout        int       `json:"n_holdout"`
 	HoldoutAccuracy float64   `json:"holdout_accuracy"`
+	LabelSource     string    `json:"label_source,omitempty"`
 	FeatureNames    []string  `json:"feature_names"`
 	Bias            float64   `json:"bias"`
 	Coef            []float64 `json:"coef"`

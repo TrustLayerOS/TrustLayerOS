@@ -118,11 +118,13 @@ type VoiceRequest struct {
 }
 
 type VoiceResponse struct {
-	CloneProbability    float64  `json:"clone_probability"`
-	LivenessProbability float64  `json:"liveness_probability"`
-	Confidence          float64  `json:"confidence"`
-	Reasons             []string `json:"reasons"`
-	Implementation      string   `json:"implementation"`
+	CloneProbability    float64   `json:"clone_probability"`
+	LivenessProbability float64   `json:"liveness_probability"`
+	Confidence          float64   `json:"confidence"`
+	Reasons             []string  `json:"reasons"`
+	Implementation      string    `json:"implementation"`
+	SpeakerEmbedding    []float64 `json:"speaker_embedding,omitempty"`
+	SpeakerImpl         string    `json:"speaker_impl,omitempty"`
 }
 
 func (c *Client) enabled() bool {

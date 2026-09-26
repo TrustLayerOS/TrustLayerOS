@@ -9,14 +9,15 @@ The map is not proof of personhood.
 from __future__ import annotations
 
 import json
+import sys
 from datetime import date
 from pathlib import Path
 
 import numpy as np
 
-from generate_fixtures import BUILDERS, CLASSES
-
 OUT = Path(__file__).resolve().parents[2] / "internal" / "calibration" / "human_map.json"
+REAL = Path(__file__).resolve().parents[1] / "data" / "human"
+MIN_PER_CLASS = 50
 RNG = np.random.default_rng(42)
 
 
@@ -77,12 +78,49 @@ def fit(x: np.ndarray, y: np.ndarray) -> tuple[float, np.ndarray]:
     return b, w
 
 
+def real_counts() -> dict[str, int]:
+    found = {}
+    for name in ("live", "not"):
+        folder = REAL / name
+        found[name] = len(list(folder.glob("*.json"))) if folder.is_dir() else 0
+    return found
+
+
+def real_ready(found: dict[str, int] | None = None) -> bool:
+    found = real_counts() if found is None else found
+    return all(found.get(name, 0) >= MIN_PER_CLASS for name in ("live", "not"))
+
+
+def load_real_rows() -> list[tuple[str, list[float], int]]:
+    rows = []
+    for name, label in (("live", 1), ("not", 0)):
+        for path in sorted((REAL / name).glob("*.json")):
+            doc = json.loads(path.read_text(encoding="utf-8"))
+            rows.append((name, features(doc.get("events") or []), label))
+    return rows
+
+
 def main() -> None:
+    use_real = "--real" in sys.argv
+    if use_real:
+        found = real_counts()
+        if not real_ready(found):
+            print(f"real human labels short {found}; leaving human_map.json unchanged")
+            return
+        _write(load_real_rows(), "real_sessions")
+        return
+    try:
+        from generate_fixtures import BUILDERS, CLASSES
+    except ImportError:
+        from eval.generate_fixtures import BUILDERS, CLASSES
     rows: list[tuple[str, list[float], int]] = []
     for cls, n in CLASSES.items():
-        for i in range(n):
+        for _ in range(n):
             rows.append((cls, features(BUILDERS[cls]()), 1 if cls == "live_human" else 0))
+    _write(rows, "synthetic_fixtures")
 
+
+def _write(rows: list[tuple[str, list[float], int]], label_source: str) -> None:
     train_x, train_y, hold_x, hold_y = [], [], [], []
     by_class: dict[str, list[tuple[list[float], int]]] = {}
     for cls, feat, label in rows:
@@ -114,13 +152,14 @@ def main() -> None:
         "source": "calibrated_map",
         "note": (
             f"Logistic map of bot_human, identity, and 1-deepfake onto live vs not. "
-            f"Fitted on {len(train_y)} synthetic fixture sessions, hold-out accuracy {acc:.2f} on {len(hold_y)}. "
-            "Not proof of personhood. Replace with real clips before a production claim."
+            f"Fitted on {len(train_y)} {label_source} sessions, hold-out accuracy {acc:.2f} on {len(hold_y)}. "
+            "Not proof of personhood."
         ),
         "calibrated_on": date.today().isoformat(),
         "n_samples": int(len(train_y)),
         "n_holdout": int(len(hold_y)),
         "holdout_accuracy": round(acc, 4),
+        "label_source": label_source,
         "feature_names": ["bot_human", "identity", "real_media"],
         "bias": round(float(bias), 6),
         "coef": [round(float(c), 6) for c in coef],

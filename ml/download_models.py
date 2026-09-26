@@ -135,6 +135,16 @@ def main() -> int:
                 dest.unlink()
 
     print()
+    for name, hint in (
+        ("speaker_ecapa.onnx", "speaker_match stays spectral-speaker-v0"),
+        ("face_embed.onnx", "face_match stays crop-grid-0.1"),
+    ):
+        dest = MODELS_DIR / name
+        if dest.exists() and dest.stat().st_size > 0:
+            print(f"[optional] {name} present")
+        else:
+            print(f"[optional] {name} absent; {hint}")
+    print()
     if failed:
         print("Missing (demo will fall back to forensics for these):")
         for name in failed:

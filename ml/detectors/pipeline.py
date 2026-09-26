@@ -13,6 +13,7 @@ from .liveness import score_liveness
 from .liveness_onnx import LivenessONNX
 from .media import decode_audio, decode_image_b64, resample_mono, rgb_to_bgr
 from .runtime import provider_label
+from .speaker_onnx import SpeakerONNX
 from .voice import score_voice
 from .voice_onnx import VoiceONNX
 
@@ -32,6 +33,7 @@ class MediaPipeline:
         self.deepfake = _safe("deepfake", DeepfakeONNX)
         self.liveness = _safe("liveness", LivenessONNX)
         self.voice = _safe("voice", VoiceONNX)
+        self.speaker = _safe("speaker", SpeakerONNX)
         self.provider = provider_label()
         logger.info(
             "media pipeline provider=%s face=%s deepfake=%s liveness=%s voice=%s",
@@ -254,12 +256,25 @@ class MediaPipeline:
             reasons_m = list(reasons_m) + ["voice_model_missing"]
         reasons = _unique(list(reasons_f) + list(reasons_m) + phone_reasons)
         model_ran = self.voice.ready and audio is not None and "voice_onnx_fallback" not in reasons and "voice_model_missing" not in reasons
+        speaker_embedding = None
+        speaker_impl = ""
+        speaker = getattr(self, "speaker", None)
+        if speaker is not None and getattr(speaker, "ready", False) and audio is not None:
+            try:
+                speaker_embedding = speaker.embed(audio)
+                if speaker_embedding:
+                    speaker_impl = "onnx-speaker"
+                    reasons = _unique(reasons + ["onnx-speaker"])
+            except Exception as exc:
+                logger.warning("speaker onnx failed, spectral embedding stays: %s", exc)
         return {
             "clone_probability": round(float(clone), 4),
             "liveness_probability": round(float(live), 4),
             "confidence": round(float(conf), 3),
             "reasons": reasons,
             "implementation": "onnx-voice" if model_ran else "heuristic-spectral",
+            "speaker_embedding": speaker_embedding or [],
+            "speaker_impl": speaker_impl,
         }
 
 

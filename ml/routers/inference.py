@@ -167,6 +167,8 @@ class VoiceResponse(BaseModel):
     confidence: float
     reasons: list[str]
     implementation: str = "forensics-0.1.0"
+    speaker_embedding: list[float] = Field(default_factory=list)
+    speaker_impl: str = ""
 
 
 # ─── Endpoints ────────────────────────────────────────────────────────────────
@@ -249,6 +251,8 @@ async def detect_voice(req: VoiceRequest) -> VoiceResponse:
         confidence=out["confidence"],
         reasons=out["reasons"],
         implementation=out["implementation"],
+        speaker_embedding=out.get("speaker_embedding") or [],
+        speaker_impl=out.get("speaker_impl") or "",
     )
 
 

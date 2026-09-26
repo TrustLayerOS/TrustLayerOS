@@ -173,9 +173,11 @@ export default function ModelsPage() {
           </p>
           {humanMap && (
             <p className="text-xs text-muted">
-              human_probability map {humanMap.version}: fitted on {humanMap.n_samples} synthetic
-              sessions ({humanMap.calibrated_on}), hold-out {humanMap.n_holdout} · accuracy{" "}
-              {(humanMap.holdout_accuracy * 100).toFixed(0)}%. Not proof of personhood.
+              human_probability map {humanMap.version}: fitted on {humanMap.n_samples}{" "}
+              {humanMap.label_source ?? "synthetic_fixtures"} sessions ({humanMap.calibrated_on}),
+              hold-out {humanMap.n_holdout} · accuracy {(humanMap.holdout_accuracy * 100).toFixed(0)}
+              %. Not proof of personhood. A real refit runs only after ml/data/human has 50 live and
+              50 not-live sessions.
             </p>
           )}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">

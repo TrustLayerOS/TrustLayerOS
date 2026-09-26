@@ -6,6 +6,7 @@
   "n_samples": 240,
   "n_holdout": 60,
   "holdout_accuracy": 1.0,
+  "label_source": "synthetic_fixtures",
   "feature_names": [
     "bot_human",
     "identity",

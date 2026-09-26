@@ -235,7 +235,7 @@ func (h *EventHandler) scoreMedia(c *gin.Context, event *domain.Event) {
 			event.Data["replay_risk"] = resp.ReplayRisk
 			scored = true
 		}
-	case domain.EventTypeVoiceLiveness, domain.EventTypeVoiceCloneRisk:
+	case domain.EventTypeVoiceLiveness, domain.EventTypeVoiceCloneRisk, domain.EventTypeSpeakerReference:
 		pcm := eventdata.Floats(event.Data["audio_pcm"])
 		sr := 0
 		if n, ok := eventdata.Float(event.Data["sample_rate"]); ok {
@@ -244,9 +244,15 @@ func (h *EventHandler) scoreMedia(c *gin.Context, event *domain.Event) {
 		if resp, err := h.ml.Voice(ctx, mlclient.VoiceRequest{
 			SessionID: event.SessionID, AudioB64: wav, AudioFeatures: feats, AudioPCM: pcm, SampleRate: sr,
 		}); err == nil && resp != nil {
-			event.Data["clone_probability"] = resp.CloneProbability
-			event.Data["voice_liveness"] = resp.LivenessProbability
-			scored = true
+			if event.Type != domain.EventTypeSpeakerReference {
+				event.Data["clone_probability"] = resp.CloneProbability
+				event.Data["voice_liveness"] = resp.LivenessProbability
+				scored = true
+			}
+			if len(resp.SpeakerEmbedding) >= 8 {
+				event.Data["speaker_embedding"] = resp.SpeakerEmbedding
+				event.Data["speaker_impl"] = resp.SpeakerImpl
+			}
 		}
 	}
 	if scored {
