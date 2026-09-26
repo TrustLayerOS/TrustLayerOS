@@ -13,6 +13,9 @@ var thresholdsJSON []byte
 //go:embed tabular_weights.json
 var tabularWeightsJSON []byte
 
+//go:embed human_map.json
+var humanMapJSON []byte
+
 // Thresholds is the single allow / verify / block contract for demo + policy.
 type Thresholds struct {
 	Version              string  `json:"version"`
@@ -44,11 +47,13 @@ var (
 	once       sync.Once
 	thresholds Thresholds
 	weights    TabularWeights
+	humanMap   HumanCalibration
 )
 
 func load() {
 	_ = json.Unmarshal(thresholdsJSON, &thresholds)
 	_ = json.Unmarshal(tabularWeightsJSON, &weights)
+	_ = json.Unmarshal(humanMapJSON, &humanMap)
 	if thresholds.MinSamplesForProd == 0 {
 		thresholds.MinSamplesForProd = 50
 	}
@@ -66,10 +71,49 @@ func Weights() TabularWeights {
 	return weights
 }
 
+// HumanCalibration is the live-vs-not logistic fit. Empty coef means the linear blend is used.
+type HumanCalibration struct {
+	Version         string    `json:"version"`
+	Source          string    `json:"source"`
+	Note            string    `json:"note"`
+	CalibratedOn    string    `json:"calibrated_on"`
+	NSamples        int       `json:"n_samples"`
+	NHoldout        int       `json:"n_holdout"`
+	HoldoutAccuracy float64   `json:"holdout_accuracy"`
+	FeatureNames    []string  `json:"feature_names"`
+	Bias            float64   `json:"bias"`
+	Coef            []float64 `json:"coef"`
+}
+
+func HumanMap() HumanCalibration {
+	once.Do(load)
+	return humanMap
+}
+
+// ApplyHuman maps the three evaluate inputs through the fitted logistic map.
+func ApplyHuman(botHuman, identity, realMedia float64) (float64, bool) {
+	m := HumanMap()
+	if len(m.Coef) != 3 {
+		return 0, false
+	}
+	z := m.Bias + m.Coef[0]*botHuman + m.Coef[1]*identity + m.Coef[2]*realMedia
+	return sigmoid(z), true
+}
+
 // Provenance documents every top-level evaluate field.
 func Provenance() []FieldProvenance {
+	m := HumanMap()
+	note := "Logistic map of bot_human, identity, and 1−deepfake. Not proof of personhood."
+	if m.NSamples > 0 {
+		note = m.Note
+	}
+	source := "calibrated_map"
+	if len(m.Coef) != 3 {
+		source = "blend"
+		note = "0.40·bot_inverse + 0.35·interview_identity + 0.25·(1−deepfake); not a personhood model"
+	}
 	return []FieldProvenance{
-		{Field: "human_probability", Source: "blend", Note: "0.40·bot_inverse + 0.35·interview_identity + 0.25·(1−deepfake); not a personhood model"},
+		{Field: "human_probability", Source: source, Note: note},
 		{Field: "deepfake_risk", Source: "onnx", Note: "ONNX deepfake/liveness/voice blend; uncalibrated until calibrated=true"},
 		{Field: "integrity_score", Source: "rule", Note: "Interview module rule engine (window-switch, AI assist, liveness)"},
 		{Field: "recommendation", Source: "rule", Note: "Policy engine using Thresholds"},
@@ -90,10 +134,10 @@ func CanClaimProduction(t Thresholds) bool {
 
 // TabularWeights are logistic-regression coefficients for bot/fraud/anomaly.
 type TabularWeights struct {
-	Version string            `json:"version"`
-	Bot     LogisticModel     `json:"bot"`
-	Fraud   LogisticModel     `json:"fraud"`
-	Anomaly LogisticModel     `json:"anomaly"`
+	Version  string              `json:"version"`
+	Bot      LogisticModel       `json:"bot"`
+	Fraud    LogisticModel       `json:"fraud"`
+	Anomaly  LogisticModel       `json:"anomaly"`
 	Features map[string][]string `json:"features"`
 }
 

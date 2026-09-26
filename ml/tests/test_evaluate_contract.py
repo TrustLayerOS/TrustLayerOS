@@ -31,6 +31,25 @@ def test_liveness_motion_match_passes():
     assert "challenge_motion_ok" in reasons
 
 
+def test_liveness_single_frame_fails():
+    _, passed, _, reasons = score_liveness(
+        "blink",
+        {"blink_delta": 0.05, "temporal_energy": 0.05, "frame_count": 1, "path_energy": 0.0},
+        [0.4] * 32,
+        True,
+    )
+    assert passed is False
+    assert "single_frame_replay" in reasons
+
+
+def test_face_match_without_images_omits_similarity():
+    from detectors.face_match import _empty
+
+    out = _empty(["no_face_frame"])
+    assert out["face_found"] is False
+    assert out["similarity"] is None
+
+
 def test_liveness_unknown_challenge():
     _, _, _, reasons = score_liveness("spin_around", {"temporal_energy": 0.05}, [], False)
     assert "unknown_challenge" in reasons or "challenge_required" in reasons

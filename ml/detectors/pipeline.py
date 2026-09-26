@@ -144,6 +144,21 @@ class MediaPipeline:
             challenge, motion, video_features, passed_client
         )
         rgb = decode_image_b64(image_b64)
+        face_found = False
+        if rgb is not None and self.face.ready:
+            box = self.face.detect(rgb_to_bgr(rgb))
+            face_found = box is not None
+            if not face_found:
+                reasons = list(reasons) + ["no_face"]
+                return {
+                    "liveness_score": 0.12,
+                    "passed": False,
+                    "replay_risk": round(float(max(replay, 0.72)), 4),
+                    "confidence": 0.7,
+                    "reasons": _unique(reasons),
+                    "implementation": self.implementation,
+                    "face_found": False,
+                }
         if rgb is not None and self.liveness.ready:
             bgr = rgb_to_bgr(rgb)
             box = self.face.detect(bgr)
@@ -185,6 +200,7 @@ class MediaPipeline:
             "confidence": 0.84 if self.liveness.ready else 0.6,
             "reasons": _unique(reasons),
             "implementation": self.implementation,
+            "face_found": face_found,
         }
 
     def score_voice(

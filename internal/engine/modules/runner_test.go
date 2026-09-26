@@ -118,8 +118,11 @@ func TestSecondShieldsRunOnEvaluate(t *testing.T) {
 	if b.Fraud == nil || b.Anomaly == nil || b.Spam == nil || b.Agent == nil || b.Bot == nil {
 		t.Fatalf("expected second shields, fraud=%v anomaly=%v spam=%v agent=%v bot=%v", b.Fraud, b.Anomaly, b.Spam, b.Agent, b.Bot)
 	}
-	if b.Fraud.FraudProbability < 0.2 {
-		t.Fatalf("device churn should raise fraud, got %v", b.Fraud.FraudProbability)
+	quiet := NewRunner("").Run(context.Background(), &domain.Session{Type: domain.SessionTypeTransaction}, []*domain.Event{
+		{Type: domain.EventTypeCustom, Data: map[string]interface{}{"message_content": "hello"}},
+	}, []string{"fraud"})
+	if quiet.Fraud == nil || b.Fraud.FraudProbability <= quiet.Fraud.FraudProbability {
+		t.Fatalf("device churn should raise fraud, got %v baseline %v", b.Fraud.FraudProbability, quiet.Fraud)
 	}
 	if !b.Spam.IsSpam && b.Spam.SpamProbability < 0.2 {
 		t.Fatalf("spam keywords should move spam score, got %+v", b.Spam)

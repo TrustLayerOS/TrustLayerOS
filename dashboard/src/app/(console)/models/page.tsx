@@ -79,6 +79,7 @@ export default function ModelsPage() {
 
   const models = data?.models ?? [];
   const thresholds = data?.thresholds;
+  const humanMap = data?.human_map;
   const metricEntries = Object.entries(
     (metrics?.models ?? {}) as Record<string, Record<string, unknown>>
   ).filter(([, m]) => typeof m.f1_score === "number");
@@ -153,6 +154,13 @@ export default function ModelsPage() {
             )}
           </div>
           <p className="text-xs text-muted">{thresholds.note}</p>
+          {humanMap && (
+            <p className="text-xs text-muted">
+              human_probability map {humanMap.version}: fitted on {humanMap.n_samples} synthetic
+              sessions ({humanMap.calibrated_on}), hold-out {humanMap.n_holdout} · accuracy{" "}
+              {(humanMap.holdout_accuracy * 100).toFixed(0)}%. Not proof of personhood.
+            </p>
+          )}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
             <div>
               <p className="text-muted">human allow / verify</p>

@@ -46,8 +46,9 @@ func (h *ModelsHandler) MetricsSummary(c *gin.Context) {
 // Thresholds GET /v1/models/thresholds — single allow/verify/block contract.
 func (h *ModelsHandler) Thresholds(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
-		"thresholds":       calibration.Get(),
-		"field_provenance": calibration.Provenance(),
+		"thresholds":           calibration.Get(),
+		"human_map":            calibration.HumanMap(),
+		"field_provenance":     calibration.Provenance(),
 		"can_claim_production": calibration.CanClaimProduction(calibration.Get()),
 	})
 }

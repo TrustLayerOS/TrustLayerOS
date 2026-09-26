@@ -89,6 +89,21 @@ type LivenessResponse struct {
 	ReplayRisk    float64  `json:"replay_risk"`
 	Confidence    float64  `json:"confidence"`
 	Reasons       []string `json:"reasons"`
+	FaceFound     bool     `json:"face_found"`
+}
+
+type FaceMatchRequest struct {
+	SessionID    string `json:"session_id"`
+	ReferenceB64 string `json:"reference_b64"`
+	ProbeB64     string `json:"probe_b64"`
+}
+
+type FaceMatchResponse struct {
+	FaceFound      bool     `json:"face_found"`
+	Similarity     *float64 `json:"similarity"`
+	Matched        *bool    `json:"matched"`
+	Reasons        []string `json:"reasons"`
+	Implementation string   `json:"implementation"`
 }
 
 type VoiceRequest struct {
@@ -121,6 +136,14 @@ func (c *Client) Deepfake(ctx context.Context, req DeepfakeRequest) (*DeepfakeRe
 func (c *Client) Liveness(ctx context.Context, req LivenessRequest) (*LivenessResponse, error) {
 	var out LivenessResponse
 	if err := c.post(ctx, "/ml/liveness", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *Client) FaceMatch(ctx context.Context, req FaceMatchRequest) (*FaceMatchResponse, error) {
+	var out FaceMatchResponse
+	if err := c.post(ctx, "/ml/face-match", req, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil

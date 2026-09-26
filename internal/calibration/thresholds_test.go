@@ -29,6 +29,30 @@ func TestTabularPredict(t *testing.T) {
 	}
 }
 
+func TestHumanMapIsNotTheLinearBlend(t *testing.T) {
+	m := HumanMap()
+	if m.NSamples < 50 {
+		t.Fatalf("human map missing samples: %+v", m)
+	}
+	p, ok := ApplyHuman(0.8, 0.8, 0.9)
+	if !ok || p <= 0 || p >= 1 {
+		t.Fatalf("map did not apply: p=%v ok=%v", p, ok)
+	}
+	blend := 0.8*0.40 + 0.8*0.35 + 0.9*0.25
+	if p == blend {
+		t.Fatalf("map collapsed to the old blend %v", blend)
+	}
+	found := false
+	for _, row := range Provenance() {
+		if row.Field == "human_probability" && row.Source == "calibrated_map" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("expected human_probability provenance source calibrated_map")
+	}
+}
+
 func TestProvenance(t *testing.T) {
 	if len(Provenance()) < 5 {
 		t.Fatal("expected provenance rows")

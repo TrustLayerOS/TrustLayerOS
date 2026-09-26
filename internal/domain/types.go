@@ -106,6 +106,7 @@ const (
 	EventTypeVoiceLiveness      EventType = "voice_liveness"
 	EventTypeVoiceCloneRisk     EventType = "voice_clone_risk"
 	EventTypePasskeyVerified    EventType = "passkey_verified"
+	EventTypeFaceReference      EventType = "face_reference"
 	EventTypeCustom             EventType = "custom"
 )
 
@@ -361,13 +362,15 @@ type BotResult struct {
 }
 
 type DeepfakeResult struct {
-	DeepfakeProbability float64  `json:"deepfake_probability"`
-	Confidence          float64  `json:"confidence"`
-	Status              string   `json:"status"` // likely_real, suspicious, likely_deepfake
-	ReplayRisk          float64  `json:"replay_risk,omitempty"`
-	VoiceCloneRisk      float64  `json:"voice_clone_risk,omitempty"`
-	LivenessPassed      *bool    `json:"liveness_passed,omitempty"`
-	Reasons             []string `json:"reasons,omitempty"`
+	DeepfakeProbability float64 `json:"deepfake_probability"`
+	Confidence          float64 `json:"confidence"`
+	Status              string  `json:"status"` // likely_real, suspicious, likely_deepfake
+	ReplayRisk          float64 `json:"replay_risk,omitempty"`
+	VoiceCloneRisk      float64 `json:"voice_clone_risk,omitempty"`
+	LivenessPassed      *bool   `json:"liveness_passed,omitempty"`
+	// FaceMatch is set only when the ML service compared a reference portrait to a live crop.
+	FaceMatch *float64 `json:"face_match,omitempty"`
+	Reasons   []string `json:"reasons,omitempty"`
 }
 
 type InterviewIntegrityResult struct {

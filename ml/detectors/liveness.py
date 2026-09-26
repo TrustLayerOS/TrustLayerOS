@@ -37,6 +37,21 @@ def score_liveness(
     if challenge and challenge not in CHALLENGES:
         reasons.append("unknown_challenge")
 
+    # A still photo has no path. Only enforce when the client reports a frame count.
+    frame_count = motion.get("frame_count")
+    if frame_count is not None and challenge in ("look_left", "look_right", "blink"):
+        try:
+            nframes = int(frame_count)
+        except (TypeError, ValueError):
+            nframes = 0
+        path = _f(motion.get("path_energy", 0.0))
+        if nframes < 3:
+            reasons.append("single_frame_replay")
+            return 0.12, False, round(max(replay, 0.7), 4), reasons
+        if path < 0.004:
+            reasons.append("static_frames")
+            return 0.12, False, round(max(replay, 0.66), 4), reasons
+
     lr = _f(motion.get("left_right_delta", motion.get("lr_delta")))
     blink = _f(motion.get("blink_delta", motion.get("eye_band_delta")))
     energy = _f(motion.get("temporal_energy", motion.get("motion_energy")))

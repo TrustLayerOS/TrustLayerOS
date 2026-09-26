@@ -5,6 +5,7 @@ import (
 	"math"
 	"strings"
 
+	"github.com/trustlayer/trustlayeros/internal/calibration"
 	"github.com/trustlayer/trustlayeros/internal/domain"
 	"github.com/trustlayer/trustlayeros/internal/mlclient"
 	"github.com/trustlayer/trustlayeros/internal/modules/agent"
@@ -197,7 +198,11 @@ func deriveHuman(b Bundle, events []*domain.Event) (human, confidence float64, r
 		reasons = append(reasons, "deepfake_module_skipped")
 	}
 
-	human = botHuman*0.40 + identity*0.35 + realMedia*0.25
+	if mapped, ok := calibration.ApplyHuman(botHuman, identity, realMedia); ok {
+		human = mapped
+	} else {
+		human = botHuman*0.40 + identity*0.35 + realMedia*0.25
+	}
 
 	livenessFailed := false
 	serverLivenessPassed := false
@@ -216,10 +221,16 @@ func deriveHuman(b Bundle, events []*domain.Event) (human, confidence float64, r
 			}
 		}
 	}
-	if livenessFailed {
+	if livenessFailed || contains(reasons, "no_face") || contains(reasons, "no_face_frame") || contains(reasons, "single_frame_replay") {
 		human = math.Min(human, 0.35)
-		if !contains(reasons, "liveness_failed") {
+		if livenessFailed && !contains(reasons, "liveness_failed") {
 			reasons = append(reasons, "liveness_failed")
+		}
+	}
+	if b.Deepfake != nil && b.Deepfake.FaceMatch != nil && *b.Deepfake.FaceMatch < 0.72 {
+		human = math.Min(human, 0.40)
+		if !contains(reasons, "face_mismatch") {
+			reasons = append(reasons, "face_mismatch")
 		}
 	}
 	if serverLivenessPassed && !contains(reasons, "liveness_passed") {

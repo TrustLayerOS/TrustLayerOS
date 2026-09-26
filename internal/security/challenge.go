@@ -51,13 +51,11 @@ func (c *ChallengeIssuer) Issue(ctx context.Context, sessionID string, count int
 		count = 3
 	}
 
+	actions := shuffledActions(count)
 	out := make([]LivenessChallenge, 0, count)
 	exp := time.Now().UTC().Add(challengeTTL)
 	for i := 0; i < count; i++ {
-		action := challengeActions[i%len(challengeActions)]
-		if n, err := rand.Int(rand.Reader, big.NewInt(int64(len(challengeActions)))); err == nil {
-			action = challengeActions[n.Int64()]
-		}
+		action := actions[i]
 		ch := LivenessChallenge{
 			ChallengeID: "lch_" + randomHex(16),
 			SessionID:   sessionID,
@@ -141,6 +139,23 @@ func (c *ChallengeIssuer) IssuePasskey(ctx context.Context, sessionID string) (*
 		return nil, fmt.Errorf("storing passkey challenge: %w", err)
 	}
 	return &ch, nil
+}
+
+// shuffledActions returns a random permutation so a replay cannot assume blink-then-left.
+func shuffledActions(count int) []string {
+	actions := append([]string{}, challengeActions...)
+	for i := len(actions) - 1; i > 0; i-- {
+		n, err := rand.Int(rand.Reader, big.NewInt(int64(i+1)))
+		if err != nil {
+			break
+		}
+		j := int(n.Int64())
+		actions[i], actions[j] = actions[j], actions[i]
+	}
+	if count > len(actions) {
+		count = len(actions)
+	}
+	return actions[:count]
 }
 
 func challengeKey(sessionID, challengeID string) string {

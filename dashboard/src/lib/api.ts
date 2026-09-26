@@ -510,11 +510,22 @@ export interface FieldProvenance {
   note: string;
 }
 
+export interface HumanMapMeta {
+  version: string;
+  source: string;
+  note: string;
+  calibrated_on: string;
+  n_samples: number;
+  n_holdout: number;
+  holdout_accuracy: number;
+}
+
 export interface ModelsResponse {
   models: ModelData[];
   ml_service_online: boolean;
   ml_service_url?: string;
   thresholds?: ThresholdTable;
+  human_map?: HumanMapMeta;
   field_provenance?: FieldProvenance[];
 }
 

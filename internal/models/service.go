@@ -46,10 +46,11 @@ type MetricsSummary struct {
 
 // StatusPayload includes registry + live ML service health.
 type StatusPayload struct {
-	Models          []Model                      `json:"models"`
-	MLServiceOnline bool                         `json:"ml_service_online"`
-	MLServiceURL    string                       `json:"ml_service_url,omitempty"`
-	Thresholds      calibration.Thresholds       `json:"thresholds"`
+	Models          []Model                       `json:"models"`
+	MLServiceOnline bool                          `json:"ml_service_online"`
+	MLServiceURL    string                        `json:"ml_service_url,omitempty"`
+	Thresholds      calibration.Thresholds        `json:"thresholds"`
+	HumanMap        calibration.HumanCalibration  `json:"human_map"`
 	FieldProvenance []calibration.FieldProvenance `json:"field_provenance"`
 }
 
@@ -159,7 +160,7 @@ func (s *Service) EnsureDefaults(ctx context.Context) error {
 
 	// Hold-out metrics from ml/eval (synthetic fixtures) — keep registry honest.
 	type metric struct {
-		name              string
+		name          string
 		p, r, f1, fpr float64
 	}
 	for _, m := range []metric{
@@ -288,6 +289,7 @@ func (s *Service) WithStatus(ctx context.Context) (*StatusPayload, error) {
 		MLServiceOnline: online,
 		MLServiceURL:    s.mlServiceURL,
 		Thresholds:      calibration.Get(),
+		HumanMap:        calibration.HumanMap(),
 		FieldProvenance: calibration.Provenance(),
 	}, nil
 }

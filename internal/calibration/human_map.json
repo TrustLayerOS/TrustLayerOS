@@ -1,0 +1,20 @@
+{
+  "version": "human-map-v0",
+  "source": "calibrated_map",
+  "note": "Logistic map of bot_human, identity, and 1-deepfake onto live vs not. Fitted on 240 synthetic fixture sessions, hold-out accuracy 1.00 on 60. Not proof of personhood. Replace with real clips before a production claim.",
+  "calibrated_on": "2026-09-26",
+  "n_samples": 240,
+  "n_holdout": 60,
+  "holdout_accuracy": 1.0,
+  "feature_names": [
+    "bot_human",
+    "identity",
+    "real_media"
+  ],
+  "bias": -4.960873,
+  "coef": [
+    5.450759,
+    2.252031,
+    1.0
+  ]
+}

@@ -2,6 +2,7 @@ package deepfake
 
 import (
 	"context"
+	"fmt"
 	"math"
 
 	"github.com/trustlayer/trustlayeros/internal/domain"
@@ -22,17 +23,19 @@ func Evaluate(ctx context.Context, session *domain.Session, events []*domain.Eve
 	}
 
 	var (
-		maxDeepfakeProb float64
-		replayRisk      float64
-		voiceClone      float64
-		mlCalled        bool
-		reasons         []string
-		videoFeat       []float64
-		audioFeat       []float64
-		imageB64        string
-		audioB64        string
-		livenessPassed  *bool
+		maxDeepfakeProb  float64
+		replayRisk       float64
+		voiceClone       float64
+		mlCalled         bool
+		reasons          []string
+		videoFeat        []float64
+		audioFeat        []float64
+		imageB64         string
+		audioB64         string
+		referenceB64     string
+		livenessPassed   *bool
 		hasMediaEvidence bool
+		faceMatch        *float64
 	)
 
 	for _, ev := range events {
@@ -111,6 +114,12 @@ func Evaluate(ctx context.Context, session *domain.Session, events []*domain.Eve
 				hasMediaEvidence = true
 			}
 
+		case domain.EventTypeFaceReference:
+			if img, ok := eventdata.String(ev.Data["image_b64"]); ok && img != "" {
+				referenceB64 = img
+				hasMediaEvidence = true
+			}
+
 		case domain.EventTypeLivenessPassed, domain.EventTypeLivenessFailed:
 			// Only credit server ML annotation — never the event type alone.
 			if serverScored {
@@ -182,6 +191,42 @@ func Evaluate(ctx context.Context, session *domain.Session, events []*domain.Eve
 				maxDeepfakeProb = math.Max(maxDeepfakeProb, 0.55)
 			}
 			mlCalled = true
+			if !resp.Passed || containsReason(resp.Reasons, "no_face") || containsReason(resp.Reasons, "single_frame_replay") {
+				p := false
+				livenessPassed = &p
+				maxDeepfakeProb = math.Max(maxDeepfakeProb, 0.55)
+			}
+			if !resp.FaceFound && imageB64 != "" {
+				reasons = append(reasons, "no_face")
+				p := false
+				livenessPassed = &p
+			}
+		}
+	}
+
+	if referenceB64 != "" && imageB64 != "" {
+		if resp, err := client.FaceMatch(ctx, mlclient.FaceMatchRequest{
+			SessionID:    sessionID,
+			ReferenceB64: referenceB64,
+			ProbeB64:     imageB64,
+		}); err == nil && resp != nil {
+			reasons = append(reasons, resp.Reasons...)
+			mlCalled = true
+			if !resp.FaceFound {
+				reasons = append(reasons, "no_face")
+				v := false
+				livenessPassed = &v
+				maxDeepfakeProb = math.Max(maxDeepfakeProb, 0.6)
+			} else if resp.Similarity != nil {
+				sim := math.Round(*resp.Similarity*1000) / 1000
+				faceMatch = &sim
+				if resp.Matched != nil && *resp.Matched {
+					reasons = append(reasons, fmt.Sprintf("face_match_%.2f", sim))
+				} else {
+					reasons = append(reasons, "face_mismatch")
+					maxDeepfakeProb = math.Max(maxDeepfakeProb, 0.55)
+				}
+			}
 		}
 	}
 
@@ -214,8 +259,18 @@ func Evaluate(ctx context.Context, session *domain.Session, events []*domain.Eve
 		ReplayRisk:          math.Round(replayRisk*1000) / 1000,
 		VoiceCloneRisk:      math.Round(voiceClone*1000) / 1000,
 		LivenessPassed:      livenessPassed,
+		FaceMatch:           faceMatch,
 		Reasons:             unique(reasons),
 	}
+}
+
+func containsReason(xs []string, want string) bool {
+	for _, x := range xs {
+		if x == want {
+			return true
+		}
+	}
+	return false
 }
 
 type livenessMotion struct {

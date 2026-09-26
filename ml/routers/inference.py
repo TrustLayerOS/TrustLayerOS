@@ -121,6 +121,21 @@ class LivenessResponse(BaseModel):
     confidence: float
     reasons: list[str]
     implementation: str = "forensics-0.1.0"
+    face_found: bool = False
+
+
+class FaceMatchRequest(BaseModel):
+    session_id: str = ""
+    reference_b64: str = ""
+    probe_b64: str = ""
+
+
+class FaceMatchResponse(BaseModel):
+    face_found: bool
+    similarity: Optional[float] = None
+    matched: Optional[bool] = None
+    reasons: list[str] = Field(default_factory=list)
+    implementation: str = "crop-grid-0.1"
 
 
 class VoiceRequest(BaseModel):
@@ -195,6 +210,22 @@ async def detect_liveness(req: LivenessRequest) -> LivenessResponse:
         confidence=out["confidence"],
         reasons=out["reasons"],
         implementation=out["implementation"],
+        face_found=bool(out.get("face_found", False)),
+    )
+
+
+@router.post("/face-match", response_model=FaceMatchResponse)
+async def match_face(req: FaceMatchRequest) -> FaceMatchResponse:
+    """Compare a consented reference portrait to a live liveness crop."""
+    from detectors.face_match import match_images
+
+    out = match_images(req.reference_b64, req.probe_b64)
+    return FaceMatchResponse(
+        face_found=bool(out["face_found"]),
+        similarity=out.get("similarity"),
+        matched=out.get("matched"),
+        reasons=out.get("reasons") or [],
+        implementation=out.get("implementation") or "crop-grid-0.1",
     )
 
 
