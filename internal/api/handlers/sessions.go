@@ -67,7 +67,8 @@ func (h *SessionHandler) ListSessions(c *gin.Context) {
 	statusFilter := c.Query("status")
 
 	baseQuery := `SELECT id, organization_id, user_id, type, status,
-	              risk_threshold, trust_score, risk_score, created_at, completed_at
+	              risk_threshold, trust_score, risk_score, created_at, completed_at,
+	              modules, metadata->>'recommendation', metadata->>'top_reason'
 	              FROM sessions WHERE organization_id = $1`
 	args := []interface{}{orgID}
 
@@ -96,6 +97,9 @@ func (h *SessionHandler) ListSessions(c *gin.Context) {
 		RiskScore      *float64 `json:"risk_score,omitempty"`
 		CreatedAt      string   `json:"created_at"`
 		CompletedAt    *string  `json:"completed_at,omitempty"`
+		Modules        []string `json:"modules,omitempty"`
+		Recommendation *string  `json:"recommendation,omitempty"`
+		TopReason      *string  `json:"top_reason,omitempty"`
 	}
 
 	var sessions []sessionRow
@@ -105,6 +109,7 @@ func (h *SessionHandler) ListSessions(c *gin.Context) {
 			&s.ID, &s.OrganizationID, &s.UserID, &s.Type, &s.Status,
 			&s.RiskThreshold, &s.TrustScore, &s.RiskScore,
 			&s.CreatedAt, &s.CompletedAt,
+			&s.Modules, &s.Recommendation, &s.TopReason,
 		); err != nil {
 			continue
 		}
@@ -198,9 +203,42 @@ func (h *SessionHandler) IssueLivenessChallenge(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{
-		"session_id": sessionID,
-		"challenges": challenges,
+		"session_id":  sessionID,
+		"challenges":  challenges,
 		"ttl_seconds": 120,
+	})
+}
+
+// IssuePasskeyChallenge POST /v1/sessions/:id/passkey/challenge
+func (h *SessionHandler) IssuePasskeyChallenge(c *gin.Context) {
+	orgID := middleware.GetOrgID(c)
+	sessionID := c.Param("id")
+
+	sess, err := h.sessionSvc.Get(c.Request.Context(), sessionID)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "session_not_found"})
+		return
+	}
+	if orgID != "" && sess.OrganizationID != orgID {
+		c.JSON(http.StatusNotFound, gin.H{"error": "session_not_found"})
+		return
+	}
+	if h.challenges == nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "challenge_unavailable"})
+		return
+	}
+
+	ch, err := h.challenges.IssuePasskey(c.Request.Context(), sessionID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "challenge_issue_failed", "message": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"session_id":   sessionID,
+		"challenge_id": ch.ChallengeID,
+		"challenge":    ch.Nonce,
+		"ttl_seconds":  120,
 	})
 }
 
@@ -229,7 +267,11 @@ func (h *SessionHandler) CompleteSession(c *gin.Context) {
 	evts, _ := h.eventsSvc.GetBySession(ctx, sessionID)
 	result := h.evaluator.Run(ctx, orgID, sess, evts, sess.Modules)
 
-	_ = h.sessionSvc.UpdateScores(ctx, sessionID, &result.TrustScore, &result.RiskScore)
+	topReason := ""
+	if len(result.Reasons) > 0 {
+		topReason = result.Reasons[0]
+	}
+	_ = h.sessionSvc.SaveDecision(ctx, sessionID, string(result.Recommendation), topReason, &result.TrustScore, &result.RiskScore)
 	if h.evaluator.Reputation != nil && sess.UserID != "" {
 		_ = h.evaluator.Reputation.AdjustAfterSession(ctx, sess.UserID, result.TrustScore.Score, result.RiskScore.Score)
 	}

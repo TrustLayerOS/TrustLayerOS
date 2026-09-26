@@ -104,6 +104,9 @@ func (h *EventHandler) IngestEvent(c *gin.Context) {
 }
 
 func (h *EventHandler) bindChallenge(c *gin.Context, event *domain.Event) error {
+	if event.Type == domain.EventTypePasskeyVerified {
+		return h.bindPasskey(c, event)
+	}
 	switch event.Type {
 	case domain.EventTypeLivenessPassed, domain.EventTypeLivenessFailed:
 	default:
@@ -128,6 +131,9 @@ func (h *EventHandler) bindChallenge(c *gin.Context, event *domain.Event) error 
 	event.Data["challenge"] = ch.Action
 	event.Data["challenge_nonce"] = ch.Nonce
 	event.Data["challenge_bound"] = true
+	if ch.Action == "passkey" {
+		return events.ErrChallengeInvalid
+	}
 	if ch.Digits != "" {
 		event.Data["expected_digits"] = ch.Digits
 		if motion, ok := event.Data["motion"].(map[string]interface{}); ok && motion != nil {
@@ -136,6 +142,26 @@ func (h *EventHandler) bindChallenge(c *gin.Context, event *domain.Event) error 
 			event.Data["motion"] = map[string]interface{}{"expected_digits": ch.Digits}
 		}
 	}
+	return nil
+}
+
+func (h *EventHandler) bindPasskey(c *gin.Context, event *domain.Event) error {
+	if h.challenges == nil {
+		return events.ErrChallengeRequired
+	}
+	if event.Data == nil {
+		event.Data = map[string]interface{}{}
+	}
+	cid, _ := event.Data["challenge_id"].(string)
+	if cid == "" {
+		return events.ErrChallengeRequired
+	}
+	ch, err := h.challenges.Consume(c.Request.Context(), event.SessionID, cid)
+	if err != nil || ch.Action != "passkey" {
+		return events.ErrChallengeInvalid
+	}
+	event.Data["challenge_bound"] = true
+	event.Data["server_scored"] = true
 	return nil
 }
 

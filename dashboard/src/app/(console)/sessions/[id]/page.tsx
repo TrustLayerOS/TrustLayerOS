@@ -14,9 +14,10 @@ export default function SessionDetailPage() {
   const id = decodeURIComponent(params.id);
 
   const { data: session } = useSWR(["session", id], () => getSession(id));
+  const modules = modulesForSession(session?.type, session?.modules);
   const { data: ev, isLoading, error } = useSWR(
-    ["evaluate", id],
-    () => evaluate(id, ["interview", "deepfake", "bot"]),
+    ["evaluate", id, modules.join(",")],
+    () => evaluate(id, modules),
     { refreshInterval: 4000 }
   );
 
@@ -108,30 +109,9 @@ export default function SessionDetailPage() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <ModuleCard
-              title="Interview"
-              lines={[
-                `integrity ${ev.modules?.interview?.integrity_score ?? "—"}`,
-                `identity ${ev.modules?.interview?.identity_consistency ?? "—"}`,
-                `AI assist ${ev.modules?.interview?.ai_assistance_probability ?? "—"}`,
-              ]}
-            />
-            <ModuleCard
-              title="Deepfake"
-              lines={[
-                `p(deepfake) ${ev.modules?.deepfake?.deepfake_probability ?? ev.deepfake_risk ?? "—"}`,
-                `replay ${ev.modules?.deepfake?.replay_risk ?? "—"}`,
-                `voice clone ${ev.modules?.deepfake?.voice_clone_risk ?? "—"}`,
-              ]}
-            />
-            <ModuleCard
-              title="Bot"
-              lines={[
-                `p(human) ${ev.modules?.bot?.human_probability ?? "—"}`,
-                `p(bot) ${ev.modules?.bot?.bot_probability ?? "—"}`,
-                ev.modules?.bot?.is_bot ? "classified bot" : "not classified bot",
-              ]}
-            />
+            {moduleCards(ev.modules).map((card) => (
+              <ModuleCard key={card.title} title={card.title} lines={card.lines} />
+            ))}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -155,6 +135,100 @@ export default function SessionDetailPage() {
     </div>
   );
 }
+
+const DEFAULT_MODULES = ["interview", "deepfake", "bot"];
+
+function modulesForSession(type?: string, modules?: string[]): string[] {
+  if (modules && modules.length > 0) return modules;
+  switch (type) {
+    case "transaction":
+      return ["fraud", "bot", "anomaly"];
+    case "agent":
+      return ["agent", "bot", "spam"];
+    case "authentication":
+      return ["interview", "bot", "deepfake"];
+    default:
+      return DEFAULT_MODULES;
+  }
+}
+
+function moduleCards(modules: EvaluationModules | undefined): { title: string; lines: string[] }[] {
+  if (!modules) return [];
+  const cards: { title: string; lines: string[] }[] = [];
+  if (modules.interview) {
+    cards.push({
+      title: "Interview",
+      lines: [
+        `integrity ${modules.interview.integrity_score ?? "—"}`,
+        `identity ${modules.interview.identity_consistency ?? "—"}`,
+        `AI assist ${modules.interview.ai_assistance_probability ?? "—"}`,
+      ],
+    });
+  }
+  if (modules.deepfake) {
+    cards.push({
+      title: "Deepfake",
+      lines: [
+        `p(deepfake) ${modules.deepfake.deepfake_probability ?? "—"}`,
+        `replay ${modules.deepfake.replay_risk ?? "—"}`,
+        `voice clone ${modules.deepfake.voice_clone_risk ?? "—"}`,
+      ],
+    });
+  }
+  if (modules.bot) {
+    cards.push({
+      title: "Bot",
+      lines: [
+        `p(human) ${modules.bot.human_probability ?? "—"}`,
+        `p(bot) ${modules.bot.bot_probability ?? "—"}`,
+        modules.bot.is_bot ? "classified bot" : "not classified bot",
+      ],
+    });
+  }
+  if (modules.fraud) {
+    cards.push({
+      title: "Fraud",
+      lines: [
+        `p(fraud) ${modules.fraud.fraud_probability ?? "—"}`,
+        `risk ${modules.fraud.risk_score ?? "—"}`,
+        (modules.fraud.factors ?? []).slice(0, 3).join(", ") || "no factors",
+      ],
+    });
+  }
+  if (modules.anomaly) {
+    cards.push({
+      title: "Anomaly",
+      lines: [
+        `score ${modules.anomaly.anomaly_score ?? "—"}`,
+        modules.anomaly.is_anomaly ? "anomaly" : "within baseline",
+        (modules.anomaly.deviations ?? []).slice(0, 3).join(", ") || "no deviations",
+      ],
+    });
+  }
+  if (modules.spam) {
+    cards.push({
+      title: "Spam",
+      lines: [
+        `p(spam) ${modules.spam.spam_probability ?? "—"}`,
+        `action ${modules.spam.action ?? "—"}`,
+        modules.spam.is_spam ? "classified spam" : "not classified spam",
+      ],
+    });
+  }
+  if (modules.agent) {
+    cards.push({
+      title: "Agent",
+      lines: [
+        `trust ${modules.agent.trust_score ?? "—"}`,
+        `behavior risk ${modules.agent.behavior_risk ?? "—"}`,
+        modules.agent.recommendation ?? "—",
+      ],
+    });
+  }
+  return cards;
+}
+
+type EvaluationModules = NonNullable<import("@/lib/api").EvaluationData["modules"]>;
 
 function ModuleCard({ title, lines }: { title: string; lines: string[] }) {
   return (

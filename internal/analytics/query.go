@@ -10,11 +10,12 @@ import (
 
 // Overview is the dashboard analytics payload.
 type Overview struct {
-	Summary    Summary       `json:"summary"`
-	Trend      []TrendPoint  `json:"trend"`
-	Modules    []ModuleStat  `json:"modules"`
-	TopSignals []SignalStat  `json:"top_signals"`
-	PeriodDays int           `json:"period_days"`
+	Summary         Summary              `json:"summary"`
+	Trend           []TrendPoint         `json:"trend"`
+	Modules         []ModuleStat         `json:"modules"`
+	Recommendations []RecommendationStat `json:"recommendations"`
+	TopSignals      []SignalStat         `json:"top_signals"`
+	PeriodDays      int                  `json:"period_days"`
 }
 
 type Summary struct {
@@ -47,6 +48,11 @@ type ModuleStat struct {
 type SignalStat struct {
 	Name  string `json:"name"`
 	Count int64  `json:"count"`
+}
+
+type RecommendationStat struct {
+	Recommendation string `json:"recommendation"`
+	Count          int64  `json:"count"`
 }
 
 // QueryService reads analytics from Postgres (source of truth for ops data).
@@ -88,12 +94,18 @@ func (s *QueryService) GetOverview(ctx context.Context, orgID string, days int) 
 		return nil, err
 	}
 
+	recs, err := s.recommendations(ctx, orgID, periodStart)
+	if err != nil {
+		return nil, err
+	}
+
 	return &Overview{
-		Summary:    *summary,
-		Trend:      trend,
-		Modules:    modules,
-		TopSignals: signals,
-		PeriodDays: days,
+		Summary:         *summary,
+		Trend:           trend,
+		Modules:         modules,
+		Recommendations: recs,
+		TopSignals:      signals,
+		PeriodDays:      days,
 	}, nil
 }
 
@@ -272,6 +284,35 @@ func (s *QueryService) modules(ctx context.Context, orgID string, start time.Tim
 	}
 	if out == nil {
 		out = []ModuleStat{}
+	}
+	return out, rows.Err()
+}
+
+func (s *QueryService) recommendations(ctx context.Context, orgID string, start time.Time) ([]RecommendationStat, error) {
+	rows, err := s.db.Query(ctx, `
+		SELECT COALESCE(NULLIF(metadata->>'recommendation', ''), 'unevaluated') AS recommendation,
+		       COUNT(*)::bigint
+		FROM sessions
+		WHERE organization_id = $1 AND created_at >= $2
+		GROUP BY 1
+		ORDER BY 2 DESC`,
+		orgID, start,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("recommendations: %w", err)
+	}
+	defer rows.Close()
+
+	var out []RecommendationStat
+	for rows.Next() {
+		var r RecommendationStat
+		if err := rows.Scan(&r.Recommendation, &r.Count); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	if out == nil {
+		out = []RecommendationStat{}
 	}
 	return out, rows.Err()
 }

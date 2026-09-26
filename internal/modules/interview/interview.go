@@ -94,6 +94,18 @@ func Evaluate(session *domain.Session, events []*domain.Event) domain.InterviewI
 				identityScore = math.Min(100, identityScore+2)
 			}
 
+		case domain.EventTypePasskeyVerified:
+			bound := false
+			if ev.Data != nil {
+				bound, _ = ev.Data["challenge_bound"].(bool)
+			}
+			if !bound {
+				riskFactors = append(riskFactors, "client_passkey_ignored")
+				continue
+			}
+			identityScore = math.Min(100, identityScore+12)
+			riskFactors = append(riskFactors, "passkey_verified")
+
 		case domain.EventTypeVoiceCloneRisk:
 			if serverScored {
 				if prob, ok := eventdata.Float(ev.Data["clone_probability"]); ok && prob > 0.5 {

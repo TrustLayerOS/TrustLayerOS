@@ -114,6 +114,19 @@ func (s *Service) UpdateScores(ctx context.Context, sessionID string, trust *dom
 	return err
 }
 
+// SaveDecision stores the latest recommendation and first reason on the session.
+func (s *Service) SaveDecision(ctx context.Context, sessionID, recommendation, topReason string, trust *domain.TrustScore, risk *domain.RiskScore) error {
+	now := time.Now().UTC()
+	_, err := s.db.Exec(ctx, `
+		UPDATE sessions
+		SET trust_score = $1, risk_score = $2, updated_at = $3,
+		    metadata = COALESCE(metadata, '{}'::jsonb) || jsonb_build_object('recommendation', $4::text, 'top_reason', $5::text)
+		WHERE id = $6`,
+		trust.Score, risk.Score, now, recommendation, topReason, sessionID,
+	)
+	return err
+}
+
 // Complete finalises a session and records the final evaluation.
 func (s *Service) Complete(ctx context.Context, sessionID string) (*domain.Session, error) {
 	session, err := s.Get(ctx, sessionID)

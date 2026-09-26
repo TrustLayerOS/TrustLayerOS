@@ -22,12 +22,12 @@ type Project struct {
 }
 
 type APIKey struct {
-	ID             string    `json:"id"`
-	OrganizationID string    `json:"organization_id"`
-	ProjectID      string    `json:"project_id"`
-	Name           string    `json:"name"`
-	KeyHash        string    `json:"-"` // stored as bcrypt hash
-	KeyPrefix      string    `json:"key_prefix"`
+	ID             string     `json:"id"`
+	OrganizationID string     `json:"organization_id"`
+	ProjectID      string     `json:"project_id"`
+	Name           string     `json:"name"`
+	KeyHash        string     `json:"-"` // stored as bcrypt hash
+	KeyPrefix      string     `json:"key_prefix"`
 	KeyType        APIKeyType `json:"key_type"`
 	LastUsedAt     *time.Time `json:"last_used_at,omitempty"`
 	CreatedAt      time.Time  `json:"created_at"`
@@ -37,8 +37,8 @@ type APIKey struct {
 type APIKeyType string
 
 const (
-	APIKeyTypePublic APIKeyType = "public"  // tl_public_xxx — client-side
-	APIKeyTypeSecret APIKeyType = "secret"  // tl_secret_xxx — server-side
+	APIKeyTypePublic APIKeyType = "public" // tl_public_xxx — client-side
+	APIKeyTypeSecret APIKeyType = "secret" // tl_secret_xxx — server-side
 )
 
 // ─── Session ──────────────────────────────────────────────────────────────────
@@ -46,10 +46,10 @@ const (
 type SessionType string
 
 const (
-	SessionTypeAuthentication  SessionType = "authentication"
-	SessionTypeInterview       SessionType = "interview"
-	SessionTypeTransaction     SessionType = "transaction"
-	SessionTypeAgent           SessionType = "agent"
+	SessionTypeAuthentication   SessionType = "authentication"
+	SessionTypeInterview        SessionType = "interview"
+	SessionTypeTransaction      SessionType = "transaction"
+	SessionTypeAgent            SessionType = "agent"
 	SessionTypeUserVerification SessionType = "user_verification"
 )
 
@@ -64,20 +64,20 @@ const (
 )
 
 type Session struct {
-	ID             string        `json:"id"`
-	OrganizationID string        `json:"organization_id"`
-	UserID         string        `json:"user_id,omitempty"`
-	Type           SessionType   `json:"type"`
-	Status         SessionStatus `json:"status"`
-	Modules        []string      `json:"modules"`
-	RiskThreshold  int           `json:"risk_threshold"` // default 70
-	TrustScore     *TrustScore   `json:"trust_score,omitempty"`
-	RiskScore      *RiskScore    `json:"risk_score,omitempty"`
+	ID             string                 `json:"id"`
+	OrganizationID string                 `json:"organization_id"`
+	UserID         string                 `json:"user_id,omitempty"`
+	Type           SessionType            `json:"type"`
+	Status         SessionStatus          `json:"status"`
+	Modules        []string               `json:"modules"`
+	RiskThreshold  int                    `json:"risk_threshold"` // default 70
+	TrustScore     *TrustScore            `json:"trust_score,omitempty"`
+	RiskScore      *RiskScore             `json:"risk_score,omitempty"`
 	Metadata       map[string]interface{} `json:"metadata,omitempty"`
-	ExpiresAt      time.Time     `json:"expires_at"`
-	CreatedAt      time.Time     `json:"created_at"`
-	UpdatedAt      time.Time     `json:"updated_at"`
-	CompletedAt    *time.Time    `json:"completed_at,omitempty"`
+	ExpiresAt      time.Time              `json:"expires_at"`
+	CreatedAt      time.Time              `json:"created_at"`
+	UpdatedAt      time.Time              `json:"updated_at"`
+	CompletedAt    *time.Time             `json:"completed_at,omitempty"`
 }
 
 // ─── Events ───────────────────────────────────────────────────────────────────
@@ -105,6 +105,7 @@ const (
 	EventTypeFaceFrame          EventType = "face_frame"
 	EventTypeVoiceLiveness      EventType = "voice_liveness"
 	EventTypeVoiceCloneRisk     EventType = "voice_clone_risk"
+	EventTypePasskeyVerified    EventType = "passkey_verified"
 	EventTypeCustom             EventType = "custom"
 )
 
@@ -125,16 +126,16 @@ type TrustLevel string
 
 const (
 	TrustLevelVeryTrusted TrustLevel = "very_trusted" // 90-100
-	TrustLevelTrusted     TrustLevel = "trusted"       // 70-89
-	TrustLevelSuspicious  TrustLevel = "suspicious"    // 40-69
-	TrustLevelHighRisk    TrustLevel = "high_risk"     // 0-39
+	TrustLevelTrusted     TrustLevel = "trusted"      // 70-89
+	TrustLevelSuspicious  TrustLevel = "suspicious"   // 40-69
+	TrustLevelHighRisk    TrustLevel = "high_risk"    // 0-39
 )
 
 type TrustScore struct {
-	Score      float64    `json:"trust_score"`
-	Confidence float64    `json:"confidence"`
-	Level      TrustLevel `json:"status"`
-	Reasons    []string   `json:"reasons"`
+	Score      float64         `json:"trust_score"`
+	Confidence float64         `json:"confidence"`
+	Level      TrustLevel      `json:"status"`
+	Reasons    []string        `json:"reasons"`
 	Components TrustComponents `json:"components,omitempty"`
 }
 
@@ -159,11 +160,11 @@ const (
 )
 
 type RiskScore struct {
-	Score          float64    `json:"risk_score"`
-	Level          RiskLevel  `json:"level"`
-	Factors        []string   `json:"factors"`
-	Confidence     float64    `json:"confidence"`
-	PrimaryFactors []string   `json:"primary_factors"`
+	Score          float64        `json:"risk_score"`
+	Level          RiskLevel      `json:"level"`
+	Factors        []string       `json:"factors"`
+	Confidence     float64        `json:"confidence"`
+	PrimaryFactors []string       `json:"primary_factors"`
 	Dimensions     RiskDimensions `json:"dimensions,omitempty"`
 }
 
@@ -181,26 +182,26 @@ type RiskDimensions struct {
 type Recommendation string
 
 const (
-	RecommendationAllow  Recommendation = "allow"
+	RecommendationAllow   Recommendation = "allow"
 	RecommendationMonitor Recommendation = "monitor"
-	RecommendationVerify Recommendation = "verify"
-	RecommendationReview Recommendation = "review"
-	RecommendationBlock  Recommendation = "block"
+	RecommendationVerify  Recommendation = "verify"
+	RecommendationReview  Recommendation = "review"
+	RecommendationBlock   Recommendation = "block"
 )
 
 type EvaluationResult struct {
-	SessionID        string             `json:"session_id"`
-	HumanProbability float64            `json:"human_probability"`
-	DeepfakeRisk     float64            `json:"deepfake_risk"`
-	IntegrityScore   float64            `json:"integrity_score"`
-	Recommendation   Recommendation     `json:"recommendation"`
-	Reasons          []string           `json:"reasons"`
-	Confidence       float64            `json:"confidence"`
-	TrustScore       TrustScore         `json:"trust_score"`
-	RiskScore        RiskScore          `json:"risk_score"`
-	Explanation      []string           `json:"explanation"`
-	PolicyActions    []PolicyAction     `json:"policy_actions,omitempty"`
-	Modules          EvaluationModules  `json:"modules"`
+	SessionID        string            `json:"session_id"`
+	HumanProbability float64           `json:"human_probability"`
+	DeepfakeRisk     float64           `json:"deepfake_risk"`
+	IntegrityScore   float64           `json:"integrity_score"`
+	Recommendation   Recommendation    `json:"recommendation"`
+	Reasons          []string          `json:"reasons"`
+	Confidence       float64           `json:"confidence"`
+	TrustScore       TrustScore        `json:"trust_score"`
+	RiskScore        RiskScore         `json:"risk_score"`
+	Explanation      []string          `json:"explanation"`
+	PolicyActions    []PolicyAction    `json:"policy_actions,omitempty"`
+	Modules          EvaluationModules `json:"modules"`
 	// FieldProvenance labels each top-level score as onnx / calibrated_tabular / rule / blend.
 	FieldProvenance []FieldProvenance `json:"field_provenance,omitempty"`
 	// ShadowScores are logged for shadow-registry versions; they never drive recommendation.
@@ -228,22 +229,22 @@ type EvaluationModules struct {
 
 // PolicySignals are optional wedge scores the policy engine can key off.
 type PolicySignals struct {
-	HumanProbability float64
-	DeepfakeRisk     float64
-	IntegrityScore   float64
-	FraudProbability float64
-	SpamProbability  float64
-	BotProbability   float64
-	AnomalyScore     float64
+	HumanProbability  float64
+	DeepfakeRisk      float64
+	IntegrityScore    float64
+	FraudProbability  float64
+	SpamProbability   float64
+	BotProbability    float64
+	AnomalyScore      float64
 	AgentBehaviorRisk float64
-	HasHuman         bool
-	HasDeepfake      bool
-	HasIntegrity     bool
-	HasFraud         bool
-	HasSpam          bool
-	HasBot           bool
-	HasAnomaly       bool
-	HasAgent         bool
+	HasHuman          bool
+	HasDeepfake       bool
+	HasIntegrity      bool
+	HasFraud          bool
+	HasSpam           bool
+	HasBot            bool
+	HasAnomaly        bool
+	HasAgent          bool
 }
 
 // ─── Policy ───────────────────────────────────────────────────────────────────
@@ -279,11 +280,11 @@ type Policy struct {
 }
 
 type PolicyDecision struct {
-	Triggered bool         `json:"triggered"`
-	Action    PolicyAction `json:"action"`
-	PolicyID  string       `json:"policy_id"`
-	PolicyName string      `json:"policy_name"`
-	Reasons   []string     `json:"reasons"`
+	Triggered  bool         `json:"triggered"`
+	Action     PolicyAction `json:"action"`
+	PolicyID   string       `json:"policy_id"`
+	PolicyName string       `json:"policy_name"`
+	Reasons    []string     `json:"reasons"`
 }
 
 // ─── Reputation ───────────────────────────────────────────────────────────────
@@ -370,11 +371,11 @@ type DeepfakeResult struct {
 }
 
 type InterviewIntegrityResult struct {
-	IntegrityScore           float64  `json:"integrity_score"`
-	AIAssistanceProbability  float64  `json:"ai_assistance_probability"`
-	IdentityConsistency      float64  `json:"identity_consistency"`
-	RiskFactors              []string `json:"risk_factors"`
-	Recommendation           string   `json:"recommendation"` // pass, review, flag
+	IntegrityScore          float64  `json:"integrity_score"`
+	AIAssistanceProbability float64  `json:"ai_assistance_probability"`
+	IdentityConsistency     float64  `json:"identity_consistency"`
+	RiskFactors             []string `json:"risk_factors"`
+	Recommendation          string   `json:"recommendation"` // pass, review, flag
 }
 
 type AnomalyResult struct {

@@ -101,7 +101,11 @@ func (h *TrustHandler) Evaluate(c *gin.Context) {
 	evts, _ := h.eventsSvc.GetBySession(ctx, req.SessionID)
 	result := h.evaluator.Run(ctx, orgID, sess, evts, req.Modules)
 
-	_ = h.sessionSvc.UpdateScores(ctx, req.SessionID, &result.TrustScore, &result.RiskScore)
+	topReason := ""
+	if len(result.Reasons) > 0 {
+		topReason = result.Reasons[0]
+	}
+	_ = h.sessionSvc.SaveDecision(ctx, req.SessionID, string(result.Recommendation), topReason, &result.TrustScore, &result.RiskScore)
 
 	c.JSON(http.StatusOK, result)
 }

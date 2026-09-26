@@ -111,6 +111,38 @@ func (c *ChallengeIssuer) Consume(ctx context.Context, sessionID, challengeID st
 	return &ch, nil
 }
 
+// IssuePasskey creates a one-time WebAuthn challenge bound to the session.
+// The bytes are presence proof for this check, not an identity document.
+func (c *ChallengeIssuer) IssuePasskey(ctx context.Context, sessionID string) (*LivenessChallenge, error) {
+	if c == nil || c.redis == nil {
+		return nil, fmt.Errorf("challenge issuer unavailable")
+	}
+	if sessionID == "" {
+		return nil, fmt.Errorf("session_id required")
+	}
+	rawChallenge := make([]byte, 32)
+	if _, err := rand.Read(rawChallenge); err != nil {
+		return nil, err
+	}
+	exp := time.Now().UTC().Add(challengeTTL)
+	ch := LivenessChallenge{
+		ChallengeID: "pch_" + randomHex(16),
+		SessionID:   sessionID,
+		Action:      "passkey",
+		Nonce:       hex.EncodeToString(rawChallenge),
+		ExpiresAt:   exp,
+	}
+	raw, err := json.Marshal(ch)
+	if err != nil {
+		return nil, err
+	}
+	key := challengeKey(sessionID, ch.ChallengeID)
+	if err := c.redis.Set(ctx, key, raw, challengeTTL).Err(); err != nil {
+		return nil, fmt.Errorf("storing passkey challenge: %w", err)
+	}
+	return &ch, nil
+}
+
 func challengeKey(sessionID, challengeID string) string {
 	return "liveness:ch:" + sessionID + ":" + challengeID
 }

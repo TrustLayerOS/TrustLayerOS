@@ -10,10 +10,13 @@ import (
 
 // Evaluate computes bot probability. Prefers calibrated logistic weights when present.
 func Evaluate(session *domain.Session, events []*domain.Event) domain.BotResult {
+	var res domain.BotResult
 	if calibration.HasTabular() {
-		return evaluateCalibrated(session, events)
+		res = evaluateCalibrated(session, events)
+	} else {
+		res = evaluateHeuristic(session, events)
 	}
-	return EvaluateHeuristic(session, events)
+	return applyPasskey(res, events)
 }
 
 // EvaluateHeuristic is the research fallback; also used for shadow scoring.
@@ -139,6 +142,29 @@ func evaluateHeuristic(session *domain.Session, events []*domain.Event) domain.B
 		Confidence:       math.Round(confidence*100) / 100,
 		Signals:          signals,
 	}
+}
+
+func applyPasskey(res domain.BotResult, events []*domain.Event) domain.BotResult {
+	if !passkeyBound(events) {
+		return res
+	}
+	res.BotProbability = round3(res.BotProbability * 0.55)
+	res.HumanProbability = round3(1 - res.BotProbability)
+	res.IsBot = res.BotProbability >= calibration.Get().BotIsBot
+	res.Signals = append(res.Signals, "passkey_present")
+	return res
+}
+
+func passkeyBound(events []*domain.Event) bool {
+	for _, ev := range events {
+		if ev.Type != domain.EventTypePasskeyVerified || ev.Data == nil {
+			continue
+		}
+		if bound, _ := ev.Data["challenge_bound"].(bool); bound {
+			return true
+		}
+	}
+	return false
 }
 
 func round3(v float64) float64 {

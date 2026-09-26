@@ -42,6 +42,9 @@ export interface SessionRow {
   risk_score?: number;
   created_at: string;
   completed_at?: string;
+  modules?: string[];
+  recommendation?: string;
+  top_reason?: string;
 }
 
 export interface SessionsResponse {
@@ -112,6 +115,32 @@ export interface EvaluationData {
       human_probability: number;
       is_bot: boolean;
       confidence: number;
+      signals: string[];
+    };
+    fraud?: {
+      fraud_probability: number;
+      risk_score: number;
+      factors: string[];
+    };
+    anomaly?: {
+      anomaly_score: number;
+      is_anomaly: boolean;
+      deviations: string[];
+    };
+    spam?: {
+      spam_probability: number;
+      spam_score: number;
+      is_spam: boolean;
+      signals: string[];
+      action: string;
+    };
+    agent?: {
+      trust_score: number;
+      is_authorized: boolean;
+      owner_verified: boolean;
+      behavior_risk: number;
+      permission_violations: string[];
+      recommendation: string;
       signals: string[];
     };
   };
@@ -412,10 +441,16 @@ export interface AnalyticsSignal {
   count: number;
 }
 
+export interface AnalyticsRecommendation {
+  recommendation: string;
+  count: number;
+}
+
 export interface AnalyticsOverview {
   summary: AnalyticsSummary;
   trend: AnalyticsTrendPoint[];
   modules: AnalyticsModule[];
+  recommendations?: AnalyticsRecommendation[];
   top_signals: AnalyticsSignal[];
   period_days: number;
 }

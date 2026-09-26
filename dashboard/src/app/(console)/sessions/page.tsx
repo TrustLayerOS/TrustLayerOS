@@ -5,7 +5,7 @@ import Link from "next/link";
 import useSWR from "swr";
 import { Zap, RefreshCw } from "lucide-react";
 import { ScoreRing } from "@/components/ui/ScoreRing";
-import { Badge, statusVariant } from "@/components/ui/Badge";
+import { Badge, recommendationVariant, statusVariant } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { formatDate } from "@/lib/utils";
 import { listSessions } from "@/lib/api";
@@ -62,7 +62,7 @@ export default function SessionsPage() {
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border text-left">
-                {["Session ID", "User", "Type", "Status", "Trust", "Risk", "Created"].map((h) => (
+                {["Session ID", "User", "Type", "Status", "Decision", "Top reason", "Trust", "Risk", "Created"].map((h) => (
                   <th key={h} className="px-4 py-3 text-xs font-medium text-muted uppercase tracking-wider">
                     {h}
                   </th>
@@ -73,7 +73,7 @@ export default function SessionsPage() {
               {isLoading ? (
                 Array.from({ length: 8 }).map((_, i) => (
                   <tr key={i}>
-                    {Array.from({ length: 7 }).map((_, j) => (
+                    {Array.from({ length: 9 }).map((_, j) => (
                       <td key={j} className="px-4 py-3">
                         <div className="h-3 bg-surface-2 rounded animate-pulse w-20" />
                       </td>
@@ -82,7 +82,7 @@ export default function SessionsPage() {
                 ))
               ) : data?.sessions.length === 0 ? (
                 <tr>
-                  <td colSpan={7}>
+                  <td colSpan={9}>
                     <EmptyState
                       icon={Zap}
                       title="No sessions found"
@@ -107,6 +107,16 @@ export default function SessionsPage() {
                     </td>
                     <td className="px-4 py-3">
                       <Badge variant={statusVariant(s.status)}>{s.status}</Badge>
+                    </td>
+                    <td className="px-4 py-3">
+                      {s.recommendation ? (
+                        <Badge variant={recommendationVariant(s.recommendation)}>{s.recommendation}</Badge>
+                      ) : (
+                        <span className="text-muted text-xs">—</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-xs text-muted-foreground max-w-[180px] truncate" title={s.top_reason}>
+                      {s.top_reason || "—"}
                     </td>
                     <td className="px-4 py-3">
                       {s.trust_score != null ? (

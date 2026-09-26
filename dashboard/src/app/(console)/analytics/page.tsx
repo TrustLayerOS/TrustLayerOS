@@ -40,6 +40,10 @@ export default function AnalyticsPage() {
     module: titleCase(m.module),
   }));
   const topSignals = data?.top_signals ?? [];
+  const recommendations = (data?.recommendations ?? []).map((r) => ({
+    ...r,
+    recommendation: titleCase(r.recommendation),
+  }));
   const hasSessions = (summary?.total_sessions ?? 0) > 0;
 
   return (
@@ -151,6 +155,23 @@ export default function AnalyticsPage() {
                 </ResponsiveContainer>
               )}
             </div>
+          </div>
+
+          <div className="card p-5">
+            <h2 className="text-sm font-medium text-foreground mb-4">Decisions</h2>
+            {recommendations.length === 0 ? (
+              <p className="text-sm text-muted py-6 text-center">No evaluated sessions in this period</p>
+            ) : (
+              <ResponsiveContainer width="100%" height={180}>
+                <BarChart data={recommendations}>
+                  <CartesianGrid strokeDasharray="3 3" stroke={chart.grid} vertical={false} />
+                  <XAxis dataKey="recommendation" tick={{ fill: chart.axis, fontSize: 11 }} tickLine={false} axisLine={false} />
+                  <YAxis tick={{ fill: chart.axis, fontSize: 11 }} tickLine={false} axisLine={false} allowDecimals={false} />
+                  <Tooltip {...tip} />
+                  <Bar dataKey="count" fill={chart.primary} radius={[4, 4, 0, 0]} name="Sessions" />
+                </BarChart>
+              </ResponsiveContainer>
+            )}
           </div>
 
           <div className="card p-5">
