@@ -114,6 +114,62 @@ func (s *Service) UpdateScores(ctx context.Context, sessionID string, trust *dom
 	return err
 }
 
+// SaveReview stores an analyst label the eval export can read.
+// label is false_positive or confirmed.
+func (s *Service) SaveReview(ctx context.Context, sessionID, label, note string) error {
+	now := time.Now().UTC()
+	_, err := s.db.Exec(ctx, `
+		UPDATE sessions
+		SET updated_at = $1,
+		    metadata = COALESCE(metadata, '{}'::jsonb) || jsonb_build_object(
+		      'review_label', $2::text,
+		      'review_note', $3::text,
+		      'reviewed_at', $4::text
+		    )
+		WHERE id = $5`,
+		now, label, note, now.Format(time.RFC3339), sessionID,
+	)
+	return err
+}
+
+// ReviewRow is one labeled decision for export.
+type ReviewRow struct {
+	SessionID      string `json:"session_id"`
+	Type           string `json:"type"`
+	Label          string `json:"label"`
+	Note           string `json:"note,omitempty"`
+	ReviewedAt     string `json:"reviewed_at,omitempty"`
+	Recommendation string `json:"recommendation,omitempty"`
+}
+
+// ListReviews returns analyst labels for the org.
+func (s *Service) ListReviews(ctx context.Context, orgID string) ([]ReviewRow, error) {
+	rows, err := s.db.Query(ctx, `
+		SELECT id, type::text,
+		       COALESCE(metadata->>'review_label', ''),
+		       COALESCE(metadata->>'review_note', ''),
+		       COALESCE(metadata->>'reviewed_at', ''),
+		       COALESCE(metadata->>'recommendation', '')
+		FROM sessions
+		WHERE organization_id = $1
+		  AND metadata->>'review_label' IN ('false_positive', 'confirmed')
+		ORDER BY updated_at DESC
+		LIMIT 200`, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []ReviewRow{}
+	for rows.Next() {
+		var row ReviewRow
+		if err := rows.Scan(&row.SessionID, &row.Type, &row.Label, &row.Note, &row.ReviewedAt, &row.Recommendation); err != nil {
+			return nil, err
+		}
+		out = append(out, row)
+	}
+	return out, rows.Err()
+}
+
 // SaveDecision stores the latest recommendation and first reason on the session.
 func (s *Service) SaveDecision(ctx context.Context, sessionID, recommendation, topReason string, trust *domain.TrustScore, risk *domain.RiskScore) error {
 	now := time.Now().UTC()

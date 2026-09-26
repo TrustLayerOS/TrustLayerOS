@@ -35,6 +35,8 @@ class DeepfakeResponse(BaseModel):
     confidence: float
     status: str  # likely_real | suspicious | likely_deepfake
     replay_risk: float = 0
+    temporal_risk: float = 0
+    lip_sync_risk: float = 0
     reasons: list[str] = Field(default_factory=list)
     implementation: str = "forensics-0.1.0"
 
@@ -187,6 +189,8 @@ async def detect_deepfake(req: DeepfakeRequest) -> DeepfakeResponse:
         confidence=out["confidence"],
         status=out["status"],
         replay_risk=out["replay_risk"],
+        temporal_risk=float(out.get("temporal_risk") or 0),
+        lip_sync_risk=float(out.get("lip_sync_risk") or 0),
         reasons=out["reasons"],
         implementation=out["implementation"],
     )

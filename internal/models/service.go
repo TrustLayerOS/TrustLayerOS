@@ -52,6 +52,14 @@ type StatusPayload struct {
 	Thresholds      calibration.Thresholds        `json:"thresholds"`
 	HumanMap        calibration.HumanCalibration  `json:"human_map"`
 	FieldProvenance []calibration.FieldProvenance `json:"field_provenance"`
+	ReviewGate      ReviewGate                    `json:"review_gate"`
+}
+
+// ReviewGate is the analyst cycle required before bot or fraud is called production.
+type ReviewGate struct {
+	Confirmed     int  `json:"confirmed"`
+	FalsePositive int  `json:"false_positive"`
+	BotFraudReady bool `json:"bot_fraud_ready"`
 }
 
 // Service reads/writes the Postgres model_registry.
@@ -291,7 +299,25 @@ func (s *Service) WithStatus(ctx context.Context) (*StatusPayload, error) {
 		Thresholds:      calibration.Get(),
 		HumanMap:        calibration.HumanMap(),
 		FieldProvenance: calibration.Provenance(),
+		ReviewGate:      s.reviewGate(ctx),
 	}, nil
+}
+
+func (s *Service) reviewGate(ctx context.Context) ReviewGate {
+	var confirmed, falsePositive int
+	err := s.db.QueryRow(ctx, `
+		SELECT
+		  count(*) FILTER (WHERE metadata->>'review_label' = 'confirmed'),
+		  count(*) FILTER (WHERE metadata->>'review_label' = 'false_positive')
+		FROM sessions`).Scan(&confirmed, &falsePositive)
+	if err != nil {
+		return ReviewGate{}
+	}
+	return ReviewGate{
+		Confirmed:     confirmed,
+		FalsePositive: falsePositive,
+		BotFraudReady: confirmed >= 1 && falsePositive >= 1,
+	}
 }
 
 // EnableShadow registers version as shadow: scores logged, previous production decides.
@@ -335,6 +361,12 @@ func (s *Service) Rollback(ctx context.Context, name, version string) error {
 	th := calibration.Get()
 	if note == "" || n < th.MinSamplesForProd {
 		return fmt.Errorf("cannot promote to production without calibration_note and n_samples >= %d", th.MinSamplesForProd)
+	}
+	if name == "bot_detector" || name == "fraud_detector" {
+		gate := s.reviewGate(ctx)
+		if !gate.BotFraudReady {
+			return fmt.Errorf("bot and fraud need one confirmed review and one false_positive review before production")
+		}
 	}
 
 	_, err = tx.Exec(ctx, `

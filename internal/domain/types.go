@@ -369,7 +369,11 @@ type DeepfakeResult struct {
 	Status              string  `json:"status"` // likely_real, suspicious, likely_deepfake
 	ReplayRisk          float64 `json:"replay_risk,omitempty"`
 	VoiceCloneRisk      float64 `json:"voice_clone_risk,omitempty"`
-	LivenessPassed      *bool   `json:"liveness_passed,omitempty"`
+	// TemporalRisk is a frame-to-frame jump or a frozen-frame flag. Not a video network.
+	TemporalRisk float64 `json:"temporal_risk,omitempty"`
+	// LipSyncRisk is a heuristic when voice and face disagree. Not a lip-sync network.
+	LipSyncRisk    float64 `json:"lip_sync_risk,omitempty"`
+	LivenessPassed *bool   `json:"liveness_passed,omitempty"`
 	// FaceMatch is set only when the ML service compared a reference portrait to a live crop.
 	FaceMatch *float64 `json:"face_match,omitempty"`
 	Reasons   []string `json:"reasons,omitempty"`

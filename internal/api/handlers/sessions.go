@@ -278,6 +278,45 @@ func (h *SessionHandler) IssueBotChallenge(c *gin.Context) {
 	})
 }
 
+// ReviewSession POST /v1/sessions/:id/review
+func (h *SessionHandler) ReviewSession(c *gin.Context) {
+	orgID := middleware.GetOrgID(c)
+	sessionID := c.Param("id")
+	var req struct {
+		Label string `json:"label"`
+		Note  string `json:"note"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request"})
+		return
+	}
+	if req.Label != "false_positive" && req.Label != "confirmed" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "label must be false_positive or confirmed"})
+		return
+	}
+	sess, err := h.sessionSvc.Get(c.Request.Context(), sessionID)
+	if err != nil || (orgID != "" && sess.OrganizationID != orgID) {
+		c.JSON(http.StatusNotFound, gin.H{"error": "session_not_found"})
+		return
+	}
+	if err := h.sessionSvc.SaveReview(c.Request.Context(), sessionID, req.Label, req.Note); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "review_failed", "message": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"session_id": sessionID, "label": req.Label})
+}
+
+// ExportReviews GET /v1/reviews/export
+func (h *SessionHandler) ExportReviews(c *gin.Context) {
+	orgID := middleware.GetOrgID(c)
+	rows, err := h.sessionSvc.ListReviews(c.Request.Context(), orgID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "reviews_failed", "message": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"reviews": rows, "count": len(rows)})
+}
+
 // CompleteSession POST /v1/sessions/:id/complete
 func (h *SessionHandler) CompleteSession(c *gin.Context) {
 	orgID := middleware.GetOrgID(c)

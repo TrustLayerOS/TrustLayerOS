@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import useSWR from "swr";
@@ -7,7 +8,7 @@ import { ArrowLeft, ShieldCheck } from "lucide-react";
 import { Badge, recommendationVariant, statusVariant } from "@/components/ui/Badge";
 import { ScoreRing } from "@/components/ui/ScoreRing";
 import { formatDate } from "@/lib/utils";
-import { evaluate, getSession } from "@/lib/api";
+import { evaluate, getSession, reviewSession } from "@/lib/api";
 
 export default function SessionDetailPage() {
   const params = useParams<{ id: string }>();
@@ -22,6 +23,17 @@ export default function SessionDetailPage() {
   );
 
   const humanPct = Math.round((ev?.human_probability ?? 0) * 100);
+  const [reviewNote, setReviewNote] = useState<string | null>(null);
+
+  async function label(next: "false_positive" | "confirmed") {
+    setReviewNote(null);
+    try {
+      await reviewSession(id, next);
+      setReviewNote(next === "confirmed" ? "Marked confirmed." : "Marked false positive.");
+    } catch (e) {
+      setReviewNote(e instanceof Error ? e.message : "Review failed");
+    }
+  }
 
   return (
     <div className="space-y-6 max-w-5xl">
@@ -31,6 +43,15 @@ export default function SessionDetailPage() {
             <ArrowLeft className="w-3 h-3" /> Sessions
           </Link>
           <h1 className="text-xl font-semibold text-foreground font-mono">{id}</h1>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <button type="button" className="text-xs px-3 py-1.5 rounded-md border border-border" onClick={() => label("confirmed")}>
+              Confirm decision
+            </button>
+            <button type="button" className="text-xs px-3 py-1.5 rounded-md border border-border" onClick={() => label("false_positive")}>
+              False positive
+            </button>
+            {reviewNote && <span className="text-xs text-muted">{reviewNote}</span>}
+          </div>
           <p className="text-sm text-muted mt-0.5">
             {session ? (
               <>
@@ -171,6 +192,8 @@ function moduleCards(modules: EvaluationModules | undefined): { title: string; l
       lines: [
         `p(deepfake) ${modules.deepfake.deepfake_probability ?? "—"}`,
         `replay ${modules.deepfake.replay_risk ?? "—"}`,
+        `temporal ${modules.deepfake.temporal_risk ?? "—"}`,
+        `lip-sync heuristic ${modules.deepfake.lip_sync_risk ?? "—"}`,
         `voice clone ${modules.deepfake.voice_clone_risk ?? "—"}`,
       ],
     });

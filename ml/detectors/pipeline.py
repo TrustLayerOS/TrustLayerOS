@@ -6,6 +6,7 @@ import logging
 from typing import Any, Optional
 
 from .deepfake_onnx import DeepfakeONNX
+from .heads import lip_sync_risk, temporal_risk
 from .face import FaceDetector
 from .forensics import score_video
 from .liveness import score_liveness
@@ -112,6 +113,16 @@ class MediaPipeline:
             prob = min(1.0, max(forensic_prob, forensic_replay * 0.85, clone * 0.9))
             confidence = 0.55 if video_features or audio_features else 0.4
 
+        delta = float(video_features[26]) if len(video_features) > 26 else None
+        temporal = temporal_risk([vit_prob] if rgb is not None else [], delta)
+        if temporal >= 0.45:
+            reasons.append("temporal_risk")
+            prob = max(prob, temporal if delta is not None and delta < 0.02 else prob)
+        lip = lip_sync_risk(vit_prob if self.deepfake.ready else prob, clone) if has_audio else 0.0
+        if lip >= 0.35:
+            reasons.append("lip_sync_heuristic")
+            prob = max(prob, lip * 0.9)
+
         if prob < 0.55:
             status = "likely_real"
         elif prob < 0.80:
@@ -124,6 +135,8 @@ class MediaPipeline:
             "confidence": round(float(confidence), 3),
             "status": status,
             "replay_risk": round(float(forensic_replay), 4),
+            "temporal_risk": round(float(temporal), 4),
+            "lip_sync_risk": round(float(lip), 4),
             "reasons": _unique(reasons),
             "implementation": self.implementation,
             "face_found": face_found,
@@ -231,12 +244,15 @@ class MediaPipeline:
         else:
             clone, live = clone_f, live_f
             conf = 0.55 if audio_features else 0.4
+            reasons_m = list(reasons_m) + ["voice_model_missing"]
+        reasons = _unique(list(reasons_f) + list(reasons_m))
+        model_ran = self.voice.ready and audio is not None and "voice_onnx_fallback" not in reasons and "voice_model_missing" not in reasons
         return {
             "clone_probability": round(float(clone), 4),
             "liveness_probability": round(float(live), 4),
             "confidence": round(float(conf), 3),
-            "reasons": _unique(list(reasons_f) + list(reasons_m)),
-            "implementation": self.implementation,
+            "reasons": reasons,
+            "implementation": "onnx-voice" if model_ran else "heuristic-spectral",
         }
 
 

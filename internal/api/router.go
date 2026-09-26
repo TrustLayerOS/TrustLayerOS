@@ -105,6 +105,8 @@ func SetupRouter(deps RouterDeps) *gin.Engine {
 		v1.POST("/sessions", deps.SessionHandler.CreateSession) // SDK / public+secret keys
 		v1.GET("/sessions/:id", middleware.RequireAnyRole(auth.RolesAll...), deps.SessionHandler.GetSession)
 		v1.POST("/sessions/:id/complete", deps.SessionHandler.CompleteSession)
+		v1.POST("/sessions/:id/review", middleware.RequireAnyRole(auth.RolesOpsWrite...), deps.SessionHandler.ReviewSession)
+		v1.GET("/reviews/export", middleware.RequireAnyRole(auth.RolesAll...), deps.SessionHandler.ExportReviews)
 		v1.POST("/sessions/:id/liveness/challenge", deps.SessionHandler.IssueLivenessChallenge)
 		v1.POST("/sessions/:id/passkey/challenge", deps.SessionHandler.IssuePasskeyChallenge)
 		v1.POST("/sessions/:id/bot/challenge", deps.SessionHandler.IssueBotChallenge)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"strings"
 
 	"github.com/trustlayer/trustlayeros/internal/domain"
 	"github.com/trustlayer/trustlayeros/internal/eventdata"
@@ -27,6 +28,7 @@ func Evaluate(ctx context.Context, session *domain.Session, events []*domain.Eve
 		replayRisk       float64
 		voiceClone       float64
 		mlCalled         bool
+		voiceScored      bool
 		reasons          []string
 		videoFeat        []float64
 		audioFeat        []float64
@@ -167,7 +169,14 @@ func Evaluate(ctx context.Context, session *domain.Session, events []*domain.Eve
 			voiceClone = math.Max(voiceClone, resp.CloneProbability)
 			reasons = append(reasons, resp.Reasons...)
 			mlCalled = true
+			voiceScored = resp.Implementation == "onnx-voice"
+			if resp.Implementation == "heuristic-spectral" {
+				reasons = append(reasons, "voice_model_missing")
+			}
 		}
+	}
+	if (audioB64 != "" || len(audioFeat) > 0) && !voiceScored {
+		reasons = append(reasons, "voice_model_missing")
 	}
 
 	if motion := lastLivenessMotion(events); motion != nil {
@@ -237,6 +246,24 @@ func Evaluate(ctx context.Context, session *domain.Session, events []*domain.Eve
 		}
 	}
 
+	if virtualCamera(events) {
+		replayRisk = math.Max(replayRisk, 0.8)
+		reasons = append(reasons, "virtual_camera")
+		maxDeepfakeProb = math.Max(maxDeepfakeProb, 0.7)
+	}
+	scores := frameScores(events)
+	delta := temporalDelta(events)
+	temporal := temporalRisk(scores, delta)
+	if temporal >= 0.45 {
+		reasons = append(reasons, "temporal_risk")
+		maxDeepfakeProb = math.Max(maxDeepfakeProb, temporal)
+	}
+	lip := lipSyncRisk(maxDeepfakeProb, voiceClone)
+	if lip >= 0.35 {
+		reasons = append(reasons, "lip_sync_heuristic")
+		maxDeepfakeProb = math.Max(maxDeepfakeProb, lip*0.9)
+	}
+
 	combined := math.Max(maxDeepfakeProb, replayRisk*0.85)
 	combined = math.Max(combined, voiceClone*0.9)
 
@@ -258,6 +285,8 @@ func Evaluate(ctx context.Context, session *domain.Session, events []*domain.Eve
 		Status:              status,
 		ReplayRisk:          math.Round(replayRisk*1000) / 1000,
 		VoiceCloneRisk:      math.Round(voiceClone*1000) / 1000,
+		TemporalRisk:        math.Round(temporal*1000) / 1000,
+		LipSyncRisk:         math.Round(lip*1000) / 1000,
 		LivenessPassed:      livenessPassed,
 		FaceMatch:           faceMatch,
 		Reasons:             unique(reasons),
@@ -296,6 +325,55 @@ func lastLivenessMotion(events []*domain.Event) *livenessMotion {
 		found = &livenessMotion{challenge: ch, data: data}
 	}
 	return found
+}
+
+func frameScores(events []*domain.Event) []float64 {
+	var scores []float64
+	for _, ev := range events {
+		if ev == nil || ev.Data == nil || ev.Type != domain.EventTypeFaceFrame {
+			continue
+		}
+		scored, _ := ev.Data["server_scored"].(bool)
+		if !scored {
+			continue
+		}
+		if p, ok := eventdata.Float(ev.Data["deepfake_probability"]); ok {
+			scores = append(scores, p)
+		}
+	}
+	return scores
+}
+
+func temporalDelta(events []*domain.Event) *float64 {
+	for i := len(events) - 1; i >= 0; i-- {
+		ev := events[i]
+		if ev == nil || ev.Data == nil {
+			continue
+		}
+		feats := eventdata.Floats(ev.Data["ml_features"])
+		if len(feats) > 26 {
+			d := feats[26]
+			return &d
+		}
+	}
+	return nil
+}
+
+func virtualCamera(events []*domain.Event) bool {
+	for _, ev := range events {
+		if ev == nil || ev.Data == nil {
+			continue
+		}
+		if on, ok := ev.Data["virtual_camera"].(bool); ok && on {
+			return true
+		}
+		label, _ := eventdata.String(ev.Data["capture_label"])
+		lower := strings.ToLower(label)
+		if strings.Contains(lower, "virtual") || strings.Contains(lower, "obs") || strings.Contains(lower, "manycam") {
+			return true
+		}
+	}
+	return false
 }
 
 func heuristicEstimate(events []*domain.Event) float64 {

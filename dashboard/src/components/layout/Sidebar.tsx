@@ -9,6 +9,7 @@ import {
   BarChart3,
   Settings,
   Zap,
+  Crosshair,
   Webhook,
   FileText,
   Brain,
@@ -25,6 +26,7 @@ const nav = [
     items: [
       { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
       { href: "/sessions", label: "Sessions", icon: Zap },
+      { href: "/scenes", label: "Scenes", icon: Crosshair },
       { href: "/analytics", label: "Analytics", icon: BarChart3 },
     ],
   },

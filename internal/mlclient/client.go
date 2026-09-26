@@ -71,7 +71,10 @@ type DeepfakeResponse struct {
 	Confidence          float64  `json:"confidence"`
 	Status              string   `json:"status"`
 	ReplayRisk          float64  `json:"replay_risk"`
+	TemporalRisk        float64  `json:"temporal_risk"`
+	LipSyncRisk         float64  `json:"lip_sync_risk"`
 	Reasons             []string `json:"reasons"`
+	Implementation      string   `json:"implementation"`
 }
 
 type LivenessRequest struct {
@@ -119,6 +122,7 @@ type VoiceResponse struct {
 	LivenessProbability float64  `json:"liveness_probability"`
 	Confidence          float64  `json:"confidence"`
 	Reasons             []string `json:"reasons"`
+	Implementation      string   `json:"implementation"`
 }
 
 func (c *Client) enabled() bool {

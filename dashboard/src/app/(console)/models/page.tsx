@@ -33,11 +33,18 @@ function MetricBar({ value, max = 1 }: { value: number; max?: number }) {
   );
 }
 
-function displayStatus(v: ModelVersion): string {
+function displayStatus(name: string, v: ModelVersion, reviewReady: boolean): string {
   // Hard UI rule: never show production without a calibration note + samples.
   if (
     v.status === "production" &&
     (!v.calibration_note || !v.n_samples || v.n_samples < 50)
+  ) {
+    return "staging";
+  }
+  if (
+    (name === "bot_detector" || name === "fraud_detector") &&
+    v.status === "production" &&
+    !reviewReady
   ) {
     return "staging";
   }
@@ -154,6 +161,11 @@ export default function ModelsPage() {
             )}
           </div>
           <p className="text-xs text-muted">{thresholds.note}</p>
+          <p className="text-xs text-muted">
+            Bot and fraud stay off the production badge until an analyst records one confirmed
+            decision and one false positive ({data?.review_gate?.confirmed ?? 0} confirmed,{" "}
+            {data?.review_gate?.false_positive ?? 0} false positive).
+          </p>
           {humanMap && (
             <p className="text-xs text-muted">
               human_probability map {humanMap.version}: fitted on {humanMap.n_samples} synthetic
@@ -266,7 +278,7 @@ export default function ModelsPage() {
 
             <div className="divide-y divide-border">
               {model.versions.map((v) => {
-                const status = displayStatus(v);
+                const status = displayStatus(model.model_name, v, Boolean(data?.review_gate?.bot_fraud_ready));
                 const uncal = isUncalibrated(v);
                 return (
                   <div key={v.version} className="px-5 py-4">

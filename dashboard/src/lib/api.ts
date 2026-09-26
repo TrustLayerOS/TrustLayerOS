@@ -107,6 +107,8 @@ export interface EvaluationData {
       status: string;
       replay_risk?: number;
       voice_clone_risk?: number;
+      temporal_risk?: number;
+      lip_sync_risk?: number;
       liveness_passed?: boolean;
       reasons?: string[];
     };
@@ -166,6 +168,40 @@ export function getTrustScore(sessionId: string) {
 
 export function getRiskScore(sessionId: string) {
   return request<RiskScoreData>(`${BASE}/risk/${sessionId}`);
+}
+
+export function reviewSession(sessionId: string, label: "false_positive" | "confirmed", note?: string) {
+  return request<{ session_id: string; label: string }>(`${BASE}/sessions/${sessionId}/review`, {
+    method: "POST",
+    body: JSON.stringify({ label, note: note ?? "" }),
+  });
+}
+
+export interface ReviewRow {
+  session_id: string;
+  type: string;
+  label: string;
+  note?: string;
+  reviewed_at?: string;
+  recommendation?: string;
+}
+
+export function createSession(body: { type: string; modules: string[]; metadata?: Record<string, string> }) {
+  return request<{ id: string }>(`${BASE}/sessions`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function sendEvent(sessionId: string, type: string, data: Record<string, unknown>) {
+  return request<{ accepted: boolean }>(`${BASE}/events`, {
+    method: "POST",
+    body: JSON.stringify({ session_id: sessionId, type, data }),
+  });
+}
+
+export function exportReviews() {
+  return request<{ reviews: ReviewRow[]; count: number }>(`${BASE}/reviews/export`);
 }
 
 export function evaluate(sessionId: string, modules?: string[]) {
@@ -520,6 +556,12 @@ export interface HumanMapMeta {
   holdout_accuracy: number;
 }
 
+export interface ReviewGate {
+  confirmed: number;
+  false_positive: number;
+  bot_fraud_ready: boolean;
+}
+
 export interface ModelsResponse {
   models: ModelData[];
   ml_service_online: boolean;
@@ -527,6 +569,7 @@ export interface ModelsResponse {
   thresholds?: ThresholdTable;
   human_map?: HumanMapMeta;
   field_provenance?: FieldProvenance[];
+  review_gate?: ReviewGate;
 }
 
 export function listModels() {
