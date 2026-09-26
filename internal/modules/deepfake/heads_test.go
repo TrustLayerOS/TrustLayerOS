@@ -1,6 +1,10 @@
 package deepfake
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/trustlayer/trustlayeros/internal/domain"
+)
 
 func TestTemporalRiskFrozenAndJump(t *testing.T) {
 	delta := 0.0
@@ -14,6 +18,31 @@ func TestTemporalRiskFrozenAndJump(t *testing.T) {
 	}
 	if temporalRisk([]float64{0.2}, nil) != 0 {
 		t.Fatal("one frame is not a sequence")
+	}
+}
+
+func TestFrozenPhotoFromFlow(t *testing.T) {
+	events := []*domain.Event{
+		{Type: domain.EventTypeFaceFrame, Data: map[string]interface{}{"flow_energy": 0.2}},
+		{Type: domain.EventTypeFaceFrame, Data: map[string]interface{}{"flow_energy": 0.005}},
+	}
+	got := Evaluate(nil, nil, events, nil)
+	if got.TemporalRisk < 0.72 || !containsReason(got.Reasons, "frozen_photo") {
+		t.Fatalf("temporal %v reasons %v", got.TemporalRisk, got.Reasons)
+	}
+}
+
+func TestAvSyncWhenMouthIsStill(t *testing.T) {
+	events := []*domain.Event{
+		{Type: domain.EventTypeFaceFrame, Data: map[string]interface{}{"mouth_energy": 0.01}},
+		{Type: domain.EventTypeVoiceLiveness, Data: map[string]interface{}{"audio_energy": 0.4, "consent": true}},
+	}
+	got := Evaluate(nil, nil, events, nil)
+	if got.AvSyncRisk < 0.9 || !containsReason(got.Reasons, "av_sync") {
+		t.Fatalf("av %v reasons %v", got.AvSyncRisk, got.Reasons)
+	}
+	if got.DeepfakeProbability < 0.6 {
+		t.Fatalf("policy uses deepfake_risk, got %v", got.DeepfakeProbability)
 	}
 }
 

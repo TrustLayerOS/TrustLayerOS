@@ -109,6 +109,7 @@ export interface EvaluationData {
       voice_clone_risk?: number;
       temporal_risk?: number;
       lip_sync_risk?: number;
+      av_sync_risk?: number;
       liveness_passed?: boolean;
       reasons?: string[];
     };

@@ -374,6 +374,8 @@ type DeepfakeResult struct {
 	TemporalRisk float64 `json:"temporal_risk,omitempty"`
 	// LipSyncRisk is a heuristic when voice and face disagree. Not a lip-sync network.
 	LipSyncRisk float64 `json:"lip_sync_risk,omitempty"`
+	// AvSyncRisk is mouth-band motion versus audio energy on the same window.
+	AvSyncRisk float64 `json:"av_sync_risk,omitempty"`
 	// SpeakerMatch is cosine similarity of a spectral enrollment embedding and the probe.
 	// Omitted until both clips exist. This is not an ECAPA speaker network.
 	SpeakerMatch   *float64 `json:"speaker_match,omitempty"`

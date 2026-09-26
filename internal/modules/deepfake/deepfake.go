@@ -272,15 +272,25 @@ func Evaluate(ctx context.Context, session *domain.Session, events []*domain.Eve
 	}
 	scores := frameScores(events)
 	delta := temporalDelta(events)
-	temporal := temporalRisk(scores, delta)
+	minFlow, sawFlow, frameCount := flowWindow(events)
+	temporal := math.Max(temporalRisk(scores, delta), frozenFlowRisk(minFlow, sawFlow, frameCount))
 	if temporal >= 0.45 {
 		reasons = append(reasons, "temporal_risk")
+		if sawFlow && frameCount >= 2 && minFlow < 0.02 {
+			reasons = append(reasons, "frozen_photo")
+		}
 		maxDeepfakeProb = math.Max(maxDeepfakeProb, temporal)
 	}
 	lip := lipSyncRisk(maxDeepfakeProb, voiceClone)
 	if lip >= 0.35 {
 		reasons = append(reasons, "lip_sync_heuristic")
 		maxDeepfakeProb = math.Max(maxDeepfakeProb, lip*0.9)
+	}
+	mouth, audio, sawSync := syncEnergies(events)
+	av := avSyncRisk(mouth, audio, sawSync)
+	if av >= 0.45 {
+		reasons = append(reasons, "av_sync")
+		maxDeepfakeProb = math.Max(maxDeepfakeProb, av*0.9)
 	}
 	var speaker *float64
 	if sim := matchSpeakers(events); sim != nil {
@@ -320,6 +330,7 @@ func Evaluate(ctx context.Context, session *domain.Session, events []*domain.Eve
 		VoiceCloneRisk:      math.Round(voiceClone*1000) / 1000,
 		TemporalRisk:        math.Round(temporal*1000) / 1000,
 		LipSyncRisk:         math.Round(lip*1000) / 1000,
+		AvSyncRisk:          math.Round(av*1000) / 1000,
 		SpeakerMatch:        speaker,
 		LivenessPassed:      livenessPassed,
 		FaceMatch:           faceMatch,

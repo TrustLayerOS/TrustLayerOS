@@ -194,6 +194,7 @@ function moduleCards(modules: EvaluationModules | undefined): { title: string; l
         `replay ${modules.deepfake.replay_risk ?? "—"}`,
         `temporal ${modules.deepfake.temporal_risk ?? "—"}`,
         `lip-sync heuristic ${modules.deepfake.lip_sync_risk ?? "—"}`,
+        `av sync ${modules.deepfake.av_sync_risk ?? "—"}`,
         `voice clone ${modules.deepfake.voice_clone_risk ?? "—"}`,
       ],
     });
