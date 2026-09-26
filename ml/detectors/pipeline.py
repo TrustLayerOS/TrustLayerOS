@@ -11,7 +11,7 @@ from .face import FaceDetector
 from .forensics import score_video
 from .liveness import score_liveness
 from .liveness_onnx import LivenessONNX
-from .media import decode_audio, decode_image_b64, rgb_to_bgr
+from .media import decode_audio, decode_image_b64, resample_mono, rgb_to_bgr
 from .runtime import provider_label
 from .voice import score_voice
 from .voice_onnx import VoiceONNX
@@ -229,6 +229,13 @@ class MediaPipeline:
         else:
             clone_f, live_f, reasons_f = score_voice([])
         audio, sr = decode_audio(audio_b64, audio_pcm, sample_rate)
+        phone_reasons: list[str] = []
+        orig_sr = int(sr or sample_rate or 16000)
+        if audio is not None and orig_sr != 16000:
+            audio = resample_mono(audio, orig_sr, 16000)
+            sr = 16000
+            if orig_sr == 8000:
+                phone_reasons.append("phone_resampled")
         clone_m, live_m, reasons_m = (0.0, 0.5, [])
         if self.voice.ready and audio is not None:
             try:
@@ -245,7 +252,7 @@ class MediaPipeline:
             clone, live = clone_f, live_f
             conf = 0.55 if audio_features else 0.4
             reasons_m = list(reasons_m) + ["voice_model_missing"]
-        reasons = _unique(list(reasons_f) + list(reasons_m))
+        reasons = _unique(list(reasons_f) + list(reasons_m) + phone_reasons)
         model_ran = self.voice.ready and audio is not None and "voice_onnx_fallback" not in reasons and "voice_model_missing" not in reasons
         return {
             "clone_probability": round(float(clone), 4),

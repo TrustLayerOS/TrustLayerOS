@@ -537,6 +537,7 @@ export interface ThresholdTable {
   fraud_block: number;
   bot_is_bot: number;
   anomaly_flag: number;
+  label_source?: string;
   note: string;
 }
 

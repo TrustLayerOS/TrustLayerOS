@@ -14,5 +14,6 @@
   "fraud_block": 0.6,
   "bot_is_bot": 0.55,
   "anomaly_flag": 0.4,
+  "label_source": "synthetic_fixtures",
   "note": "Fitted on synthetic labeled fixtures in ml/eval/fixtures (hold-out 20%). Replace with real clips before claiming production ROC. Media ONNX heads remain OSS; tabular bot/fraud/anomaly use logistic weights."
 }

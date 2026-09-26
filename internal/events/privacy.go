@@ -18,6 +18,7 @@ func NeedsBiometricConsent(t domain.EventType) bool {
 		domain.EventTypeLivenessFailed,
 		domain.EventTypeFaceMatchCompleted,
 		domain.EventTypeVoiceVerified,
+		domain.EventTypeSpeakerReference,
 		domain.EventTypeDeepfakeDetected:
 		return true
 	default:

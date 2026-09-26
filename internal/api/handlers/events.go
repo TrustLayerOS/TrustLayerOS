@@ -12,6 +12,7 @@ import (
 	"github.com/trustlayer/trustlayeros/internal/eventdata"
 	"github.com/trustlayer/trustlayeros/internal/events"
 	"github.com/trustlayer/trustlayeros/internal/mlclient"
+	"github.com/trustlayer/trustlayeros/internal/modules/deepfake"
 	"github.com/trustlayer/trustlayeros/internal/security"
 )
 
@@ -199,7 +200,11 @@ func (h *EventHandler) bindBotChallenge(c *gin.Context, event *domain.Event) err
 
 // scoreMedia runs ONNX once, writes server scores onto the event, then ingest drops raw AV.
 func (h *EventHandler) scoreMedia(c *gin.Context, event *domain.Event) {
-	if h.ml == nil || event.Data == nil {
+	if event == nil || event.Data == nil {
+		return
+	}
+	deepfake.AnnotateSpeaker(event)
+	if h.ml == nil {
 		return
 	}
 	ctx := c.Request.Context()
@@ -231,8 +236,13 @@ func (h *EventHandler) scoreMedia(c *gin.Context, event *domain.Event) {
 			scored = true
 		}
 	case domain.EventTypeVoiceLiveness, domain.EventTypeVoiceCloneRisk:
+		pcm := eventdata.Floats(event.Data["audio_pcm"])
+		sr := 0
+		if n, ok := eventdata.Float(event.Data["sample_rate"]); ok {
+			sr = int(n)
+		}
 		if resp, err := h.ml.Voice(ctx, mlclient.VoiceRequest{
-			SessionID: event.SessionID, AudioB64: wav, AudioFeatures: feats,
+			SessionID: event.SessionID, AudioB64: wav, AudioFeatures: feats, AudioPCM: pcm, SampleRate: sr,
 		}); err == nil && resp != nil {
 			event.Data["clone_probability"] = resp.CloneProbability
 			event.Data["voice_liveness"] = resp.LivenessProbability

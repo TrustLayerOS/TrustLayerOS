@@ -162,6 +162,11 @@ export default function ModelsPage() {
           </div>
           <p className="text-xs text-muted">{thresholds.note}</p>
           <p className="text-xs text-muted">
+            Label source {thresholds.label_source ?? "synthetic_fixtures"}. Real clips are scored
+            by ml/eval/fit_real_thresholds.py only after each class has 50 files. That set is empty
+            until someone adds private clips under ml/data/real.
+          </p>
+          <p className="text-xs text-muted">
             Bot and fraud stay off the production badge until an analyst records one confirmed
             decision and one false positive ({data?.review_gate?.confirmed ?? 0} confirmed,{" "}
             {data?.review_gate?.false_positive ?? 0} false positive).

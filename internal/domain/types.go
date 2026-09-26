@@ -109,6 +109,7 @@ const (
 	EventTypeFaceReference      EventType = "face_reference"
 	EventTypeBotChallengePassed EventType = "bot_challenge_passed"
 	EventTypeBotChallengeFailed EventType = "bot_challenge_failed"
+	EventTypeSpeakerReference   EventType = "speaker_reference"
 	EventTypeCustom             EventType = "custom"
 )
 
@@ -372,8 +373,11 @@ type DeepfakeResult struct {
 	// TemporalRisk is a frame-to-frame jump or a frozen-frame flag. Not a video network.
 	TemporalRisk float64 `json:"temporal_risk,omitempty"`
 	// LipSyncRisk is a heuristic when voice and face disagree. Not a lip-sync network.
-	LipSyncRisk    float64 `json:"lip_sync_risk,omitempty"`
-	LivenessPassed *bool   `json:"liveness_passed,omitempty"`
+	LipSyncRisk float64 `json:"lip_sync_risk,omitempty"`
+	// SpeakerMatch is cosine similarity of a spectral enrollment embedding and the probe.
+	// Omitted until both clips exist. This is not an ECAPA speaker network.
+	SpeakerMatch   *float64 `json:"speaker_match,omitempty"`
+	LivenessPassed *bool    `json:"liveness_passed,omitempty"`
 	// FaceMatch is set only when the ML service compared a reference portrait to a live crop.
 	FaceMatch *float64 `json:"face_match,omitempty"`
 	Reasons   []string `json:"reasons,omitempty"`

@@ -32,6 +32,8 @@ func Evaluate(ctx context.Context, session *domain.Session, events []*domain.Eve
 		reasons          []string
 		videoFeat        []float64
 		audioFeat        []float64
+		audioPCM         []float64
+		sampleRate       int
 		imageB64         string
 		audioB64         string
 		referenceB64     string
@@ -90,6 +92,13 @@ func Evaluate(ctx context.Context, session *domain.Session, events []*domain.Eve
 			if wav, ok := eventdata.String(ev.Data["audio_b64"]); ok && wav != "" {
 				audioB64 = wav
 				hasMediaEvidence = true
+			}
+			if pcm := eventdata.Floats(ev.Data["audio_pcm"]); len(pcm) > 0 {
+				audioPCM = pcm
+				hasMediaEvidence = true
+			}
+			if n, ok := eventdata.Float(ev.Data["sample_rate"]); ok && n >= 8000 {
+				sampleRate = int(n)
 			}
 			if serverScored {
 				if prob, ok := eventdata.Float(ev.Data["clone_probability"]); ok {
@@ -160,11 +169,13 @@ func Evaluate(ctx context.Context, session *domain.Session, events []*domain.Eve
 		}
 	}
 
-	if len(audioFeat) > 0 || audioB64 != "" {
+	if len(audioFeat) > 0 || audioB64 != "" || len(audioPCM) > 0 {
 		if resp, err := client.Voice(ctx, mlclient.VoiceRequest{
 			SessionID:     sessionID,
 			AudioFeatures: audioFeat,
 			AudioB64:      audioB64,
+			AudioPCM:      audioPCM,
+			SampleRate:    sampleRate,
 		}); err == nil && resp != nil {
 			voiceClone = math.Max(voiceClone, resp.CloneProbability)
 			reasons = append(reasons, resp.Reasons...)
@@ -175,7 +186,7 @@ func Evaluate(ctx context.Context, session *domain.Session, events []*domain.Eve
 			}
 		}
 	}
-	if (audioB64 != "" || len(audioFeat) > 0) && !voiceScored {
+	if (audioB64 != "" || len(audioFeat) > 0 || len(audioPCM) > 0) && !voiceScored {
 		reasons = append(reasons, "voice_model_missing")
 	}
 
@@ -251,6 +262,15 @@ func Evaluate(ctx context.Context, session *domain.Session, events []*domain.Eve
 		reasons = append(reasons, "virtual_camera")
 		maxDeepfakeProb = math.Max(maxDeepfakeProb, 0.7)
 	}
+	static, screen := injectionCues(events)
+	if static {
+		replayRisk = math.Max(replayRisk, 0.84)
+		reasons = append(reasons, "static_frames")
+	}
+	if screen {
+		replayRisk = math.Max(replayRisk, 0.75)
+		reasons = append(reasons, "screen_replay")
+	}
 	scores := frameScores(events)
 	delta := temporalDelta(events)
 	temporal := temporalRisk(scores, delta)
@@ -262,6 +282,20 @@ func Evaluate(ctx context.Context, session *domain.Session, events []*domain.Eve
 	if lip >= 0.35 {
 		reasons = append(reasons, "lip_sync_heuristic")
 		maxDeepfakeProb = math.Max(maxDeepfakeProb, lip*0.9)
+	}
+	var speaker *float64
+	if sim := matchSpeakers(events); sim != nil {
+		speaker = sim
+		reasons = append(reasons, SpeakerImpl)
+		if *sim < 0.72 {
+			reasons = append(reasons, "speaker_mismatch")
+			voiceClone = math.Max(voiceClone, 0.40)
+		} else {
+			reasons = append(reasons, fmt.Sprintf("speaker_match_%.2f", *sim))
+		}
+	}
+	if phoneResampled(events) {
+		reasons = append(reasons, "phone_resampled")
 	}
 
 	combined := math.Max(maxDeepfakeProb, replayRisk*0.85)
@@ -287,6 +321,7 @@ func Evaluate(ctx context.Context, session *domain.Session, events []*domain.Eve
 		VoiceCloneRisk:      math.Round(voiceClone*1000) / 1000,
 		TemporalRisk:        math.Round(temporal*1000) / 1000,
 		LipSyncRisk:         math.Round(lip*1000) / 1000,
+		SpeakerMatch:        speaker,
 		LivenessPassed:      livenessPassed,
 		FaceMatch:           faceMatch,
 		Reasons:             unique(reasons),
@@ -357,6 +392,30 @@ func temporalDelta(events []*domain.Event) *float64 {
 		}
 	}
 	return nil
+}
+
+func injectionCues(events []*domain.Event) (static, screen bool) {
+	counts := map[string]int{}
+	var prev string
+	for _, ev := range events {
+		if ev == nil || ev.Data == nil || ev.Type != domain.EventTypeFaceFrame {
+			continue
+		}
+		if rep, ok := ev.Data["repeated_frame"].(bool); ok && rep {
+			static = true
+		}
+		if hash, ok := eventdata.String(ev.Data["frame_hash"]); ok && hash != "" {
+			counts[hash]++
+			if hash == prev || counts[hash] >= 2 {
+				static = true
+			}
+			prev = hash
+		}
+		if edge, ok := eventdata.Float(ev.Data["screen_edge"]); ok && edge >= 0.65 {
+			screen = true
+		}
+	}
+	return
 }
 
 func virtualCamera(events []*domain.Event) bool {

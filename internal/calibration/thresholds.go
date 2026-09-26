@@ -33,6 +33,7 @@ type Thresholds struct {
 	FraudBlock           float64 `json:"fraud_block"`
 	BotIsBot             float64 `json:"bot_is_bot"`
 	AnomalyFlag          float64 `json:"anomaly_flag"`
+	LabelSource          string  `json:"label_source,omitempty"`
 	Note                 string  `json:"note"`
 }
 
