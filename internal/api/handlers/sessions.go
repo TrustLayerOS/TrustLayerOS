@@ -242,6 +242,42 @@ func (h *SessionHandler) IssuePasskeyChallenge(c *gin.Context) {
 	})
 }
 
+// IssueBotChallenge POST /v1/sessions/:id/bot/challenge
+func (h *SessionHandler) IssueBotChallenge(c *gin.Context) {
+	orgID := middleware.GetOrgID(c)
+	sessionID := c.Param("id")
+
+	sess, err := h.sessionSvc.Get(c.Request.Context(), sessionID)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "session_not_found"})
+		return
+	}
+	if orgID != "" && sess.OrganizationID != orgID {
+		c.JSON(http.StatusNotFound, gin.H{"error": "session_not_found"})
+		return
+	}
+	if h.challenges == nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "challenge_unavailable"})
+		return
+	}
+	ch, err := h.challenges.IssueBotShape(c.Request.Context(), sessionID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "challenge_issue_failed", "message": err.Error()})
+		return
+	}
+	shape := ""
+	if len(ch.Action) > 4 {
+		shape = ch.Action[4:]
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"session_id":   sessionID,
+		"challenge_id": ch.ChallengeID,
+		"shape":        shape,
+		"prompt":       "Click the " + shape,
+		"ttl_seconds":  120,
+	})
+}
+
 // CompleteSession POST /v1/sessions/:id/complete
 func (h *SessionHandler) CompleteSession(c *gin.Context) {
 	orgID := middleware.GetOrgID(c)

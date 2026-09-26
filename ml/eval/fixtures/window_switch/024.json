@@ -91,9 +91,27 @@
       }
     },
     {
+      "type": "window_switch",
+      "data": {
+        "index": 11
+      }
+    },
+    {
+      "type": "window_switch",
+      "data": {
+        "index": 12
+      }
+    },
+    {
+      "type": "window_switch",
+      "data": {
+        "index": 13
+      }
+    },
+    {
       "type": "ai_assistance_signal",
       "data": {
-        "probability": 0.7576519968660503
+        "probability": 0.8313748990030589
       }
     }
   ]

@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -107,6 +108,9 @@ func (h *EventHandler) bindChallenge(c *gin.Context, event *domain.Event) error 
 	if event.Type == domain.EventTypePasskeyVerified {
 		return h.bindPasskey(c, event)
 	}
+	if event.Type == domain.EventTypeBotChallengePassed || event.Type == domain.EventTypeBotChallengeFailed {
+		return h.bindBotChallenge(c, event)
+	}
 	switch event.Type {
 	case domain.EventTypeLivenessPassed, domain.EventTypeLivenessFailed:
 	default:
@@ -162,6 +166,34 @@ func (h *EventHandler) bindPasskey(c *gin.Context, event *domain.Event) error {
 	}
 	event.Data["challenge_bound"] = true
 	event.Data["server_scored"] = true
+	return nil
+}
+
+func (h *EventHandler) bindBotChallenge(c *gin.Context, event *domain.Event) error {
+	if h.challenges == nil {
+		return events.ErrChallengeRequired
+	}
+	if event.Data == nil {
+		event.Data = map[string]interface{}{}
+	}
+	cid, _ := event.Data["challenge_id"].(string)
+	if cid == "" {
+		return events.ErrChallengeRequired
+	}
+	ch, err := h.challenges.Consume(c.Request.Context(), event.SessionID, cid)
+	if err != nil || !strings.HasPrefix(ch.Action, "bot:") {
+		return events.ErrChallengeInvalid
+	}
+	expected := strings.TrimPrefix(ch.Action, "bot:")
+	selected, _ := event.Data["selected"].(string)
+	passed := selected == expected && expected != ""
+	event.Data["challenge_bound"] = true
+	event.Data["server_scored"] = true
+	event.Data["challenge_passed"] = passed
+	event.Data["expected_shape"] = expected
+	if !passed {
+		event.Type = domain.EventTypeBotChallengeFailed
+	}
 	return nil
 }
 

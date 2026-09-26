@@ -1,5 +1,6 @@
 {
   "version": "calibrated-v0.1.0",
+  "note": "Supervised v0 on synthetic fixtures. Sequence head is used only when a capped mouse or key sequence is present.",
   "features": {
     "bot": [
       "mouse_events",
@@ -10,7 +11,25 @@
       "cadence_var",
       "velocity_var",
       "event_count",
-      "no_interaction"
+      "no_interaction",
+      "webdriver",
+      "headless_ua",
+      "automation_global",
+      "languages_empty",
+      "webgl_swiftshader",
+      "straight_line",
+      "teleport",
+      "low_curvature",
+      "paste_burst",
+      "no_corrections",
+      "honeypot",
+      "replay_similarity",
+      "failed_logins",
+      "new_device",
+      "scripted_login",
+      "seq_uniform",
+      "seq_late_wiggle",
+      "key_delay_low"
     ],
     "fraud": [
       "device_changes",
@@ -27,20 +46,54 @@
       "ai_assist",
       "failed_logins",
       "event_count"
+    ],
+    "sequence": [
+      "seq_uniform",
+      "seq_late_wiggle",
+      "key_delay_low",
+      "straight_line",
+      "teleport",
+      "paste_burst",
+      "no_corrections",
+      "honeypot",
+      "replay_similarity",
+      "webdriver",
+      "headless_ua",
+      "automation_global",
+      "languages_empty",
+      "webgl_swiftshader"
     ]
   },
   "bot": {
-    "bias": -0.9278320552432641,
+    "bias": 1.8092850019128004,
     "coef": [
-      -0.26060254528222915,
-      -0.0061233951636004945,
-      1.2148188713923034,
-      1.2148188713923034,
-      1.2148188713923034,
-      -0.8679341617652812,
-      -0.8757827426922886,
-      -0.0054425509853412764,
-      -1.701519690995344
+      0.3233879787306054,
+      -0.5584159260835977,
+      1.1912349175773433,
+      1.1375118584771806,
+      0.8676528059852084,
+      -0.01934273465003469,
+      -0.42121230787421116,
+      -0.2039796633421735,
+      -2.3483648988267793,
+      0.12569245113345523,
+      0.12569245113345523,
+      0.12569245113345523,
+      0.12569245113345523,
+      0.12569245113345523,
+      0.6215481634903214,
+      0.588157445744481,
+      0.1861537327826192,
+      0.39555150362543023,
+      0.39555150362543023,
+      0.6034249269008276,
+      0.595628925802598,
+      0.8244116267885159,
+      -1.102673785003889,
+      0.8752993261027782,
+      0.1861537327826192,
+      0.26312082994296904,
+      0.39555150362543023
     ],
     "feature_names": [
       "mouse_events",
@@ -51,18 +104,36 @@
       "cadence_var",
       "velocity_var",
       "event_count",
-      "no_interaction"
+      "no_interaction",
+      "webdriver",
+      "headless_ua",
+      "automation_global",
+      "languages_empty",
+      "webgl_swiftshader",
+      "straight_line",
+      "teleport",
+      "low_curvature",
+      "paste_burst",
+      "no_corrections",
+      "honeypot",
+      "replay_similarity",
+      "failed_logins",
+      "new_device",
+      "scripted_login",
+      "seq_uniform",
+      "seq_late_wiggle",
+      "key_delay_low"
     ]
   },
   "fraud": {
-    "bias": -1.171618384313858,
+    "bias": -2.150097035751559,
     "coef": [
-      1.0990568854030351,
-      1.6184426083802397,
-      0.38984460809922583,
-      0.4127132396303881,
+      1.8237207992147046,
+      0.5366289327198678,
+      0.7217515338644136,
+      0.9433382189086016,
       0.0,
-      -0.643315931823252
+      -0.5872616915022665
     ],
     "feature_names": [
       "device_changes",
@@ -74,14 +145,14 @@
     ]
   },
   "anomaly": {
-    "bias": -0.9313420935843558,
+    "bias": -1.5733043046288717,
     "coef": [
-      1.4857871737609065,
-      -0.04137377100814341,
-      -0.026415297030200183,
-      0.12141619914133475,
-      -0.06388956463879375,
-      -0.8992545695960372
+      1.608711983288873,
+      -0.024101467164354618,
+      -0.09615298980775032,
+      0.13980138652448473,
+      -0.06571555068380654,
+      -0.9870140868886109
     ],
     "feature_names": [
       "window_switches",
@@ -91,5 +162,41 @@
       "failed_logins",
       "event_count"
     ]
+  },
+  "sequence": {
+    "bias": 0.21812116443426108,
+    "coef": [
+      1.527335252697967,
+      1.5730165146159785,
+      0.8251797875654325,
+      0.09374285681573487,
+      0.0,
+      0.8251797875654325,
+      0.8251797875654325,
+      0.0,
+      1.6073938228683329,
+      0.5721688627670354,
+      0.5721688627670354,
+      0.5721688627670354,
+      0.5721688627670354,
+      0.5721688627670354
+    ],
+    "feature_names": [
+      "seq_uniform",
+      "seq_late_wiggle",
+      "key_delay_low",
+      "straight_line",
+      "teleport",
+      "paste_burst",
+      "no_corrections",
+      "honeypot",
+      "replay_similarity",
+      "webdriver",
+      "headless_ua",
+      "automation_global",
+      "languages_empty",
+      "webgl_swiftshader"
+    ],
+    "n_samples": 240
   }
 }

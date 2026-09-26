@@ -84,13 +84,6 @@
       }
     },
     {
-      "type": "login_attempt",
-      "data": {
-        "failed": true,
-        "vpn_detected": true
-      }
-    },
-    {
       "type": "suspicious_activity",
       "data": {
         "vpn_detected": true

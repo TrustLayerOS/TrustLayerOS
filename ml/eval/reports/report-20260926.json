@@ -1,0 +1,68 @@
+{
+  "generated_at": "2026-09-26T15:56:30.012988+00:00",
+  "holdout": true,
+  "n_samples": 140,
+  "detectors": {
+    "deepfake": {
+      "precision": 1.0,
+      "recall": 0.95,
+      "f1": 0.9744,
+      "fpr": 0.0,
+      "fnr": 0.05,
+      "support_pos": 20,
+      "support_neg": 120,
+      "threshold": 0.6
+    },
+    "bot": {
+      "precision": 0.9,
+      "recall": 1.0,
+      "f1": 0.9474,
+      "fpr": 0.2,
+      "fnr": 0.0,
+      "support_pos": 90,
+      "support_neg": 50,
+      "threshold": 0.55
+    },
+    "fraud": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "fpr": 0.0,
+      "fnr": 0.0,
+      "support_pos": 10,
+      "support_neg": 130,
+      "threshold": 0.6
+    },
+    "anomaly": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "fpr": 0.0,
+      "fnr": 0.0,
+      "support_pos": 10,
+      "support_neg": 130,
+      "threshold": 0.4
+    },
+    "liveness_fail": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "fpr": 0.0,
+      "fnr": 0.0,
+      "support_pos": 10,
+      "support_neg": 130,
+      "threshold": 0.5
+    },
+    "voice_clone": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "fpr": 0.0,
+      "fnr": 0.0,
+      "support_pos": 10,
+      "support_neg": 130,
+      "threshold": 0.35
+    }
+  },
+  "thresholds_version": "calibrated-v0.1.0"
+}

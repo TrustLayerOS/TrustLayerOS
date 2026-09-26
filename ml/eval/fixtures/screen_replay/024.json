@@ -31,16 +31,16 @@
         "passed_client": false,
         "server_scored": true,
         "liveness_passed": false,
-        "liveness_score": 0.30583484987709764,
-        "replay_risk": 0.7184376782278097
+        "liveness_score": 0.2200820993626021,
+        "replay_risk": 0.7242467243703746
       }
     },
     {
       "type": "face_frame",
       "data": {
         "server_scored": true,
-        "deepfake_probability": 0.9097805006600934,
-        "replay_risk": 0.8427015768159144
+        "deepfake_probability": 0.6265726036817425,
+        "replay_risk": 0.8414571977223712
       }
     }
   ]

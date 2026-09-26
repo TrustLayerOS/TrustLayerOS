@@ -27,154 +27,203 @@
     {
       "type": "mouse_activity",
       "data": {
-        "velocity_variance": 0.2940617461506867,
+        "velocity_variance": 0.2743808481234068,
         "robotic": false
       }
     },
     {
       "type": "mouse_activity",
       "data": {
-        "velocity_variance": 0.34077725104292633,
+        "velocity_variance": 0.3810776166567409,
         "robotic": false
       }
     },
     {
       "type": "mouse_activity",
       "data": {
-        "velocity_variance": 0.19379768198449315,
+        "velocity_variance": 0.27981896338373546,
         "robotic": false
       }
     },
     {
       "type": "mouse_activity",
       "data": {
-        "velocity_variance": 0.279740960246901,
+        "velocity_variance": 0.35028702185044347,
         "robotic": false
       }
     },
     {
       "type": "mouse_activity",
       "data": {
-        "velocity_variance": 0.26055735110505074,
+        "velocity_variance": 0.3317703310856589,
         "robotic": false
       }
     },
     {
       "type": "mouse_activity",
       "data": {
-        "velocity_variance": 0.2195391431106052,
+        "velocity_variance": 0.16973175151386696,
         "robotic": false
       }
     },
     {
       "type": "mouse_activity",
       "data": {
-        "velocity_variance": 0.39923636873314083,
+        "velocity_variance": 0.3006133247075568,
         "robotic": false
       }
     },
     {
       "type": "mouse_activity",
       "data": {
-        "velocity_variance": 0.25897124676925076,
+        "velocity_variance": 0.35558531988497166,
         "robotic": false
       }
     },
     {
       "type": "mouse_activity",
       "data": {
-        "velocity_variance": 0.35356123613515084,
+        "velocity_variance": 0.2863685993361592,
         "robotic": false
       }
     },
     {
       "type": "mouse_activity",
       "data": {
-        "velocity_variance": 0.3922638090164259,
+        "velocity_variance": 0.2303028570536485,
         "robotic": false
       }
     },
     {
       "type": "mouse_activity",
       "data": {
-        "velocity_variance": 0.2675025987400879,
+        "velocity_variance": 0.1700172277687488,
         "robotic": false
       }
     },
     {
       "type": "mouse_activity",
       "data": {
-        "velocity_variance": 0.2520870233575038,
+        "velocity_variance": 0.31522980536453415,
+        "robotic": false
+      }
+    },
+    {
+      "type": "mouse_activity",
+      "data": {
+        "velocity_variance": 0.2266239640226881,
+        "robotic": false
+      }
+    },
+    {
+      "type": "mouse_activity",
+      "data": {
+        "velocity_variance": 0.3006554069326499,
+        "robotic": false
+      }
+    },
+    {
+      "type": "mouse_activity",
+      "data": {
+        "velocity_variance": 0.25652901822076135,
+        "robotic": false
+      }
+    },
+    {
+      "type": "mouse_activity",
+      "data": {
+        "velocity_variance": 0.32244120211137156,
+        "robotic": false
+      }
+    },
+    {
+      "type": "mouse_activity",
+      "data": {
+        "velocity_variance": 0.23788674594299802,
+        "robotic": false
+      }
+    },
+    {
+      "type": "mouse_activity",
+      "data": {
+        "velocity_variance": 0.16058879071253238,
+        "robotic": false
+      }
+    },
+    {
+      "type": "mouse_activity",
+      "data": {
+        "velocity_variance": 0.367509293764098,
         "robotic": false
       }
     },
     {
       "type": "typing_pattern",
       "data": {
-        "cadence_variance": 0.1939226966186015,
+        "cadence_variance": 0.18452475197378992,
         "automated": false
       }
     },
     {
       "type": "typing_pattern",
       "data": {
-        "cadence_variance": 0.2258146260480599,
+        "cadence_variance": 0.15393988569583306,
         "automated": false
       }
     },
     {
       "type": "typing_pattern",
       "data": {
-        "cadence_variance": 0.13606662280842413,
+        "cadence_variance": 0.18870978278372164,
         "automated": false
       }
     },
     {
       "type": "typing_pattern",
       "data": {
-        "cadence_variance": 0.1979245245771835,
+        "cadence_variance": 0.2145512309010606,
         "automated": false
       }
     },
     {
       "type": "typing_pattern",
       "data": {
-        "cadence_variance": 0.12899702521144746,
+        "cadence_variance": 0.08975087093380836,
         "automated": false
       }
     },
     {
       "type": "typing_pattern",
       "data": {
-        "cadence_variance": 0.2406829017257458,
+        "cadence_variance": 0.19410126111192352,
         "automated": false
       }
     },
     {
       "type": "typing_pattern",
       "data": {
-        "cadence_variance": 0.21830622590545534,
+        "cadence_variance": 0.1490557393563009,
         "automated": false
       }
     },
     {
       "type": "typing_pattern",
       "data": {
-        "cadence_variance": 0.17351642352520308,
+        "cadence_variance": 0.16722462330897386,
         "automated": false
       }
     },
     {
       "type": "typing_pattern",
       "data": {
-        "cadence_variance": 0.157320404462294,
+        "cadence_variance": 0.20748265732452126,
         "automated": false
       }
     },
     {
       "type": "typing_pattern",
       "data": {
-        "cadence_variance": 0.13346791671892855,
+        "cadence_variance": 0.1071977435199484,
         "automated": false
       }
     },
@@ -185,23 +234,68 @@
         "passed_client": true,
         "server_scored": true,
         "liveness_passed": true,
-        "liveness_score": 0.814654757255199
+        "liveness_score": 0.7562281238180093
       }
     },
     {
       "type": "face_frame",
       "data": {
         "server_scored": true,
-        "deepfake_probability": 0.17522955628937234,
-        "replay_risk": 0.11062625855011185
+        "deepfake_probability": 0.15578708959528553,
+        "replay_risk": 0.15171333079931731
       }
     },
     {
       "type": "voice_liveness",
       "data": {
         "server_scored": true,
-        "clone_probability": 0.13748136289594787,
-        "voice_liveness": 0.9470298036954385
+        "clone_probability": 0.12448938023981321,
+        "voice_liveness": 0.7315575060755635
+      }
+    },
+    {
+      "type": "mouse_activity",
+      "data": {
+        "velocity_variance": 0.3326757410289747,
+        "robotic": false,
+        "straight_line_ratio": 0.5494515374040609,
+        "curvature": 0.5601426727928962,
+        "mouse_dx": [
+          -3.17,
+          1.74,
+          -1.65,
+          5.39,
+          -5.61,
+          -4.16,
+          -0.6,
+          -1.55,
+          -0.67,
+          -5.08,
+          -4.35,
+          -1.6,
+          -2.23,
+          -2.66,
+          5.53,
+          -5.69
+        ]
+      }
+    },
+    {
+      "type": "typing_pattern",
+      "data": {
+        "cadence_variance": 0.1444311151914949,
+        "automated": false,
+        "key_delays": [
+          116.5,
+          199.4,
+          298.4,
+          99.4,
+          263.7,
+          246.0,
+          123.6,
+          223.0
+        ],
+        "corrections": 1
       }
     }
   ]

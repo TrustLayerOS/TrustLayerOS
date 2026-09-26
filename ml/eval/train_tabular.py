@@ -36,7 +36,15 @@ def load_train() -> list[dict]:
 
 
 # Reuse feature extractors from run_eval
-from run_eval import anomaly_vec, bot_vec, fraud_vec  # noqa: E402
+from run_eval import (  # noqa: E402
+    BOT_FEATURES,
+    SEQ_FEATURES,
+    anomaly_vec,
+    bot_vec,
+    fraud_vec,
+    has_sequence,
+    sequence_vec,
+)
 
 
 def fit_logistic(X: list[list[float]], y: list[int], lr: float = 0.15, epochs: int = 400) -> tuple[float, list[float]]:
@@ -71,6 +79,7 @@ def main() -> None:
     bot_X, bot_y = [], []
     fraud_X, fraud_y = [], []
     anom_X, anom_y = [], []
+    seq_X, seq_y = [], []
     for row in rows:
         ev = row["events"]
         labels = row["labels"]
@@ -80,20 +89,29 @@ def main() -> None:
         fraud_y.append(labels["fraud"])
         anom_X.append(anomaly_vec(ev))
         anom_y.append(labels["anomaly"])
-    bb, bw = fit_logistic(bot_X, bot_y)
+        if has_sequence(ev):
+            seq_X.append(sequence_vec(ev))
+            seq_y.append(labels["bot"])
+    bb, bw = fit_logistic(bot_X, bot_y, epochs=600)
     fb, fw = fit_logistic(fraud_X, fraud_y)
     ab, aw = fit_logistic(anom_X, anom_y)
+    sb, sw = fit_logistic(seq_X, seq_y, epochs=600)
+    fraud_names = ["device_changes", "failed_logins", "suspicious", "vpn", "identity_verified", "event_count"]
+    anomaly_names = ["window_switches", "device_changes", "suspicious", "ai_assist", "failed_logins", "event_count"]
 
     weights = {
         "version": "calibrated-v0.1.0",
+        "note": "Supervised v0 on synthetic fixtures. Sequence head is used only when a capped mouse or key sequence is present.",
         "features": {
-            "bot": ["mouse_events", "typing_events", "robotic", "automated_typing", "automation", "cadence_var", "velocity_var", "event_count", "no_interaction"],
-            "fraud": ["device_changes", "failed_logins", "suspicious", "vpn", "identity_verified", "event_count"],
-            "anomaly": ["window_switches", "device_changes", "suspicious", "ai_assist", "failed_logins", "event_count"],
+            "bot": BOT_FEATURES,
+            "fraud": fraud_names,
+            "anomaly": anomaly_names,
+            "sequence": SEQ_FEATURES,
         },
-        "bot": {"bias": bb, "coef": bw, "feature_names": ["mouse_events", "typing_events", "robotic", "automated_typing", "automation", "cadence_var", "velocity_var", "event_count", "no_interaction"]},
-        "fraud": {"bias": fb, "coef": fw, "feature_names": ["device_changes", "failed_logins", "suspicious", "vpn", "identity_verified", "event_count"]},
-        "anomaly": {"bias": ab, "coef": aw, "feature_names": ["window_switches", "device_changes", "suspicious", "ai_assist", "failed_logins", "event_count"]},
+        "bot": {"bias": bb, "coef": bw, "feature_names": BOT_FEATURES},
+        "fraud": {"bias": fb, "coef": fw, "feature_names": fraud_names},
+        "anomaly": {"bias": ab, "coef": aw, "feature_names": anomaly_names},
+        "sequence": {"bias": sb, "coef": sw, "feature_names": SEQ_FEATURES, "n_samples": len(seq_X)},
     }
 
     for path in (GO_CAL / "tabular_weights.json", ROOT / "tabular_weights.json"):

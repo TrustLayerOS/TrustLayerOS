@@ -1,8 +1,8 @@
-TrustLayer eval report — n=60 holdout=True
-generated 2026-09-20T15:29:45.689065+00:00
+TrustLayer eval report — n=140 holdout=True
+generated 2026-09-26T15:56:30.012988+00:00
 
-deepfake       P=1.000 R=0.800 F1=0.889 FPR=0.000 FNR=0.200 thr=0.6
-bot            P=1.000 R=1.000 F1=1.000 FPR=0.000 FNR=0.000 thr=0.55
+deepfake       P=1.000 R=0.950 F1=0.974 FPR=0.000 FNR=0.050 thr=0.6
+bot            P=0.900 R=1.000 F1=0.947 FPR=0.200 FNR=0.000 thr=0.55
 fraud          P=1.000 R=1.000 F1=1.000 FPR=0.000 FNR=0.000 thr=0.6
 anomaly        P=1.000 R=1.000 F1=1.000 FPR=0.000 FNR=0.000 thr=0.4
 liveness_fail  P=1.000 R=1.000 F1=1.000 FPR=0.000 FNR=0.000 thr=0.5

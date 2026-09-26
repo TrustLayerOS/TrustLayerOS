@@ -1,0 +1,46 @@
+{
+  "id": "fix_replay_bot_011",
+  "class": "replay_bot",
+  "labels": {
+    "deepfake": 0,
+    "bot": 1,
+    "fraud": 0,
+    "anomaly": 0,
+    "liveness_fail": 0,
+    "voice_clone": 0
+  },
+  "session": {
+    "type": "interview",
+    "modules": [
+      "interview",
+      "deepfake",
+      "bot",
+      "fraud",
+      "anomaly"
+    ]
+  },
+  "events": [
+    {
+      "type": "session_started",
+      "data": {}
+    },
+    {
+      "type": "mouse_activity",
+      "data": {
+        "velocity_variance": 0.22,
+        "robotic": false,
+        "replay_similarity": 0.95,
+        "mouse_dx": [
+          2,
+          -1,
+          3,
+          1,
+          2,
+          -2,
+          1,
+          4
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "id": "fix_straight_line_029",
+  "class": "straight_line",
+  "labels": {
+    "deepfake": 0,
+    "bot": 1,
+    "fraud": 0,
+    "anomaly": 0,
+    "liveness_fail": 0,
+    "voice_clone": 0
+  },
+  "session": {
+    "type": "interview",
+    "modules": [
+      "interview",
+      "deepfake",
+      "bot",
+      "fraud",
+      "anomaly"
+    ]
+  },
+  "events": [
+    {
+      "type": "session_started",
+      "data": {}
+    },
+    {
+      "type": "mouse_activity",
+      "data": {
+        "robotic": true,
+        "velocity_variance": 0.01,
+        "straight_line_ratio": 0.98,
+        "curvature": 0.02,
+        "teleport_gaps": 0,
+        "mouse_dx": [
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    }
+  ]
+}

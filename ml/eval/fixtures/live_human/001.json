@@ -27,140 +27,147 @@
     {
       "type": "mouse_activity",
       "data": {
-        "velocity_variance": 0.35178206831859504,
+        "velocity_variance": 0.26556505296277894,
         "robotic": false
       }
     },
     {
       "type": "mouse_activity",
       "data": {
-        "velocity_variance": 0.33243294667345447,
+        "velocity_variance": 0.2174869566960695,
         "robotic": false
       }
     },
     {
       "type": "mouse_activity",
       "data": {
-        "velocity_variance": 0.2840570228636752,
+        "velocity_variance": 0.38134779490530446,
         "robotic": false
       }
     },
     {
       "type": "mouse_activity",
       "data": {
-        "velocity_variance": 0.3932789409948426,
+        "velocity_variance": 0.3220404896083283,
         "robotic": false
       }
     },
     {
       "type": "mouse_activity",
       "data": {
-        "velocity_variance": 0.24463359430208836,
+        "velocity_variance": 0.20490379349256724,
         "robotic": false
       }
     },
     {
       "type": "mouse_activity",
       "data": {
-        "velocity_variance": 0.28801015781830674,
+        "velocity_variance": 0.23107068360383046,
         "robotic": false
       }
     },
     {
       "type": "mouse_activity",
       "data": {
-        "velocity_variance": 0.3573511660632487,
+        "velocity_variance": 0.34207839439809307,
         "robotic": false
       }
     },
     {
       "type": "mouse_activity",
       "data": {
-        "velocity_variance": 0.30462993809106154,
+        "velocity_variance": 0.16398448688732098,
         "robotic": false
       }
     },
     {
       "type": "mouse_activity",
       "data": {
-        "velocity_variance": 0.3654267250776943,
+        "velocity_variance": 0.35545064850170205,
         "robotic": false
       }
     },
     {
       "type": "mouse_activity",
       "data": {
-        "velocity_variance": 0.29433803631419053,
-        "robotic": false
-      }
-    },
-    {
-      "type": "mouse_activity",
-      "data": {
-        "velocity_variance": 0.32614295905373086,
-        "robotic": false
-      }
-    },
-    {
-      "type": "mouse_activity",
-      "data": {
-        "velocity_variance": 0.16145609591391555,
+        "velocity_variance": 0.3512614501928036,
         "robotic": false
       }
     },
     {
       "type": "typing_pattern",
       "data": {
-        "cadence_variance": 0.2114216179340776,
+        "cadence_variance": 0.12551594891586945,
         "automated": false
       }
     },
     {
       "type": "typing_pattern",
       "data": {
-        "cadence_variance": 0.2474876585123288,
+        "cadence_variance": 0.1158670834096755,
         "automated": false
       }
     },
     {
       "type": "typing_pattern",
       "data": {
-        "cadence_variance": 0.22540401257257497,
+        "cadence_variance": 0.24029465143695922,
         "automated": false
       }
     },
     {
       "type": "typing_pattern",
       "data": {
-        "cadence_variance": 0.22730222334839584,
+        "cadence_variance": 0.22898249650035368,
         "automated": false
       }
     },
     {
       "type": "typing_pattern",
       "data": {
-        "cadence_variance": 0.14462145825665823,
+        "cadence_variance": 0.13349523973574123,
         "automated": false
       }
     },
     {
       "type": "typing_pattern",
       "data": {
-        "cadence_variance": 0.15707975140263403,
+        "cadence_variance": 0.1914245731001296,
         "automated": false
       }
     },
     {
       "type": "typing_pattern",
       "data": {
-        "cadence_variance": 0.22179877252892755,
+        "cadence_variance": 0.14725742318031293,
         "automated": false
       }
     },
     {
       "type": "typing_pattern",
       "data": {
-        "cadence_variance": 0.10765119651653442,
+        "cadence_variance": 0.23547309025589236,
+        "automated": false
+      }
+    },
+    {
+      "type": "typing_pattern",
+      "data": {
+        "cadence_variance": 0.1580048149398578,
+        "automated": false
+      }
+    },
+    {
+      "type": "typing_pattern",
+      "data": {
+        "cadence_variance": 0.1250296283046689,
+        "automated": false
+      }
+    },
+    {
+      "type": "typing_pattern",
+      "data": {
+        "cadence_variance": 0.12192667630797718,
         "automated": false
       }
     },
@@ -171,23 +178,68 @@
         "passed_client": true,
         "server_scored": true,
         "liveness_passed": true,
-        "liveness_score": 0.8210541400455043
+        "liveness_score": 0.8622736268326301
       }
     },
     {
       "type": "face_frame",
       "data": {
         "server_scored": true,
-        "deepfake_probability": 0.12722802790043095,
-        "replay_risk": 0.15527304701878272
+        "deepfake_probability": 0.06203865736366965,
+        "replay_risk": 0.13768789853353108
       }
     },
     {
       "type": "voice_liveness",
       "data": {
         "server_scored": true,
-        "clone_probability": 0.16620310314123343,
-        "voice_liveness": 0.717850627394637
+        "clone_probability": 0.20262989021242106,
+        "voice_liveness": 0.7998501262850992
+      }
+    },
+    {
+      "type": "mouse_activity",
+      "data": {
+        "velocity_variance": 0.38983950405463763,
+        "robotic": false,
+        "straight_line_ratio": 0.5003411761512776,
+        "curvature": 0.6107112406008726,
+        "mouse_dx": [
+          -3.37,
+          5.97,
+          0.11,
+          -4.91,
+          -5.43,
+          -4.68,
+          1.53,
+          3.5,
+          -0.93,
+          -5.24,
+          -1.42,
+          5.95,
+          0.35,
+          5.65,
+          4.33,
+          -5.86
+        ]
+      }
+    },
+    {
+      "type": "typing_pattern",
+      "data": {
+        "cadence_variance": 0.21010550034905368,
+        "automated": false,
+        "key_delays": [
+          250.2,
+          240.4,
+          204.2,
+          136.7,
+          230.2,
+          97.9,
+          178.7,
+          183.4
+        ],
+        "corrections": 2
       }
     }
   ]

@@ -141,6 +141,40 @@ func (c *ChallengeIssuer) IssuePasskey(ctx context.Context, sessionID string) (*
 	return &ch, nil
 }
 
+// IssueBotShape issues a one-time click-the-shape prompt. The shape name is the
+// expected click. A wrong selection fails when the event is ingested.
+func (c *ChallengeIssuer) IssueBotShape(ctx context.Context, sessionID string) (*LivenessChallenge, error) {
+	if c == nil || c.redis == nil {
+		return nil, fmt.Errorf("challenge issuer unavailable")
+	}
+	if sessionID == "" {
+		return nil, fmt.Errorf("session_id required")
+	}
+	shapes := []string{"circle", "square", "triangle"}
+	n, err := rand.Int(rand.Reader, big.NewInt(int64(len(shapes))))
+	if err != nil {
+		return nil, err
+	}
+	shape := shapes[int(n.Int64())]
+	exp := time.Now().UTC().Add(challengeTTL)
+	ch := LivenessChallenge{
+		ChallengeID: "bch_" + randomHex(16),
+		SessionID:   sessionID,
+		Action:      "bot:" + shape,
+		Nonce:       randomHex(16),
+		ExpiresAt:   exp,
+	}
+	raw, err := json.Marshal(ch)
+	if err != nil {
+		return nil, err
+	}
+	key := challengeKey(sessionID, ch.ChallengeID)
+	if err := c.redis.Set(ctx, key, raw, challengeTTL).Err(); err != nil {
+		return nil, fmt.Errorf("storing bot challenge: %w", err)
+	}
+	return &ch, nil
+}
+
 // shuffledActions returns a random permutation so a replay cannot assume blink-then-left.
 func shuffledActions(count int) []string {
 	actions := append([]string{}, challengeActions...)

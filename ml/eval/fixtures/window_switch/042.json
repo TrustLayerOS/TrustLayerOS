@@ -109,15 +109,9 @@
       }
     },
     {
-      "type": "window_switch",
-      "data": {
-        "index": 14
-      }
-    },
-    {
       "type": "ai_assistance_signal",
       "data": {
-        "probability": 0.8101154634291527
+        "probability": 0.6481120795892307
       }
     }
   ]

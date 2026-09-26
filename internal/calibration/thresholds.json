@@ -1,8 +1,8 @@
 {
   "version": "calibrated-v0.1.0",
   "calibrated": true,
-  "calibrated_on": "2026-09-20",
-  "n_samples": 300,
+  "calibrated_on": "2026-09-26",
+  "n_samples": 700,
   "min_samples_for_production": 50,
   "human_allow": 0.8,
   "human_verify_below": 0.45,

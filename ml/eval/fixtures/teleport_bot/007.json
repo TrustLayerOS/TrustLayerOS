@@ -1,0 +1,38 @@
+{
+  "id": "fix_teleport_bot_007",
+  "class": "teleport_bot",
+  "labels": {
+    "deepfake": 0,
+    "bot": 1,
+    "fraud": 0,
+    "anomaly": 0,
+    "liveness_fail": 0,
+    "voice_clone": 0
+  },
+  "session": {
+    "type": "interview",
+    "modules": [
+      "interview",
+      "deepfake",
+      "bot",
+      "fraud",
+      "anomaly"
+    ]
+  },
+  "events": [
+    {
+      "type": "session_started",
+      "data": {}
+    },
+    {
+      "type": "mouse_activity",
+      "data": {
+        "velocity_variance": 0.4,
+        "robotic": false,
+        "straight_line_ratio": 0.2,
+        "curvature": 0.8,
+        "teleport_gaps": 3
+      }
+    }
+  ]
+}

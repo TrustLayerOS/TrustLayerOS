@@ -1,0 +1,48 @@
+{
+  "id": "fix_paste_bot_015",
+  "class": "paste_bot",
+  "labels": {
+    "deepfake": 0,
+    "bot": 1,
+    "fraud": 0,
+    "anomaly": 0,
+    "liveness_fail": 0,
+    "voice_clone": 0
+  },
+  "session": {
+    "type": "interview",
+    "modules": [
+      "interview",
+      "deepfake",
+      "bot",
+      "fraud",
+      "anomaly"
+    ]
+  },
+  "events": [
+    {
+      "type": "session_started",
+      "data": {}
+    },
+    {
+      "type": "typing_pattern",
+      "data": {
+        "automated": true,
+        "cadence_variance": 0.01,
+        "paste_burst": true,
+        "no_corrections": true,
+        "corrections": 0,
+        "key_delays": [
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50,
+          50
+        ]
+      }
+    }
+  ]
+}

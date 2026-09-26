@@ -91,6 +91,12 @@
       }
     },
     {
+      "type": "custom",
+      "data": {
+        "n": 11
+      }
+    },
+    {
       "type": "suspicious_activity",
       "data": {
         "automation_framework": true

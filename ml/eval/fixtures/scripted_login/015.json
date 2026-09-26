@@ -1,0 +1,64 @@
+{
+  "id": "fix_scripted_login_015",
+  "class": "scripted_login",
+  "labels": {
+    "deepfake": 0,
+    "bot": 1,
+    "fraud": 0,
+    "anomaly": 0,
+    "liveness_fail": 0,
+    "voice_clone": 0
+  },
+  "session": {
+    "type": "authentication",
+    "modules": [
+      "interview",
+      "deepfake",
+      "bot",
+      "fraud",
+      "anomaly"
+    ]
+  },
+  "events": [
+    {
+      "type": "session_started",
+      "data": {}
+    },
+    {
+      "type": "device_change",
+      "data": {
+        "is_new": true
+      }
+    },
+    {
+      "type": "login_attempt",
+      "data": {
+        "failed": true
+      }
+    },
+    {
+      "type": "login_attempt",
+      "data": {
+        "failed": true
+      }
+    },
+    {
+      "type": "login_attempt",
+      "data": {
+        "failed": true
+      }
+    },
+    {
+      "type": "login_attempt",
+      "data": {
+        "failed": true
+      }
+    },
+    {
+      "type": "login_attempt",
+      "data": {
+        "failed": true
+      }
+    }
+  ]
+}

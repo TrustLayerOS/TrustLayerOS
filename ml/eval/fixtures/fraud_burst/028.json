@@ -37,10 +37,15 @@
       }
     },
     {
-      "type": "login_attempt",
+      "type": "device_change",
       "data": {
-        "failed": true,
-        "vpn_detected": true
+        "is_new": true
+      }
+    },
+    {
+      "type": "device_change",
+      "data": {
+        "is_new": true
       }
     },
     {

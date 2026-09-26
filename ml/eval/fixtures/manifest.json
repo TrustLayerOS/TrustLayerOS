@@ -5,8 +5,16 @@
     "voice_clone": 50,
     "empty_bot": 50,
     "window_switch": 50,
-    "fraud_burst": 50
+    "fraud_burst": 50,
+    "straight_line": 50,
+    "teleport_bot": 50,
+    "paste_bot": 50,
+    "honeypot_bot": 50,
+    "replay_bot": 50,
+    "webdriver_busy": 50,
+    "late_wiggle": 50,
+    "scripted_login": 50
   },
-  "total": 300,
+  "total": 700,
   "holdout_fraction": 0.2
 }

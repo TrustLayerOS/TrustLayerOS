@@ -43,24 +43,9 @@
       }
     },
     {
-      "type": "login_attempt",
+      "type": "device_change",
       "data": {
-        "failed": true,
-        "vpn_detected": true
-      }
-    },
-    {
-      "type": "login_attempt",
-      "data": {
-        "failed": true,
-        "vpn_detected": true
-      }
-    },
-    {
-      "type": "login_attempt",
-      "data": {
-        "failed": true,
-        "vpn_detected": true
+        "is_new": true
       }
     },
     {

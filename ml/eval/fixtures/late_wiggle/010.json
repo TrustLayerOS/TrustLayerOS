@@ -1,0 +1,55 @@
+{
+  "id": "fix_late_wiggle_010",
+  "class": "late_wiggle",
+  "labels": {
+    "deepfake": 0,
+    "bot": 1,
+    "fraud": 0,
+    "anomaly": 0,
+    "liveness_fail": 0,
+    "voice_clone": 0
+  },
+  "session": {
+    "type": "interview",
+    "modules": [
+      "interview",
+      "deepfake",
+      "bot",
+      "fraud",
+      "anomaly"
+    ]
+  },
+  "events": [
+    {
+      "type": "session_started",
+      "data": {}
+    },
+    {
+      "type": "mouse_activity",
+      "data": {
+        "velocity_variance": 0.08,
+        "robotic": true,
+        "mouse_dx": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          4,
+          5,
+          4,
+          5,
+          4,
+          4,
+          5,
+          4
+        ],
+        "straight_line_ratio": 0.4,
+        "curvature": 0.5
+      }
+    }
+  ]
+}

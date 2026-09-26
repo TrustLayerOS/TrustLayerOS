@@ -85,45 +85,9 @@
       }
     },
     {
-      "type": "window_switch",
-      "data": {
-        "index": 10
-      }
-    },
-    {
-      "type": "window_switch",
-      "data": {
-        "index": 11
-      }
-    },
-    {
-      "type": "window_switch",
-      "data": {
-        "index": 12
-      }
-    },
-    {
-      "type": "window_switch",
-      "data": {
-        "index": 13
-      }
-    },
-    {
-      "type": "window_switch",
-      "data": {
-        "index": 14
-      }
-    },
-    {
-      "type": "window_switch",
-      "data": {
-        "index": 15
-      }
-    },
-    {
       "type": "ai_assistance_signal",
       "data": {
-        "probability": 0.6539943980477125
+        "probability": 0.6038248203805829
       }
     }
   ]

@@ -117,7 +117,7 @@ func Provenance() []FieldProvenance {
 		{Field: "deepfake_risk", Source: "onnx", Note: "ONNX deepfake/liveness/voice blend; uncalibrated until calibrated=true"},
 		{Field: "integrity_score", Source: "rule", Note: "Interview module rule engine (window-switch, AI assist, liveness)"},
 		{Field: "recommendation", Source: "rule", Note: "Policy engine using Thresholds"},
-		{Field: "modules.bot", Source: "calibrated_tabular", Note: "Logistic weights from ml/eval when present; else heuristic"},
+		{Field: "modules.bot", Source: "calibrated_tabular", Note: "Logistic vector when the sequence is missing; sequence head when mouse deltas or key delays are present. Supervised v0. Automation bits force a high score."},
 		{Field: "modules.fraud", Source: "calibrated_tabular", Note: "Logistic weights from ml/eval when present; else heuristic"},
 		{Field: "modules.anomaly", Source: "calibrated_tabular", Note: "Logistic weights from ml/eval when present; else heuristic"},
 		{Field: "modules.deepfake", Source: "onnx", Note: "Server-scored media via ML service"},
@@ -138,6 +138,7 @@ type TabularWeights struct {
 	Bot      LogisticModel       `json:"bot"`
 	Fraud    LogisticModel       `json:"fraud"`
 	Anomaly  LogisticModel       `json:"anomaly"`
+	Sequence LogisticModel       `json:"sequence"`
 	Features map[string][]string `json:"features"`
 }
 

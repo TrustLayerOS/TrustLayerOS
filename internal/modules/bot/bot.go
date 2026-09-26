@@ -9,6 +9,7 @@ import (
 )
 
 // Evaluate computes bot probability. Prefers calibrated logistic weights when present.
+// A capped mouse or key sequence uses the sequence head. Missing sequences stay on the logistic vector.
 func Evaluate(session *domain.Session, events []*domain.Event) domain.BotResult {
 	var res domain.BotResult
 	if calibration.HasTabular() {
@@ -16,7 +17,9 @@ func Evaluate(session *domain.Session, events []*domain.Event) domain.BotResult 
 	} else {
 		res = evaluateHeuristic(session, events)
 	}
-	return applyPasskey(res, events)
+	res = applySequence(res, events)
+	res = applyPasskey(res, events)
+	return applyFloors(res, session, events)
 }
 
 // EvaluateHeuristic is the research fallback; also used for shadow scoring.
@@ -29,13 +32,13 @@ func evaluateCalibrated(session *domain.Session, events []*domain.Event) domain.
 	p := calibration.Weights().Bot.Predict(x)
 	th := calibration.Get()
 	signals := []string{"calibrated_tabular_v0"}
-	if x[8] > 0.5 {
+	if len(x) > features.BotNoInteract && x[features.BotNoInteract] > 0.5 {
 		signals = append(signals, "no_interaction_signals")
 	}
-	if x[2] > 0.5 {
+	if len(x) > features.BotRobotic && x[features.BotRobotic] > 0.5 {
 		signals = append(signals, "robotic_mouse_movement")
 	}
-	if x[4] > 0.5 {
+	if len(x) > features.BotAutomation && x[features.BotAutomation] > 0.5 {
 		signals = append(signals, "automation_framework_detected")
 	}
 	isBot := p >= th.BotIsBot
@@ -142,6 +145,77 @@ func evaluateHeuristic(session *domain.Session, events []*domain.Event) domain.B
 		Confidence:       math.Round(confidence*100) / 100,
 		Signals:          signals,
 	}
+}
+
+func applySequence(res domain.BotResult, events []*domain.Event) domain.BotResult {
+	seq := calibration.Weights().Sequence
+	if !features.HasSequence(events) || len(seq.Coef) != features.SeqFeatureCount {
+		return res
+	}
+	p := seq.Predict(features.SequenceVector(events))
+	res.BotProbability = round3(p)
+	res.HumanProbability = round3(1 - p)
+	res.IsBot = p >= calibration.Get().BotIsBot
+	res.Signals = append([]string{"sequence_supervised_v0"}, res.Signals...)
+	res.Confidence = 0.7
+	return res
+}
+
+func applyFloors(res domain.BotResult, session *domain.Session, events []*domain.Event) domain.BotResult {
+	x := features.BotVector(session, events)
+	if len(x) < features.BotFeatureCount {
+		return res
+	}
+	p := res.BotProbability
+	env := x[features.BotWebdriver] + x[features.BotHeadlessUA] + x[features.BotAutomationGlobal] + x[features.BotLanguagesEmpty] + x[features.BotSwiftShader]
+	if env > 0 || x[features.BotAutomation] > 0.5 {
+		p = math.Max(p, 0.92)
+		res.Signals = append(res.Signals, "automation_environment")
+	}
+	if x[features.BotHoneypot] > 0.5 {
+		p = math.Max(p, 0.90)
+		res.Signals = append(res.Signals, "honeypot_filled")
+	}
+	if x[features.BotStraightLine] >= 0.85 && x[features.BotMouse] > 0 {
+		p = math.Max(p, 0.85)
+		res.Signals = append(res.Signals, "straight_line_path")
+	}
+	if x[features.BotTeleport] > 0.5 {
+		p = math.Max(p, 0.75)
+		res.Signals = append(res.Signals, "teleport_gap")
+	}
+	if x[features.BotPaste] > 0.5 && x[features.BotNoCorrections] > 0.5 {
+		p = math.Max(p, 0.80)
+		res.Signals = append(res.Signals, "paste_burst")
+	}
+	replay := math.Max(x[features.BotReplay], ReplayHit(session, events))
+	if replay >= 0.8 {
+		p = math.Max(p, 0.88)
+		res.Signals = append(res.Signals, "replayed_trajectory")
+	}
+	if x[features.BotScriptedLogin] > 0.5 {
+		res.Signals = append(res.Signals, "scripted_login")
+		if session != nil && session.Type == domain.SessionTypeAuthentication {
+			p = math.Max(p, 0.82)
+		}
+	}
+	if x[features.BotSeqLateWiggle] > 0.5 && x[features.BotMouse] > 0 {
+		p = math.Max(p, 0.78)
+		res.Signals = append(res.Signals, "late_wiggle")
+	}
+	if features.ChallengeOutcome(events) > 0 {
+		p = math.Max(p, 0.90)
+		res.Signals = append(res.Signals, "bot_challenge_failed")
+	} else if features.ChallengeOutcome(events) < 0 {
+		res.Signals = append(res.Signals, "bot_challenge_passed")
+	}
+	if session != nil && session.Type == domain.SessionTypeInterview && features.WindowSwitches(events) >= 6 {
+		res.Signals = append(res.Signals, "window_switch_burst")
+	}
+	res.BotProbability = round3(p)
+	res.HumanProbability = round3(1 - p)
+	res.IsBot = res.BotProbability >= calibration.Get().BotIsBot
+	return res
 }
 
 func applyPasskey(res domain.BotResult, events []*domain.Event) domain.BotResult {

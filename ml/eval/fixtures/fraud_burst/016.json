@@ -37,18 +37,6 @@
       }
     },
     {
-      "type": "device_change",
-      "data": {
-        "is_new": true
-      }
-    },
-    {
-      "type": "device_change",
-      "data": {
-        "is_new": true
-      }
-    },
-    {
       "type": "login_attempt",
       "data": {
         "failed": true,

@@ -107,6 +107,7 @@ func SetupRouter(deps RouterDeps) *gin.Engine {
 		v1.POST("/sessions/:id/complete", deps.SessionHandler.CompleteSession)
 		v1.POST("/sessions/:id/liveness/challenge", deps.SessionHandler.IssueLivenessChallenge)
 		v1.POST("/sessions/:id/passkey/challenge", deps.SessionHandler.IssuePasskeyChallenge)
+		v1.POST("/sessions/:id/bot/challenge", deps.SessionHandler.IssueBotChallenge)
 		v1.GET("/sessions/:id/stream", middleware.RequireAnyRole(auth.RolesAll...), deps.StreamHandler.StreamSession)
 
 		// ── Events ────────────────────────────────────────────────────────

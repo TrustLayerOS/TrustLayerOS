@@ -27,126 +27,161 @@
     {
       "type": "mouse_activity",
       "data": {
-        "velocity_variance": 0.21965076525575097,
+        "velocity_variance": 0.17869407561526143,
         "robotic": false
       }
     },
     {
       "type": "mouse_activity",
       "data": {
-        "velocity_variance": 0.16735518866570498,
+        "velocity_variance": 0.20620236256650595,
         "robotic": false
       }
     },
     {
       "type": "mouse_activity",
       "data": {
-        "velocity_variance": 0.34333165936009025,
+        "velocity_variance": 0.1872473502688323,
         "robotic": false
       }
     },
     {
       "type": "mouse_activity",
       "data": {
-        "velocity_variance": 0.23778653227068805,
+        "velocity_variance": 0.21640811791016004,
         "robotic": false
       }
     },
     {
       "type": "mouse_activity",
       "data": {
-        "velocity_variance": 0.2773514188820093,
+        "velocity_variance": 0.18555907136091931,
         "robotic": false
       }
     },
     {
       "type": "mouse_activity",
       "data": {
-        "velocity_variance": 0.31987952959006594,
+        "velocity_variance": 0.16490950987846176,
         "robotic": false
       }
     },
     {
       "type": "mouse_activity",
       "data": {
-        "velocity_variance": 0.3609152908180202,
+        "velocity_variance": 0.3481571415581029,
         "robotic": false
       }
     },
     {
       "type": "mouse_activity",
       "data": {
-        "velocity_variance": 0.23278746705360176,
+        "velocity_variance": 0.29876100932985117,
         "robotic": false
       }
     },
     {
       "type": "mouse_activity",
       "data": {
-        "velocity_variance": 0.15690013377990897,
+        "velocity_variance": 0.3560600753300023,
         "robotic": false
       }
     },
     {
       "type": "mouse_activity",
       "data": {
-        "velocity_variance": 0.36925960289389004,
+        "velocity_variance": 0.38029813224190956,
         "robotic": false
       }
     },
     {
       "type": "mouse_activity",
       "data": {
-        "velocity_variance": 0.21530379909755254,
+        "velocity_variance": 0.2597883621684344,
         "robotic": false
       }
     },
     {
       "type": "mouse_activity",
       "data": {
-        "velocity_variance": 0.295147433434677,
+        "velocity_variance": 0.26717449256904047,
         "robotic": false
       }
     },
     {
       "type": "mouse_activity",
       "data": {
-        "velocity_variance": 0.39588764322077175,
+        "velocity_variance": 0.22602279763619168,
+        "robotic": false
+      }
+    },
+    {
+      "type": "mouse_activity",
+      "data": {
+        "velocity_variance": 0.2506271297907014,
         "robotic": false
       }
     },
     {
       "type": "typing_pattern",
       "data": {
-        "cadence_variance": 0.0984284330265009,
+        "cadence_variance": 0.16508027011004733,
         "automated": false
       }
     },
     {
       "type": "typing_pattern",
       "data": {
-        "cadence_variance": 0.15387583895598955,
+        "cadence_variance": 0.1639451872886643,
         "automated": false
       }
     },
     {
       "type": "typing_pattern",
       "data": {
-        "cadence_variance": 0.20385266031095972,
+        "cadence_variance": 0.09367511482288117,
         "automated": false
       }
     },
     {
       "type": "typing_pattern",
       "data": {
-        "cadence_variance": 0.1333251434131485,
+        "cadence_variance": 0.08677633331121422,
         "automated": false
       }
     },
     {
       "type": "typing_pattern",
       "data": {
-        "cadence_variance": 0.18305550506204435,
+        "cadence_variance": 0.15344487290733133,
+        "automated": false
+      }
+    },
+    {
+      "type": "typing_pattern",
+      "data": {
+        "cadence_variance": 0.13479466917091099,
+        "automated": false
+      }
+    },
+    {
+      "type": "typing_pattern",
+      "data": {
+        "cadence_variance": 0.12256254341004066,
+        "automated": false
+      }
+    },
+    {
+      "type": "typing_pattern",
+      "data": {
+        "cadence_variance": 0.09552557072726749,
+        "automated": false
+      }
+    },
+    {
+      "type": "typing_pattern",
+      "data": {
+        "cadence_variance": 0.24352488737278222,
         "automated": false
       }
     },
@@ -157,23 +192,68 @@
         "passed_client": true,
         "server_scored": true,
         "liveness_passed": true,
-        "liveness_score": 0.8522846119338956
+        "liveness_score": 0.9171917227812363
       }
     },
     {
       "type": "face_frame",
       "data": {
         "server_scored": true,
-        "deepfake_probability": 0.08163126933515635,
-        "replay_risk": 0.13648820652448995
+        "deepfake_probability": 0.11203185747518887,
+        "replay_risk": 0.19261794167095286
       }
     },
     {
       "type": "voice_liveness",
       "data": {
         "server_scored": true,
-        "clone_probability": 0.09330282604355893,
-        "voice_liveness": 0.8771963209585426
+        "clone_probability": 0.21992731086916673,
+        "voice_liveness": 0.8680703960758098
+      }
+    },
+    {
+      "type": "mouse_activity",
+      "data": {
+        "velocity_variance": 0.393440639897887,
+        "robotic": false,
+        "straight_line_ratio": 0.31167002280029826,
+        "curvature": 0.8116770018632841,
+        "mouse_dx": [
+          -2.77,
+          -5.52,
+          3.08,
+          -0.35,
+          1.82,
+          4.99,
+          -3.82,
+          1.02,
+          1.62,
+          -0.1,
+          -4.91,
+          -1.82,
+          -2.0,
+          2.04,
+          4.29,
+          -2.04
+        ]
+      }
+    },
+    {
+      "type": "typing_pattern",
+      "data": {
+        "cadence_variance": 0.2978614586607157,
+        "automated": false,
+        "key_delays": [
+          243.4,
+          142.1,
+          306.3,
+          273.4,
+          207.5,
+          183.7,
+          148.6,
+          150.8
+        ],
+        "corrections": 4
       }
     }
   ]

@@ -107,6 +107,8 @@ const (
 	EventTypeVoiceCloneRisk     EventType = "voice_clone_risk"
 	EventTypePasskeyVerified    EventType = "passkey_verified"
 	EventTypeFaceReference      EventType = "face_reference"
+	EventTypeBotChallengePassed EventType = "bot_challenge_passed"
+	EventTypeBotChallengeFailed EventType = "bot_challenge_failed"
 	EventTypeCustom             EventType = "custom"
 )
 

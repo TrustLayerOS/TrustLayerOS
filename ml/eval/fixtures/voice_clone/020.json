@@ -28,15 +28,15 @@
       "type": "voice_liveness",
       "data": {
         "server_scored": true,
-        "clone_probability": 0.8864668499833057,
-        "voice_liveness": 0.14433271249009955
+        "clone_probability": 0.9368553422915122,
+        "voice_liveness": 0.30465991946063486
       }
     },
     {
       "type": "face_frame",
       "data": {
         "server_scored": true,
-        "deepfake_probability": 0.2701817237626697,
+        "deepfake_probability": 0.21852430163233622,
         "replay_risk": 0.2
       }
     }

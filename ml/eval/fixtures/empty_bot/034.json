@@ -67,6 +67,36 @@
       }
     },
     {
+      "type": "custom",
+      "data": {
+        "n": 7
+      }
+    },
+    {
+      "type": "custom",
+      "data": {
+        "n": 8
+      }
+    },
+    {
+      "type": "custom",
+      "data": {
+        "n": 9
+      }
+    },
+    {
+      "type": "custom",
+      "data": {
+        "n": 10
+      }
+    },
+    {
+      "type": "custom",
+      "data": {
+        "n": 11
+      }
+    },
+    {
       "type": "suspicious_activity",
       "data": {
         "automation_framework": true

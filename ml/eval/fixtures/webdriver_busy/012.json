@@ -1,0 +1,133 @@
+{
+  "id": "fix_webdriver_busy_012",
+  "class": "webdriver_busy",
+  "labels": {
+    "deepfake": 0,
+    "bot": 1,
+    "fraud": 0,
+    "anomaly": 0,
+    "liveness_fail": 0,
+    "voice_clone": 0
+  },
+  "session": {
+    "type": "interview",
+    "modules": [
+      "interview",
+      "deepfake",
+      "bot",
+      "fraud",
+      "anomaly"
+    ]
+  },
+  "events": [
+    {
+      "type": "session_started",
+      "data": {}
+    },
+    {
+      "type": "mouse_activity",
+      "data": {
+        "velocity_variance": 0.32,
+        "robotic": false,
+        "straight_line_ratio": 0.35,
+        "curvature": 0.6
+      }
+    },
+    {
+      "type": "mouse_activity",
+      "data": {
+        "velocity_variance": 0.32,
+        "robotic": false,
+        "straight_line_ratio": 0.35,
+        "curvature": 0.6
+      }
+    },
+    {
+      "type": "mouse_activity",
+      "data": {
+        "velocity_variance": 0.32,
+        "robotic": false,
+        "straight_line_ratio": 0.35,
+        "curvature": 0.6
+      }
+    },
+    {
+      "type": "mouse_activity",
+      "data": {
+        "velocity_variance": 0.32,
+        "robotic": false,
+        "straight_line_ratio": 0.35,
+        "curvature": 0.6
+      }
+    },
+    {
+      "type": "mouse_activity",
+      "data": {
+        "velocity_variance": 0.32,
+        "robotic": false,
+        "straight_line_ratio": 0.35,
+        "curvature": 0.6
+      }
+    },
+    {
+      "type": "mouse_activity",
+      "data": {
+        "velocity_variance": 0.32,
+        "robotic": false,
+        "straight_line_ratio": 0.35,
+        "curvature": 0.6
+      }
+    },
+    {
+      "type": "mouse_activity",
+      "data": {
+        "velocity_variance": 0.32,
+        "robotic": false,
+        "straight_line_ratio": 0.35,
+        "curvature": 0.6
+      }
+    },
+    {
+      "type": "mouse_activity",
+      "data": {
+        "velocity_variance": 0.32,
+        "robotic": false,
+        "straight_line_ratio": 0.35,
+        "curvature": 0.6
+      }
+    },
+    {
+      "type": "mouse_activity",
+      "data": {
+        "velocity_variance": 0.28,
+        "robotic": false,
+        "mouse_dx": [
+          -1.18,
+          -0.83,
+          2.88,
+          1.85,
+          4.66,
+          -4.46,
+          2.44,
+          -2.97,
+          3.69,
+          3.6,
+          -0.57,
+          -2.74
+        ],
+        "straight_line_ratio": 0.3
+      }
+    },
+    {
+      "type": "suspicious_activity",
+      "data": {
+        "automation_framework": true,
+        "webdriver": true,
+        "headless_ua": true,
+        "automation_global": true,
+        "languages_empty": true,
+        "webgl_swiftshader": true
+      }
+    }
+  ]
+}

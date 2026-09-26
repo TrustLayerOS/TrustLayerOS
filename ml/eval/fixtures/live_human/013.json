@@ -27,126 +27,147 @@
     {
       "type": "mouse_activity",
       "data": {
-        "velocity_variance": 0.27998008714164635,
+        "velocity_variance": 0.16355102134418215,
         "robotic": false
       }
     },
     {
       "type": "mouse_activity",
       "data": {
-        "velocity_variance": 0.35162771742502597,
+        "velocity_variance": 0.2796098481151822,
         "robotic": false
       }
     },
     {
       "type": "mouse_activity",
       "data": {
-        "velocity_variance": 0.32171428672863167,
+        "velocity_variance": 0.30565846815042785,
         "robotic": false
       }
     },
     {
       "type": "mouse_activity",
       "data": {
-        "velocity_variance": 0.3850657800993883,
+        "velocity_variance": 0.2746232755955471,
         "robotic": false
       }
     },
     {
       "type": "mouse_activity",
       "data": {
-        "velocity_variance": 0.3342594233725751,
+        "velocity_variance": 0.26051023893056535,
         "robotic": false
       }
     },
     {
       "type": "mouse_activity",
       "data": {
-        "velocity_variance": 0.1992587822754336,
+        "velocity_variance": 0.16290294379658668,
         "robotic": false
       }
     },
     {
       "type": "mouse_activity",
       "data": {
-        "velocity_variance": 0.2578243499062467,
+        "velocity_variance": 0.2167640595682331,
         "robotic": false
       }
     },
     {
       "type": "mouse_activity",
       "data": {
-        "velocity_variance": 0.3872186214928286,
+        "velocity_variance": 0.18275330723761163,
+        "robotic": false
+      }
+    },
+    {
+      "type": "mouse_activity",
+      "data": {
+        "velocity_variance": 0.22200728624708221,
+        "robotic": false
+      }
+    },
+    {
+      "type": "mouse_activity",
+      "data": {
+        "velocity_variance": 0.37021165433945136,
+        "robotic": false
+      }
+    },
+    {
+      "type": "mouse_activity",
+      "data": {
+        "velocity_variance": 0.2711779492374995,
+        "robotic": false
+      }
+    },
+    {
+      "type": "mouse_activity",
+      "data": {
+        "velocity_variance": 0.1572173606104158,
+        "robotic": false
+      }
+    },
+    {
+      "type": "mouse_activity",
+      "data": {
+        "velocity_variance": 0.30750556925101513,
+        "robotic": false
+      }
+    },
+    {
+      "type": "mouse_activity",
+      "data": {
+        "velocity_variance": 0.3498284333186177,
         "robotic": false
       }
     },
     {
       "type": "typing_pattern",
       "data": {
-        "cadence_variance": 0.18593641969088953,
+        "cadence_variance": 0.13282752352686697,
         "automated": false
       }
     },
     {
       "type": "typing_pattern",
       "data": {
-        "cadence_variance": 0.19277587096514254,
+        "cadence_variance": 0.08232465895923032,
         "automated": false
       }
     },
     {
       "type": "typing_pattern",
       "data": {
-        "cadence_variance": 0.10118630366294251,
+        "cadence_variance": 0.14935841683928341,
         "automated": false
       }
     },
     {
       "type": "typing_pattern",
       "data": {
-        "cadence_variance": 0.23300796196650553,
+        "cadence_variance": 0.11819911210748339,
         "automated": false
       }
     },
     {
       "type": "typing_pattern",
       "data": {
-        "cadence_variance": 0.16621082568599577,
+        "cadence_variance": 0.22303896587489602,
         "automated": false
       }
     },
     {
       "type": "typing_pattern",
       "data": {
-        "cadence_variance": 0.19337179369797403,
+        "cadence_variance": 0.09928839004372164,
         "automated": false
       }
     },
     {
       "type": "typing_pattern",
       "data": {
-        "cadence_variance": 0.13545109382575798,
-        "automated": false
-      }
-    },
-    {
-      "type": "typing_pattern",
-      "data": {
-        "cadence_variance": 0.19852543041304782,
-        "automated": false
-      }
-    },
-    {
-      "type": "typing_pattern",
-      "data": {
-        "cadence_variance": 0.17425012120335492,
-        "automated": false
-      }
-    },
-    {
-      "type": "typing_pattern",
-      "data": {
-        "cadence_variance": 0.11261281580832508,
+        "cadence_variance": 0.24100032620109052,
         "automated": false
       }
     },
@@ -157,23 +178,68 @@
         "passed_client": true,
         "server_scored": true,
         "liveness_passed": true,
-        "liveness_score": 0.8829858868425543
+        "liveness_score": 0.8795419377567517
       }
     },
     {
       "type": "face_frame",
       "data": {
         "server_scored": true,
-        "deepfake_probability": 0.08066324433960669,
-        "replay_risk": 0.16222018402383354
+        "deepfake_probability": 0.04463537990853249,
+        "replay_risk": 0.1898979589901157
       }
     },
     {
       "type": "voice_liveness",
       "data": {
         "server_scored": true,
-        "clone_probability": 0.07958464834569047,
-        "voice_liveness": 0.8422763137164523
+        "clone_probability": 0.09961646524450363,
+        "voice_liveness": 0.8763529074814633
+      }
+    },
+    {
+      "type": "mouse_activity",
+      "data": {
+        "velocity_variance": 0.34783198907639545,
+        "robotic": false,
+        "straight_line_ratio": 0.3008840216855544,
+        "curvature": 1.1462818045722087,
+        "mouse_dx": [
+          -1.01,
+          -0.21,
+          -0.33,
+          -0.52,
+          -4.26,
+          -3.71,
+          1.19,
+          2.96,
+          -4.36,
+          -5.16,
+          3.27,
+          4.25,
+          -1.92,
+          3.45,
+          -2.79,
+          -5.97
+        ]
+      }
+    },
+    {
+      "type": "typing_pattern",
+      "data": {
+        "cadence_variance": 0.2765283029821323,
+        "automated": false,
+        "key_delays": [
+          251.5,
+          279.4,
+          215.0,
+          235.0,
+          286.3,
+          181.6,
+          191.1,
+          153.1
+        ],
+        "corrections": 2
       }
     }
   ]
