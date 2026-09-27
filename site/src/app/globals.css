@@ -1,0 +1,243 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --paper: #e7eef3;
+  --paper-2: #f8fbfc;
+  --ink: #0c1218;
+  --ink-soft: #4c5d6c;
+  --line: #c5d2dc;
+  --pine: #0e7490;
+  --pine-soft: #d7f1f5;
+  --on-pine: #f4feff;
+  --gold: #b45309;
+  --gold-soft: #f8ead3;
+  --terra: #111827;
+  --terra-deep: #030712;
+  --on-accent: #f8fbfc;
+  --risk: #be123c;
+  --risk-soft: #fde2e8;
+  --night: #0c1218;
+  --track: #d5e0e8;
+  --band: #0c1218;
+  --band-fg: #f4f7f8;
+  --band-muted: #b7c3ce;
+  --glow-a: rgba(14, 116, 144, 0.16);
+  --glow-b: rgba(190, 18, 60, 0.08);
+  color-scheme: light;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background:
+    radial-gradient(ellipse 60% 42% at 0% -8%, var(--glow-a), transparent 58%),
+    radial-gradient(ellipse 48% 36% at 100% 0%, var(--glow-b), transparent 56%),
+    var(--paper);
+  color: var(--ink);
+}
+
+::selection {
+  background: color-mix(in srgb, var(--pine) 45%, transparent);
+  color: var(--on-pine);
+}
+
+.display {
+  font-family: var(--font-display), ui-sans-serif, sans-serif;
+  letter-spacing: -0.04em;
+}
+
+.btn-accent {
+  gap: 0.5rem;
+  border-radius: 999px;
+  background: var(--terra);
+  color: var(--on-accent);
+  font-weight: 600;
+  transition: transform 0.2s ease, background 0.2s ease;
+}
+
+.btn-accent:hover {
+  background: var(--terra-deep);
+  transform: translateY(-1px);
+}
+
+.btn-quiet {
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--paper-2) 80%, transparent);
+  color: var(--ink);
+  font-weight: 600;
+  transition: border-color 0.2s ease, transform 0.2s ease;
+}
+
+.btn-quiet:hover {
+  border-color: var(--pine);
+  transform: translateY(-1px);
+}
+
+.sensor-bar {
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--pine), var(--gold), var(--risk), transparent);
+  background-size: 200% 100%;
+  animation: sheen 7s linear infinite;
+}
+
+.rise {
+  animation: rise 0.85s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.reveal {
+  opacity: 0;
+  transform: translateY(18px);
+  transition:
+    opacity 0.7s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.reveal-in {
+  opacity: 1;
+  transform: none;
+}
+
+.meter-fill {
+  transform-origin: left center;
+  animation: grow 1.05s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.scan {
+  position: relative;
+  overflow: hidden;
+}
+
+.scan::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 42%;
+  background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--pine) 16%, transparent), transparent);
+  animation: scan 4.4s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.pulse-dot {
+  animation: pulse 1.8s ease-in-out infinite;
+}
+
+.orbit {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: spin 26s linear infinite;
+}
+
+.orbit-slow {
+  animation-duration: 40s;
+  animation-direction: reverse;
+}
+
+.trace-human {
+  stroke-dasharray: 520;
+  stroke-dashoffset: 520;
+  animation: draw 2.4s cubic-bezier(0.22, 1, 0.36, 1) 0.3s forwards;
+}
+
+.trace-risk {
+  stroke-dasharray: 6 8;
+  animation: drift 8s linear infinite;
+}
+
+.marquee {
+  overflow: hidden;
+  mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+}
+
+.marquee-track {
+  display: flex;
+  width: max-content;
+  gap: 2.75rem;
+  animation: marquee 32s linear infinite;
+}
+
+.card-lift {
+  transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.card-lift:hover {
+  transform: translateY(-4px);
+  border-color: color-mix(in srgb, var(--pine) 50%, var(--line));
+  box-shadow: 0 18px 40px color-mix(in srgb, var(--pine) 10%, transparent);
+}
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes grow {
+  from { transform: scaleX(0); }
+}
+
+@keyframes scan {
+  0% { top: -42%; }
+  100% { top: 100%; }
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.4; transform: scale(0.82); }
+}
+
+@keyframes sheen {
+  from { background-position: 0% 0; }
+  to { background-position: 200% 0; }
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes draw {
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes drift {
+  to { stroke-dashoffset: -140; }
+}
+
+@keyframes marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+
+  .rise,
+  .meter-fill,
+  .scan::after,
+  .pulse-dot,
+  .marquee-track,
+  .sensor-bar,
+  .orbit,
+  .trace-human,
+  .trace-risk {
+    animation: none !important;
+  }
+
+  .trace-human { stroke-dashoffset: 0; }
+
+  .reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+
+  .btn-accent:hover,
+  .btn-quiet:hover,
+  .card-lift:hover {
+    transform: none;
+  }
+}

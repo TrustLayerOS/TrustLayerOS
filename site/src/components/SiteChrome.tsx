@@ -1,0 +1,104 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { Menu, X } from "lucide-react";
+
+const NAV = [
+  { href: "/#checks", label: "Checks" },
+  { href: "/#customers", label: "Customers" },
+  { href: "/#product", label: "Product" },
+  { href: "/#how", label: "How it works" },
+] as const;
+
+export function SiteHeader() {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <header className="sticky top-0 z-50 border-b border-line bg-paper/80 backdrop-blur-md">
+      <div className="sensor-bar" />
+      <div className="mx-auto grid h-16 w-full max-w-6xl grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-4 px-6 md:px-8">
+        <Link href="/" className="display text-lg font-semibold">
+          TrustLayer
+        </Link>
+        <nav className="hidden items-center justify-center gap-8 md:flex" aria-label="Primary">
+          {NAV.map((item) => (
+            <Link key={item.href} href={item.href} className="text-sm text-ink-soft transition-colors hover:text-ink">
+              {item.label}
+            </Link>
+          ))}
+        </nav>
+        <div className="flex items-center justify-end gap-2">
+          <Link href="/waitlist" className="btn-accent hidden items-center px-4 py-2 text-sm sm:inline-flex">
+            Get started
+          </Link>
+          <button
+            type="button"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-line bg-paper-2 md:hidden"
+            aria-expanded={open}
+            aria-label={open ? "Close menu" : "Open menu"}
+            onClick={() => setOpen((v) => !v)}
+          >
+            {open ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+          </button>
+        </div>
+      </div>
+      {open && (
+        <nav className="border-t border-line px-6 py-4 md:hidden" aria-label="Mobile">
+          <div className="flex flex-col gap-1">
+            {NAV.map((item) => (
+              <Link key={item.href} href={item.href} className="rounded-md px-2 py-2.5 text-sm" onClick={() => setOpen(false)}>
+                {item.label}
+              </Link>
+            ))}
+            <Link href="/waitlist" className="btn-accent mt-2 inline-flex items-center justify-center px-3 py-2.5 text-sm" onClick={() => setOpen(false)}>
+              Get started
+            </Link>
+          </div>
+        </nav>
+      )}
+    </header>
+  );
+}
+
+export function SiteFooter() {
+  return (
+    <footer className="border-t border-line">
+      <div className="mx-auto grid max-w-6xl gap-10 px-6 py-14 md:grid-cols-[1.4fr_1fr_1fr] md:px-8">
+        <div>
+          <p className="display text-lg font-semibold">TrustLayer</p>
+          <p className="mt-3 max-w-xs text-sm leading-relaxed text-ink-soft">
+            Are-you-human security for the company that owns the site.
+          </p>
+        </div>
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-pine">Product</p>
+          <ul className="mt-3 space-y-2 text-sm text-ink-soft">
+            {NAV.map((item) => (
+              <li key={item.href}>
+                <Link href={item.href} className="hover:text-ink">
+                  {item.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-pine">Access</p>
+          <ul className="mt-3 space-y-2 text-sm text-ink-soft">
+            <li>
+              <Link href="/waitlist" className="hover:text-ink">
+                Join the waitlist
+              </Link>
+            </li>
+          </ul>
+        </div>
+      </div>
+      <div className="border-t border-line">
+        <p className="mx-auto max-w-6xl px-6 py-5 text-xs text-ink-soft md:px-8">
+          Scores describe a session. They are not proof of personhood.
+        </p>
+      </div>
+    </footer>
+  );
+}
