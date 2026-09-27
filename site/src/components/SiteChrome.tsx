@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Menu, X } from "lucide-react";
+import { ThemeToggle } from "@/components/ThemeToggle";
 
 const NAV = [
   { href: "/#checks", label: "Checks" },
@@ -29,6 +30,7 @@ export function SiteHeader() {
           ))}
         </nav>
         <div className="flex items-center justify-end gap-2">
+          <ThemeToggle />
           <Link href="/waitlist" className="btn-accent hidden items-center px-4 py-2 text-sm sm:inline-flex">
             Get started
           </Link>

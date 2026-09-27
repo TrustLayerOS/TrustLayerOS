@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, AudioLines, Bot, ScanFace } from "lucide-react";
 import { DepthFrame, HeroField } from "@/components/HeroField";
+import { HumanGate } from "@/components/HumanGate";
 import { Reveal } from "@/components/Reveal";
 import { SessionDeck } from "@/components/SessionDeck";
 import { SiteFooter, SiteHeader } from "@/components/SiteChrome";
@@ -49,6 +50,7 @@ const INDUSTRIES = ["Banks", "Technology", "Payments", "Marketplaces", "Support"
 
 export default function HomePage() {
   return (
+    <HumanGate>
     <div>
       <SiteHeader />
       <main>
@@ -248,6 +250,7 @@ export default function HomePage() {
       </main>
       <SiteFooter />
     </div>
+    </HumanGate>
   );
 }
 
