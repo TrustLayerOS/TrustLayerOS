@@ -1,0 +1,20 @@
+{
+  "label_source": "real_voice",
+  "n_samples": 60,
+  "counts": {
+    "real": 20,
+    "clone": 20,
+    "tts": 20
+  },
+  "calibrated_on": "2026-09-27",
+  "voice_clone_high": 0.35,
+  "threshold_changed": false,
+  "miss_rate": 1.0,
+  "miss_rate_by_class": {
+    "clone": 1.0,
+    "tts": 1.0
+  },
+  "scorer": "heuristic-spectral",
+  "source": "ASVspoof 2019 LA public samples (Open Data Commons Attribution). Speakers are that dataset's consented voices, not TrustLayer customers.",
+  "note": "Miss rate is the share of clone and TTS clips scored below voice_clone_high. That cutoff was not lowered to hide the misses. This is not a voice ROC."
+}

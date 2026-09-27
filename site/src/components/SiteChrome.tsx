@@ -15,7 +15,7 @@ export function SiteHeader() {
   const [open, setOpen] = useState(false);
 
   return (
-    <header className="sticky top-0 z-50 border-b border-line bg-paper/80 backdrop-blur-md">
+    <header className="sticky top-0 z-50 border-b border-line bg-paper/75 shadow-[0_18px_50px_-28px_rgba(12,18,24,0.45)] backdrop-blur-xl">
       <div className="sensor-bar" />
       <div className="mx-auto grid h-16 w-full max-w-6xl grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-4 px-6 md:px-8">
         <Link href="/" className="display text-lg font-semibold">

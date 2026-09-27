@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { ArrowRight, AudioLines, Bot, ScanFace } from "lucide-react";
+import { DepthFrame, HeroField } from "@/components/HeroField";
 import { Reveal } from "@/components/Reveal";
+import { SessionDeck } from "@/components/SessionDeck";
 import { SiteFooter, SiteHeader } from "@/components/SiteChrome";
 
 const CHECKS = [
@@ -50,30 +52,39 @@ export default function HomePage() {
     <div>
       <SiteHeader />
       <main>
-        <section className="relative mx-auto grid max-w-6xl items-center gap-12 px-6 py-16 md:px-8 md:py-24 lg:grid-cols-[1.05fr_0.95fr]">
-          <div>
-            <p className="rise flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-pine">
-              <span className="pulse-dot h-1.5 w-1.5 rounded-full bg-pine" />
-              Are you human
-            </p>
-            <h1 className="display rise mt-5 max-w-xl text-5xl font-semibold leading-[0.95] md:text-6xl" style={{ animationDelay: "80ms" }}>
-              Security against <span className="text-risk">AI</span>, on any site you own.
-            </h1>
-            <p className="rise mt-5 max-w-lg text-base leading-relaxed text-ink-soft md:text-lg" style={{ animationDelay: "160ms" }}>
-              TrustLayer tells a company whether the session on its website is a human. Banks, technology
-              companies, payments, marketplaces, support desks, and hiring teams use the same check.
-            </p>
-            <div className="rise mt-8 flex flex-col gap-3 sm:flex-row" style={{ animationDelay: "240ms" }}>
-              <Link href="/waitlist" className="btn-accent inline-flex items-center justify-center px-5 py-3 text-sm">
-                Get started
-                <ArrowRight className="h-4 w-4" />
-              </Link>
-              <Link href="/#product" className="btn-quiet inline-flex items-center justify-center px-5 py-3 text-sm">
-                See a session
-              </Link>
+        <section className="relative isolate overflow-hidden">
+          <div className="hero-grid pointer-events-none absolute inset-0" />
+          <HeroField />
+          <div className="hero-scrim pointer-events-none absolute inset-0" />
+          <div className="pointer-events-none absolute -left-24 top-10 h-64 w-64 rounded-full bg-pine/15 blur-3xl" />
+          <div className="pointer-events-none absolute bottom-0 right-[12%] h-72 w-72 rounded-full bg-risk/10 blur-3xl" />
+          <div className="relative z-10 mx-auto grid min-h-[calc(100svh-4.25rem)] max-w-6xl items-center gap-14 px-6 py-16 md:px-8 md:py-20 lg:grid-cols-[1.05fr_0.95fr] lg:gap-8">
+            <div className="min-w-0">
+              <p className="rise flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-pine">
+                <span className="pulse-dot h-1.5 w-1.5 rounded-full bg-pine" />
+                Are you human
+              </p>
+              <h1 className="display rise mt-5 max-w-xl text-[2.55rem] font-semibold leading-[0.96] sm:text-5xl md:text-6xl lg:text-7xl" style={{ animationDelay: "80ms" }}>
+                Security against <span className="text-risk">AI</span>, on any site you own.
+              </h1>
+              <p className="rise mt-5 max-w-lg text-base leading-relaxed text-ink-soft md:text-lg" style={{ animationDelay: "160ms" }}>
+                TrustLayer tells a company whether the session on its website is a human. Banks, technology
+                companies, payments, marketplaces, support desks, and hiring teams use the same check.
+              </p>
+              <div className="rise mt-8 flex flex-col gap-3 sm:flex-row" style={{ animationDelay: "240ms" }}>
+                <Link href="/waitlist" className="btn-accent inline-flex items-center justify-center px-5 py-3 text-sm">
+                  Get started
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+                <Link href="/#product" className="btn-quiet inline-flex items-center justify-center px-5 py-3 text-sm">
+                  See a session
+                </Link>
+              </div>
             </div>
+            <DepthFrame>
+              <SessionDeck />
+            </DepthFrame>
           </div>
-          <SignalStage />
         </section>
 
         <section className="border-y border-line bg-pine-soft/70 py-4" aria-label="Built for">
@@ -97,7 +108,7 @@ export default function HomePage() {
             <div className="mt-12 grid gap-4 md:grid-cols-3">
               {CHECKS.map((item, index) => (
                 <Reveal key={item.name} delay={index * 80}>
-                  <article className="card-lift h-full rounded-2xl border border-line bg-paper-2 p-6">
+                  <article className="card-lift depth-panel h-full rounded-2xl border border-line bg-paper-2 p-6">
                     <div className={`flex h-11 w-11 items-center justify-center rounded-xl ${item.wash}`}>
                       <item.icon className="h-5 w-5" />
                     </div>
@@ -120,7 +131,7 @@ export default function HomePage() {
             <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {CUSTOMERS.map((item, index) => (
                 <Reveal key={item.name} delay={index * 60}>
-                  <article className="card-lift h-full rounded-2xl border border-line bg-paper-2 p-6">
+                  <article className="card-lift depth-panel h-full rounded-2xl border border-line bg-paper-2 p-6">
                     <h3 className="text-base font-semibold">{item.name}</h3>
                     <p className="mt-2 text-sm leading-relaxed text-ink-soft">{item.body}</p>
                   </article>
@@ -156,7 +167,10 @@ export default function HomePage() {
               </ul>
             </Reveal>
             <Reveal delay={100}>
-              <pre className="overflow-x-auto rounded-2xl border border-line bg-paper-2 p-5 font-mono text-xs leading-7 text-ink shadow-card">
+              <div className="relative isolate pb-14 pr-12">
+                <div className="absolute inset-4 -z-10 translate-x-4 translate-y-5 rounded-2xl border border-line bg-pine-soft/80" />
+                <div className="absolute inset-4 -z-20 translate-x-8 translate-y-10 rounded-2xl border border-pine/20 bg-paper" />
+              <pre className="depth-panel relative overflow-x-auto rounded-2xl border border-line bg-paper-2/95 p-5 font-mono text-xs leading-7 text-ink backdrop-blur-sm">
                 <span className="text-ink-soft/70">{"// example evaluate response"}</span>
                 {"\n"}
                 {`{
@@ -175,6 +189,7 @@ export default function HomePage() {
   ]
 }`}
               </pre>
+              </div>
             </Reveal>
           </div>
         </section>
@@ -185,10 +200,10 @@ export default function HomePage() {
               <p className="text-xs font-semibold uppercase tracking-[0.18em] text-pine">How it works</p>
               <h2 className="display mt-3 text-4xl font-semibold tracking-tight">From a page you own to a decision.</h2>
             </Reveal>
-            <ol className="mt-12 grid gap-4 md:grid-cols-2">
+            <ol className="mt-12 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
               {STEPS.map((step, index) => (
                 <Reveal key={step.n} delay={index * 70}>
-                  <li className="h-full rounded-2xl border border-line bg-paper-2 p-6">
+                  <li className="card-lift depth-panel relative h-full rounded-2xl border border-line bg-paper-2 p-6">
                     <p className="display text-3xl font-semibold text-pine">{step.n}</p>
                     <h3 className="mt-3 text-base font-semibold">{step.title}</h3>
                     <p className="mt-2 text-sm leading-relaxed text-ink-soft">{step.body}</p>
@@ -202,7 +217,8 @@ export default function HomePage() {
         <section className="border-t border-line">
           <div className="mx-auto max-w-6xl px-6 py-20 md:px-8">
             <Reveal>
-              <div className="max-w-2xl rounded-2xl border border-line bg-paper-2 p-8">
+              <div className="depth-panel relative overflow-hidden rounded-3xl border border-line bg-paper-2 p-8 md:p-12">
+                <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-pine/10 blur-3xl" />
                 <p className="text-xs font-semibold uppercase tracking-[0.18em] text-pine">Limits</p>
                 <h2 className="display mt-3 text-4xl font-semibold tracking-tight">What the score is.</h2>
                 <p className="mt-4 text-sm leading-relaxed text-ink-soft">
@@ -235,75 +251,3 @@ export default function HomePage() {
   );
 }
 
-function SignalStage() {
-  return (
-    <div className="rise relative" style={{ animationDelay: "180ms" }}>
-      <svg viewBox="0 0 440 460" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true">
-        <circle className="orbit" cx="220" cy="210" r="168" fill="none" stroke="currentColor" strokeOpacity="0.18" />
-        <circle className="orbit orbit-slow" cx="220" cy="210" r="132" fill="none" stroke="var(--pine)" strokeOpacity="0.55" strokeDasharray="3 10" />
-        <circle cx="220" cy="210" r="86" fill="none" stroke="var(--risk)" strokeOpacity="0.45" strokeDasharray="2 7" />
-        <path
-          className="trace-human"
-          d="M28 250 C70 190 110 190 152 250 S236 310 278 250 S360 190 412 236"
-          fill="none"
-          stroke="var(--pine)"
-          strokeWidth="2.4"
-          strokeLinecap="round"
-        />
-        <path
-          className="trace-risk"
-          d="M28 286 L78 246 L118 312 L168 228 L214 300 L262 236 L310 318 L358 250 L412 292"
-          fill="none"
-          stroke="var(--risk)"
-          strokeWidth="1.6"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
-      <div className="relative px-2 pb-2 pt-16 sm:px-8">
-        <SessionCard />
-      </div>
-    </div>
-  );
-}
-
-function SessionCard() {
-  const bars = [
-    { label: "Human", value: "0.41", width: "41%", color: "bg-pine" },
-    { label: "Deepfake", value: "0.62", width: "62%", color: "bg-gold" },
-    { label: "Bot", value: "0.77", width: "77%", color: "bg-risk" },
-  ];
-
-  return (
-    <div className="scan rounded-3xl border border-line bg-paper-2/90 shadow-card backdrop-blur-md">
-      <div className="flex items-center justify-between border-b border-line px-5 py-3">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-ink-soft">Session</p>
-        <p className="flex items-center gap-2 font-mono text-xs uppercase tracking-wide text-gold">
-          <span className="pulse-dot h-1.5 w-1.5 rounded-full bg-gold" />
-          review
-        </p>
-      </div>
-      <div className="space-y-4 px-5 py-5">
-        {bars.map((bar, index) => (
-          <div key={bar.label}>
-            <div className="flex items-baseline justify-between text-sm">
-              <span className="text-ink-soft">{bar.label}</span>
-              <span className="font-mono tabular-nums">{bar.value}</span>
-            </div>
-            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-track">
-              <div
-                className={`meter-fill h-full rounded-full ${bar.color}`}
-                style={{ width: bar.width, animationDelay: `${280 + index * 120}ms` }}
-              />
-            </div>
-          </div>
-        ))}
-      </div>
-      <div className="border-t border-line px-5 py-4 text-sm">
-        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink-soft">Top reason</p>
-        <p className="mt-2 font-mono text-xs text-risk">replayed_trajectory</p>
-        <p className="mt-1 font-mono text-xs text-ink-soft">frozen_photo</p>
-      </div>
-    </div>
-  );
-}

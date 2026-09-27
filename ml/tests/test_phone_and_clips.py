@@ -59,3 +59,21 @@ def test_real_label_gates_stay_closed_without_files():
 def test_real_clip_fit_does_not_require_files():
     assert fit_real_thresholds.ready({"live_webcam": 10, "screen_replay": 0, "face_swap": 0, "virtual_camera": 0}) is False
     assert fit_real_thresholds.ready({name: 50 for name in fit_real_thresholds.CLASSES}) is True
+
+
+def test_voice_miss_rate_is_published_without_moving_the_cutoff():
+    scored = [("clone", 0.1), ("tts", 0.2), ("real", 0.9)]
+    rate, by_class = fit_real_voice.miss_rate(scored, 0.35)
+    assert rate == 1.0
+    assert by_class["clone"] == 1.0
+    assert by_class["tts"] == 1.0
+    status = fit_real_voice.build_status(
+        {"real": 20, "clone": 20, "tts": 20},
+        scored,
+        0.35,
+        "heuristic-spectral",
+    )
+    assert status["label_source"] == "real_voice"
+    assert status["voice_clone_high"] == 0.35
+    assert status["threshold_changed"] is False
+    assert status["miss_rate"] == 1.0
