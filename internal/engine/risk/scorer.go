@@ -4,6 +4,7 @@ import (
 	"math"
 
 	"github.com/trustlayer/trustlayeros/internal/domain"
+	"github.com/trustlayer/trustlayeros/internal/eventdata"
 )
 
 // Scorer calculates risk scores from session events.
@@ -55,6 +56,9 @@ func (s *Scorer) extractDimensions(events []*domain.Event, rep *domain.Reputatio
 	failedLogins := 0
 	windowSwitches := 0
 	suspiciousEvents := 0
+	maxClone := 0.0
+	sawClone := false
+	unscoredVoice := false
 
 	for _, ev := range events {
 		switch ev.Type {
@@ -91,11 +95,24 @@ func (s *Scorer) extractDimensions(events []*domain.Event, rep *domain.Reputatio
 			dims.IdentityRisk = math.Min(100, dims.IdentityRisk+40)
 			dims.ContentRisk = math.Min(100, dims.ContentRisk+25)
 
-		case domain.EventTypeVoiceCloneRisk:
-			if prob, ok := ev.Data["probability"].(float64); ok {
-				dims.ContentRisk = math.Min(100, dims.ContentRisk+prob*70)
-			} else {
-				dims.ContentRisk = math.Min(100, dims.ContentRisk+40)
+		case domain.EventTypeVoiceCloneRisk, domain.EventTypeVoiceLiveness:
+			if ev.Data == nil {
+				if ev.Type == domain.EventTypeVoiceCloneRisk {
+					unscoredVoice = true
+				}
+				continue
+			}
+			prob, ok := eventdata.Float(ev.Data["clone_probability"])
+			if !ok {
+				prob, ok = eventdata.Float(ev.Data["probability"])
+			}
+			if ok {
+				sawClone = true
+				if prob > maxClone {
+					maxClone = prob
+				}
+			} else if ev.Type == domain.EventTypeVoiceCloneRisk {
+				unscoredVoice = true
 			}
 
 		case domain.EventTypeAIAssistanceSignal:
@@ -129,6 +146,13 @@ func (s *Scorer) extractDimensions(events []*domain.Event, rep *domain.Reputatio
 	// Velocity check: many failed logins = credential stuffing
 	if failedLogins >= 5 {
 		dims.IdentityRisk = math.Min(100, dims.IdentityRisk+30)
+	}
+	// One contribution for the whole call: the loudest clone window.
+	if sawClone {
+		dims.ContentRisk = math.Min(100, dims.ContentRisk+maxClone*70)
+	}
+	if unscoredVoice {
+		dims.ContentRisk = math.Min(100, dims.ContentRisk+40)
 	}
 
 	return dims

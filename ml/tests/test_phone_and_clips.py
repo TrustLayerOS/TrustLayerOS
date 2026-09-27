@@ -20,6 +20,33 @@ def test_score_voice_marks_phone_audio():
     assert "phone_resampled" in out["reasons"]
 
 
+def test_long_call_is_more_than_one_window():
+    from detectors.voice_onnx import WINDOW_SAMPLES, audio_windows
+
+    wav = np.zeros(WINDOW_SAMPLES * 2 + 16000, dtype=np.float32)
+    chunks = audio_windows(wav)
+    assert len(chunks) == 3
+    assert chunks[0].size == WINDOW_SAMPLES
+    assert chunks[-1].size == 16000
+
+
+def test_later_quiet_window_does_not_replace_clone(monkeypatch):
+    from detectors.voice_onnx import VoiceONNX
+
+    scores = iter([(0.88, 0.2), (0.05, 0.9)])
+
+    def fake_infer(self, wav):
+        return next(scores)
+
+    monkeypatch.setattr(VoiceONNX, "_infer_window", fake_infer)
+    voice = VoiceONNX.__new__(VoiceONNX)
+    voice.session = object()
+    clone, live, reasons = voice.score(np.zeros(16000 * 8, dtype=np.float32), 16000)
+    assert clone == 0.88
+    assert live == 0.2
+    assert "voice_window_max" in reasons
+
+
 def test_real_label_gates_stay_closed_without_files():
     assert fit_human_map.real_ready({"live": 0, "not": 0}) is False
     assert fit_human_map.real_ready({"live": 50, "not": 50}) is True

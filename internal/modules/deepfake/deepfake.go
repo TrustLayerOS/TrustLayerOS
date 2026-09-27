@@ -10,6 +10,38 @@ import (
 	"github.com/trustlayer/trustlayeros/internal/mlclient"
 )
 
+// voiceWindow is one scored slice of a call. The call keeps the max clone score.
+type voiceWindow struct {
+	feats []float64
+	pcm   []float64
+	b64   string
+	rate  int
+	hit   bool
+}
+
+func takeVoice(ev *domain.Event, rate int) voiceWindow {
+	w := voiceWindow{rate: rate}
+	if ev == nil || ev.Data == nil {
+		return w
+	}
+	if feat := eventdata.Floats(ev.Data["ml_features"]); len(feat) > 0 {
+		w.feats = feat
+		w.hit = true
+	}
+	if wav, ok := eventdata.String(ev.Data["audio_b64"]); ok && wav != "" {
+		w.b64 = wav
+		w.hit = true
+	}
+	if pcm := eventdata.Floats(ev.Data["audio_pcm"]); len(pcm) > 0 {
+		w.pcm = pcm
+		w.hit = true
+	}
+	if n, ok := eventdata.Float(ev.Data["sample_rate"]); ok && n >= 8000 {
+		w.rate = int(n)
+	}
+	return w
+}
+
 // Evaluate computes a deepfake / replay / voice-clone probability for the session.
 // Client-supplied authenticity probabilities are ignored unless server_scored=true
 // (written by the API after ML annotation).
@@ -31,8 +63,8 @@ func Evaluate(ctx context.Context, session *domain.Session, events []*domain.Eve
 		reasons          []string
 		videoFeat        []float64
 		audioFeat        []float64
-		audioPCM         []float64
 		sampleRate       int
+		voiceWindows     []voiceWindow
 		imageB64         string
 		audioB64         string
 		referenceB64     string
@@ -93,12 +125,12 @@ func Evaluate(ctx context.Context, session *domain.Session, events []*domain.Eve
 				hasMediaEvidence = true
 			}
 			if pcm := eventdata.Floats(ev.Data["audio_pcm"]); len(pcm) > 0 {
-				audioPCM = pcm
 				hasMediaEvidence = true
 			}
 			if n, ok := eventdata.Float(ev.Data["sample_rate"]); ok && n >= 8000 {
 				sampleRate = int(n)
 			}
+			voiceWindows = append(voiceWindows, takeVoice(ev, sampleRate))
 			if serverScored {
 				if prob, ok := eventdata.Float(ev.Data["clone_probability"]); ok {
 					voiceClone = math.Max(voiceClone, prob)
@@ -123,6 +155,17 @@ func Evaluate(ctx context.Context, session *domain.Session, events []*domain.Eve
 				audioFeat = feat
 				hasMediaEvidence = true
 			}
+			if pcm := eventdata.Floats(ev.Data["audio_pcm"]); len(pcm) > 0 {
+				hasMediaEvidence = true
+			}
+			if wav, ok := eventdata.String(ev.Data["audio_b64"]); ok && wav != "" {
+				audioB64 = wav
+				hasMediaEvidence = true
+			}
+			if n, ok := eventdata.Float(ev.Data["sample_rate"]); ok && n >= 8000 {
+				sampleRate = int(n)
+			}
+			voiceWindows = append(voiceWindows, takeVoice(ev, sampleRate))
 
 		case domain.EventTypeFaceReference:
 			if img, ok := eventdata.String(ev.Data["image_b64"]); ok && img != "" {
@@ -168,24 +211,33 @@ func Evaluate(ctx context.Context, session *domain.Session, events []*domain.Eve
 		}
 	}
 
-	if len(audioFeat) > 0 || audioB64 != "" || len(audioPCM) > 0 {
-		if resp, err := client.Voice(ctx, mlclient.VoiceRequest{
+	scoredAWindow := false
+	for _, w := range voiceWindows {
+		if !w.hit {
+			continue
+		}
+		scoredAWindow = true
+		resp, err := client.Voice(ctx, mlclient.VoiceRequest{
 			SessionID:     sessionID,
-			AudioFeatures: audioFeat,
-			AudioB64:      audioB64,
-			AudioPCM:      audioPCM,
-			SampleRate:    sampleRate,
-		}); err == nil && resp != nil {
-			voiceClone = math.Max(voiceClone, resp.CloneProbability)
-			reasons = append(reasons, resp.Reasons...)
-			mlCalled = true
-			voiceScored = resp.Implementation == "onnx-voice"
-			if resp.Implementation == "heuristic-spectral" {
-				reasons = append(reasons, "voice_model_missing")
-			}
+			AudioFeatures: w.feats,
+			AudioB64:      w.b64,
+			AudioPCM:      w.pcm,
+			SampleRate:    w.rate,
+		})
+		if err != nil || resp == nil {
+			continue
+		}
+		voiceClone = math.Max(voiceClone, resp.CloneProbability)
+		reasons = append(reasons, resp.Reasons...)
+		mlCalled = true
+		if resp.Implementation == "onnx-voice" {
+			voiceScored = true
+		}
+		if resp.Implementation == "heuristic-spectral" {
+			reasons = append(reasons, "voice_model_missing")
 		}
 	}
-	if (audioB64 != "" || len(audioFeat) > 0 || len(audioPCM) > 0) && !voiceScored {
+	if scoredAWindow && !voiceScored {
 		reasons = append(reasons, "voice_model_missing")
 	}
 

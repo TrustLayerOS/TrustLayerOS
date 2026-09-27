@@ -33,10 +33,20 @@ class VoiceONNX:
             return 0.15, 0.45, ["audio_too_short"]
 
         wav = resample_mono(audio, sample_rate, 16000)
-        # Cap at 4s so laptop inference stays snappy.
-        max_len = 16000 * 4
-        if wav.size > max_len:
-            wav = wav[:max_len]
+        chunks = audio_windows(wav)
+        best_fake = 0.0
+        best_live = 0.5
+        for chunk in chunks:
+            fake, live = self._infer_window(chunk)
+            # A later quiet window must not replace an earlier clone.
+            if fake >= best_fake:
+                best_fake, best_live = fake, live
+        reasons = ["wav2vec2_antispoof"]
+        if len(chunks) > 1:
+            reasons.append("voice_window_max")
+        return best_fake, best_live, reasons
+
+    def _infer_window(self, wav: np.ndarray) -> tuple[float, float]:
         if wav.size < 16000:
             wav = np.pad(wav, (0, 16000 - wav.size))
         wav = (wav - wav.mean()) / np.sqrt(float(wav.var()) + 1e-7)
@@ -52,7 +62,29 @@ class VoiceONNX:
         probs = e / e.sum()
         fake = float(probs[1] if probs.size > 1 else probs[0])
         fake = max(0.0, min(1.0, fake))
-        return fake, max(0.0, min(1.0, 1.0 - fake)), ["wav2vec2_antispoof"]
+        return fake, max(0.0, min(1.0, 1.0 - fake))
+
+
+# 4s at 16 kHz. Short tails below 0.1s are not a window.
+WINDOW_SAMPLES = 16000 * 4
+MIN_WINDOW = 1600
+
+
+def audio_windows(wav: np.ndarray, window: int = WINDOW_SAMPLES) -> list[np.ndarray]:
+    """Non-overlapping windows covering the whole call, not only the first 4s."""
+    if wav.size <= window:
+        return [wav]
+    chunks: list[np.ndarray] = []
+    start = 0
+    while start < wav.size:
+        chunk = wav[start : start + window]
+        if chunk.size < MIN_WINDOW:
+            break
+        chunks.append(np.array(chunk, copy=True))
+        if chunk.size < window:
+            break
+        start += window
+    return chunks or [wav]
 
 
 def _numpy_dtype(onnx_type: str):
