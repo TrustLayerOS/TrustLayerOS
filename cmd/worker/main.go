@@ -21,6 +21,7 @@ import (
 	"github.com/trustlayer/trustlayeros/internal/engine/trust"
 	"github.com/trustlayer/trustlayeros/internal/events"
 	"github.com/trustlayer/trustlayeros/internal/mlclient"
+	"github.com/trustlayer/trustlayeros/internal/modules/bot"
 	"github.com/trustlayer/trustlayeros/internal/reputation"
 	"github.com/trustlayer/trustlayeros/internal/session"
 	"go.uber.org/zap"
@@ -123,6 +124,7 @@ func main() {
 	// Start processor
 	processor := events.NewProcessor(rdb, logger, scoreUpdater)
 	complianceSvc := compliance.NewService(pool)
+	bot.ConfigureSharedReplay(rdb, complianceSvc.EventRetentionDuration)
 
 	logger.Info("event worker starting")
 

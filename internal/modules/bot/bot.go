@@ -1,6 +1,7 @@
 package bot
 
 import (
+	"context"
 	"math"
 
 	"github.com/trustlayer/trustlayeros/internal/calibration"
@@ -11,6 +12,15 @@ import (
 // Evaluate computes bot probability. Prefers calibrated logistic weights when present.
 // A capped mouse or key sequence uses the sequence head. Missing sequences stay on the logistic vector.
 func Evaluate(session *domain.Session, events []*domain.Event) domain.BotResult {
+	return EvaluateContext(context.Background(), session, events)
+}
+
+// EvaluateContext is Evaluate with the caller context, so shared replay memory
+// can use the org retention lookup and Redis from this request.
+func EvaluateContext(ctx context.Context, session *domain.Session, events []*domain.Event) domain.BotResult {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	var res domain.BotResult
 	if calibration.HasTabular() {
 		res = evaluateCalibrated(session, events)
@@ -19,7 +29,7 @@ func Evaluate(session *domain.Session, events []*domain.Event) domain.BotResult 
 	}
 	res = applySequence(res, events)
 	res = applyPasskey(res, events)
-	return applyFloors(res, session, events)
+	return applyFloors(ctx, res, session, events)
 }
 
 // EvaluateHeuristic is the research fallback; also used for shadow scoring.
@@ -161,7 +171,7 @@ func applySequence(res domain.BotResult, events []*domain.Event) domain.BotResul
 	return res
 }
 
-func applyFloors(res domain.BotResult, session *domain.Session, events []*domain.Event) domain.BotResult {
+func applyFloors(ctx context.Context, res domain.BotResult, session *domain.Session, events []*domain.Event) domain.BotResult {
 	x := features.BotVector(session, events)
 	if len(x) < features.BotFeatureCount {
 		return res
@@ -188,7 +198,7 @@ func applyFloors(res domain.BotResult, session *domain.Session, events []*domain
 		p = math.Max(p, 0.80)
 		res.Signals = append(res.Signals, "paste_burst")
 	}
-	replay := math.Max(x[features.BotReplay], ReplayHit(session, events))
+	replay := math.Max(x[features.BotReplay], replayHit(ctx, session, events))
 	if replay >= 0.8 {
 		p = math.Max(p, 0.88)
 		res.Signals = append(res.Signals, "replayed_trajectory")

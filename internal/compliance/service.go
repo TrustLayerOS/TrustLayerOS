@@ -417,6 +417,20 @@ type RetentionPolicy struct {
 	StoreRawMedia        bool `json:"store_raw_media"`
 }
 
+// EventRetentionDuration is how long event-derived artifacts, including bot
+// replay hashes, may be kept for this org. Missing policies use 90 days.
+func (s *Service) EventRetentionDuration(ctx context.Context, orgID string) time.Duration {
+	const fallback = 90 * 24 * time.Hour
+	if s == nil || s.db == nil || orgID == "" {
+		return fallback
+	}
+	pol, err := s.GetRetentionPolicy(ctx, orgID)
+	if err != nil || pol == nil || pol.EventRetentionDays <= 0 {
+		return fallback
+	}
+	return time.Duration(pol.EventRetentionDays) * 24 * time.Hour
+}
+
 func (s *Service) GetRetentionPolicy(ctx context.Context, orgID string) (*RetentionPolicy, error) {
 	pol := &RetentionPolicy{}
 	err := s.db.QueryRow(ctx, `

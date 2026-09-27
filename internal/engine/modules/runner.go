@@ -125,7 +125,7 @@ func (r *Runner) Run(ctx context.Context, session *domain.Session, events []*dom
 			b.RanDeepfake = true
 			b.DeepfakeRisk = res.DeepfakeProbability
 		case "bot":
-			res := bot.Evaluate(session, events)
+			res := bot.EvaluateContext(ctx, session, events)
 			b.Bot = &res
 			b.RanBot = true
 		case "fraud":

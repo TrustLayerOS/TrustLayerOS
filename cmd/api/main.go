@@ -28,6 +28,7 @@ import (
 	"github.com/trustlayer/trustlayeros/internal/mail"
 	"github.com/trustlayer/trustlayeros/internal/mlclient"
 	"github.com/trustlayer/trustlayeros/internal/models"
+	"github.com/trustlayer/trustlayeros/internal/modules/bot"
 	"github.com/trustlayer/trustlayeros/internal/platform"
 	"github.com/trustlayer/trustlayeros/internal/reputation"
 	"github.com/trustlayer/trustlayeros/internal/security"
@@ -100,6 +101,7 @@ func main() {
 		WithToken(cfg.MLToken).
 		WithCircuitBreaker(5, 30*time.Second)
 	moduleRunner := modules.NewRunnerWithClient(moduleClient)
+	bot.ConfigureSharedReplay(rdb, complianceSvc.EventRetentionDuration)
 	uniquenessSvc := uniqueness.NewService(pool)
 	evaluator     := evaluate.New(trustScorer, riskScorer, policyEngine, reputationSvc, moduleRunner).
 		WithUniqueness(uniquenessSvc).
