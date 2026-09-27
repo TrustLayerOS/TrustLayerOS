@@ -16,6 +16,7 @@ services:
       - ./migrations/004_users_orgs_rbac.sql:/docker-entrypoint-initdb.d/004_users_orgs_rbac.sql
       - ./migrations/005_platform_admin.sql:/docker-entrypoint-initdb.d/005_platform_admin.sql
       - ./migrations/006_privacy_uniqueness.sql:/docker-entrypoint-initdb.d/006_privacy_uniqueness.sql
+      - ./migrations/007_operational_logs.sql:/docker-entrypoint-initdb.d/007_operational_logs.sql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 5s

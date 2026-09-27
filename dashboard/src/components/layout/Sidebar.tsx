@@ -12,6 +12,7 @@ import {
   Crosshair,
   Webhook,
   FileText,
+  ScrollText,
   Brain,
   Lock,
   Users,
@@ -34,6 +35,7 @@ const nav = [
     group: "Security",
     items: [
       { href: "/alerts", label: "Alerts", icon: AlertTriangle },
+      { href: "/logs", label: "Logs", icon: ScrollText },
       { href: "/policies", label: "Policies", icon: Shield },
     ],
   },

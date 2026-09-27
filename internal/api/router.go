@@ -35,6 +35,7 @@ type RouterDeps struct {
 	Logger            *zap.Logger
 	RateLimit         int
 	Replay            *security.ReplayProtector
+	OpLogs            *security.OpLogger
 	CorsOrigins       []string
 }
 
@@ -67,7 +68,7 @@ func SetupRouter(deps RouterDeps) *gin.Engine {
 
 	v1 := r.Group("/v1")
 	{
-		v1.Use(authMW, rateMW)
+		v1.Use(authMW, rateMW, middleware.Operational(deps.OpLogs))
 
 		// ── Account (user JWT) ────────────────────────────────────────────
 		account := v1.Group("/account")
@@ -115,6 +116,8 @@ func SetupRouter(deps RouterDeps) *gin.Engine {
 		// ── Events ────────────────────────────────────────────────────────
 		v1.POST("/events", middleware.ReplayGuard(deps.Replay), deps.EventHandler.IngestEvent)
 		v1.POST("/events/batch", middleware.ReplayGuard(deps.Replay), deps.EventHandler.IngestBatch)
+
+		v1.GET("/logs", middleware.RequireAnyRole(auth.RolesAll...), handlers.NewLogsHandler(deps.OpLogs).List)
 
 		// ── Trust Intelligence ────────────────────────────────────────────
 		v1.GET("/trust/:session_id", middleware.RequireAnyRole(auth.RolesAll...), deps.TrustHandler.GetTrustScore)

@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"context"
 	"math"
 	"time"
 
@@ -11,6 +12,14 @@ import (
 // Heuristic research scorer — agents start neutral and must earn trust.
 // Self-declared identity_verified / agent_id events are NOT sufficient for authorization.
 func Evaluate(session *domain.Session, events []*domain.Event, reputation *domain.ReputationRecord) domain.AgentResult {
+	return EvaluateContext(context.Background(), session, events, reputation)
+}
+
+// EvaluateContext is Evaluate with a context so swarm memory can use Redis.
+func EvaluateContext(ctx context.Context, session *domain.Session, events []*domain.Event, reputation *domain.ReputationRecord) domain.AgentResult {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	trustScore := 50.0
 	behaviorRisk := 25.0
 	ownerVerified := false
@@ -96,6 +105,21 @@ func Evaluate(session *domain.Session, events []*domain.Event, reputation *domai
 		if unusualRatio > 0.3 {
 			behaviorRisk = math.Min(100, behaviorRisk+unusualRatio*30)
 			signals = append(signals, "high_unusual_action_ratio")
+		}
+	}
+
+	// A self-declared agent id is not proof. The server decides from the page
+	// and the action the client recorded, plus whether a person actually moved.
+	if agentLike, flow := pageUse(events); agentLike {
+		signals = append(signals, "agent_page_action")
+		behaviorRisk = math.Min(100, behaviorRisk+55)
+		orgID, sessionID := "", ""
+		if session != nil {
+			orgID, sessionID = session.OrganizationID, session.ID
+		}
+		if observeSwarm(ctx, orgID, sessionID, flow) {
+			signals = append([]string{"agent_swarm"}, signals...)
+			behaviorRisk = 100
 		}
 	}
 

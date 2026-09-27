@@ -186,11 +186,12 @@ type RiskDimensions struct {
 type Recommendation string
 
 const (
-	RecommendationAllow   Recommendation = "allow"
-	RecommendationMonitor Recommendation = "monitor"
-	RecommendationVerify  Recommendation = "verify"
-	RecommendationReview  Recommendation = "review"
-	RecommendationBlock   Recommendation = "block"
+	RecommendationAllow    Recommendation = "allow"
+	RecommendationMonitor  Recommendation = "monitor"
+	RecommendationVerify   Recommendation = "verify"
+	RecommendationReview   Recommendation = "review"
+	RecommendationRestrict Recommendation = "restrict"
+	RecommendationBlock    Recommendation = "block"
 )
 
 type EvaluationResult struct {

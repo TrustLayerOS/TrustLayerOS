@@ -141,7 +141,7 @@ func (r *Runner) Run(ctx context.Context, session *domain.Session, events []*dom
 			b.Spam = &res
 			b.RanSpam = true
 		case "agent":
-			res := agent.Evaluate(session, events, nil)
+			res := agent.EvaluateContext(ctx, session, events, nil)
 			b.Agent = &res
 			b.RanAgent = true
 		}
@@ -259,8 +259,24 @@ func deriveHuman(b Bundle, events []*domain.Event) (human, confidence float64, r
 	human = math.Max(0, math.Min(1, human))
 	human = math.Round(human*1000) / 1000
 	confidence = math.Round(confidence*100) / 100
-	reasons = uniquePreserve(reasons)
+	reasons = promoteAgent(uniquePreserve(reasons))
 	return human, confidence, reasons
+}
+
+func promoteAgent(in []string) []string {
+	var swarm, page, rest []string
+	for _, s := range in {
+		switch s {
+		case "agent_swarm":
+			swarm = append(swarm, s)
+		case "agent_page_action":
+			page = append(page, s)
+		default:
+			rest = append(rest, s)
+		}
+	}
+	out := append(swarm, page...)
+	return append(out, rest...)
 }
 
 func contains(xs []string, want string) bool {

@@ -28,6 +28,7 @@ import (
 	"github.com/trustlayer/trustlayeros/internal/mail"
 	"github.com/trustlayer/trustlayeros/internal/mlclient"
 	"github.com/trustlayer/trustlayeros/internal/models"
+	"github.com/trustlayer/trustlayeros/internal/modules/agent"
 	"github.com/trustlayer/trustlayeros/internal/modules/bot"
 	"github.com/trustlayer/trustlayeros/internal/platform"
 	"github.com/trustlayer/trustlayeros/internal/reputation"
@@ -65,17 +66,17 @@ func main() {
 	logger.Info("redis connected")
 
 	// ── Core services ─────────────────────────────────────────────────────────
-	apiKeySvc     := auth.NewAPIKeyService(pool)
-	jwtSvc        := auth.NewJWTService(cfg.JWTSecret)
-	userSvc       := auth.NewUserService(pool, jwtSvc)
-	mailer        := mail.NewSender(mail.Config{
+	apiKeySvc := auth.NewAPIKeyService(pool)
+	jwtSvc := auth.NewJWTService(cfg.JWTSecret)
+	userSvc := auth.NewUserService(pool, jwtSvc)
+	mailer := mail.NewSender(mail.Config{
 		Host:     cfg.SMTPHost,
 		Port:     cfg.SMTPPort,
 		From:     cfg.SMTPFrom,
 		User:     cfg.SMTPUser,
 		Password: cfg.SMTPPassword,
 	})
-	sessionSvc    := session.NewService(pool)
+	sessionSvc := session.NewService(pool)
 	complianceSvc := compliance.NewService(pool)
 	var enc *security.Encryptor
 	if key := cfg.EncryptionKey; key != "" {
@@ -84,26 +85,28 @@ func main() {
 		enc, _ = security.NewEncryptor(security.DeriveKey(cfg.APIKeySecret))
 	}
 	eventsSvc := events.NewService(pool, rdb, logger).WithPrivacy(complianceSvc, enc)
-	trustScorer   := trust.NewScorer()
-	riskScorer    := risk.NewScorer()
-	policyEngine  := policy.NewEngine(pool)
+	trustScorer := trust.NewScorer()
+	riskScorer := risk.NewScorer()
+	policyEngine := policy.NewEngine(pool)
 	reputationSvc := reputation.NewService(pool)
-	webhookSvc    := webhook.NewService(pool, logger)
-	replaySvc     := security.NewReplayProtector(rdb)
-	challengeSvc  := security.NewChallengeIssuer(rdb)
+	webhookSvc := webhook.NewService(pool, logger)
+	replaySvc := security.NewReplayProtector(rdb)
+	challengeSvc := security.NewChallengeIssuer(rdb)
 	eventsSvc = eventsSvc.WithChallenges(challengeSvc)
-	auditLogger   := security.NewAuditLogger(pool, logger)
-	alertSvc      := alerts.NewService(pool, webhookSvc, logger)
+	auditLogger := security.NewAuditLogger(pool, logger)
+	opLogger := security.NewOpLogger(pool, logger)
+	alertSvc := alerts.NewService(pool, webhookSvc, logger)
 	analyticsQuery := analytics.NewQueryService(pool)
-	modelsSvc      := models.NewService(pool, cfg.MLServiceURL)
+	modelsSvc := models.NewService(pool, cfg.MLServiceURL)
 
 	moduleClient := mlclient.New(cfg.MLServiceURL).
 		WithToken(cfg.MLToken).
 		WithCircuitBreaker(5, 30*time.Second)
 	moduleRunner := modules.NewRunnerWithClient(moduleClient)
 	bot.ConfigureSharedReplay(rdb, complianceSvc.EventRetentionDuration)
+	agent.ConfigureSharedSwarm(rdb, complianceSvc.EventRetentionDuration)
 	uniquenessSvc := uniqueness.NewService(pool)
-	evaluator     := evaluate.New(trustScorer, riskScorer, policyEngine, reputationSvc, moduleRunner).
+	evaluator := evaluate.New(trustScorer, riskScorer, policyEngine, reputationSvc, moduleRunner).
 		WithUniqueness(uniquenessSvc).
 		WithRegistry(modelsSvc)
 
@@ -143,20 +146,20 @@ func main() {
 	sessionHandler := handlers.NewSessionHandler(
 		sessionSvc, eventsSvc, evaluator, webhookSvc, pool,
 	).WithChallenges(challengeSvc)
-	eventHandler      := handlers.NewEventHandler(eventsSvc, moduleClient).WithChallenges(challengeSvc)
-	trustHandler      := handlers.NewTrustHandler(sessionSvc, eventsSvc, trustScorer, riskScorer, reputationSvc, evaluator)
-	webhookHandler    := handlers.NewWebhookHandler(webhookSvc)
-	policyHandler     := handlers.NewPolicyHandler(pool)
-	authHandler       := handlers.NewAuthHandler(apiKeySvc, jwtSvc, pool).WithAudit(auditLogger)
-	accountHandler    := handlers.NewAccountHandler(userSvc, mailer, cfg.DashboardURL, logger)
-	orgHandler        := handlers.NewOrgHandler(userSvc, mailer, cfg.DashboardURL, logger)
-	streamHandler     := handlers.NewStreamHandler(sessionSvc, eventsSvc, evaluator)
-	alertHandler      := handlers.NewAlertHandler(alertSvc)
+	eventHandler := handlers.NewEventHandler(eventsSvc, moduleClient).WithChallenges(challengeSvc)
+	trustHandler := handlers.NewTrustHandler(sessionSvc, eventsSvc, trustScorer, riskScorer, reputationSvc, evaluator)
+	webhookHandler := handlers.NewWebhookHandler(webhookSvc)
+	policyHandler := handlers.NewPolicyHandler(pool)
+	authHandler := handlers.NewAuthHandler(apiKeySvc, jwtSvc, pool).WithAudit(auditLogger)
+	accountHandler := handlers.NewAccountHandler(userSvc, mailer, cfg.DashboardURL, logger)
+	orgHandler := handlers.NewOrgHandler(userSvc, mailer, cfg.DashboardURL, logger)
+	streamHandler := handlers.NewStreamHandler(sessionSvc, eventsSvc, evaluator)
+	alertHandler := handlers.NewAlertHandler(alertSvc)
 	complianceHandler := handlers.NewComplianceHandler(complianceSvc, auditLogger)
-	analyticsHandler  := handlers.NewAnalyticsHandler(analyticsQuery)
-	modelsHandler     := handlers.NewModelsHandler(modelsSvc)
-	platformSvc       := platform.NewService(pool, auditLogger)
-	platformHandler   := handlers.NewPlatformHandler(platformSvc, auditLogger)
+	analyticsHandler := handlers.NewAnalyticsHandler(analyticsQuery)
+	modelsHandler := handlers.NewModelsHandler(modelsSvc)
+	platformSvc := platform.NewService(pool, auditLogger)
+	platformHandler := handlers.NewPlatformHandler(platformSvc, auditLogger)
 
 	router := api.SetupRouter(api.RouterDeps{
 		SessionHandler:    sessionHandler,
@@ -180,6 +183,7 @@ func main() {
 		Logger:            logger,
 		RateLimit:         cfg.RateLimitRequests,
 		Replay:            replaySvc,
+		OpLogs:            opLogger,
 		CorsOrigins:       cfg.CorsOriginList(),
 	})
 

@@ -126,6 +126,7 @@ func (s *Service) Run(
 	decision, _ := s.Policy.Evaluate(ctx, orgID, trustScore, riskScore, signals)
 
 	result := BuildResult(sess, trustScore, riskScore, decision, bundle)
+	result.Recommendation = escalateAgent(result.Recommendation, bundle.Agent)
 	result.ShadowScores = s.collectShadow(ctx, sess, events)
 	if len(result.ShadowScores) > 0 {
 		slog.Info("shadow_model_scores",
@@ -250,6 +251,23 @@ func BuildResult(
 		FieldProvenance: prov,
 		CreatedAt:       time.Now().UTC(),
 	}
+}
+
+// escalateAgent surfaces the agent module decision on the public recommendation.
+// A weaker policy allow does not hide restrict or block. Block is never softened.
+func escalateAgent(current domain.Recommendation, agentResult *domain.AgentResult) domain.Recommendation {
+	if agentResult == nil {
+		return current
+	}
+	switch agentResult.Recommendation {
+	case "block":
+		return domain.RecommendationBlock
+	case "restrict":
+		if current != domain.RecommendationBlock {
+			return domain.RecommendationRestrict
+		}
+	}
+	return current
 }
 
 func recommendationOf(action domain.PolicyAction) domain.Recommendation {

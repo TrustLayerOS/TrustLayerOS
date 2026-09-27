@@ -361,6 +361,25 @@ export interface AuditEntry {
   created_at: string;
 }
 
+export interface OperationalLog {
+  id: string;
+  method: string;
+  route: string;
+  status: number;
+  reason: string;
+  created_at: string;
+}
+
+export function listOperationalLogs(params?: { limit?: number; offset?: number }) {
+  const q = new URLSearchParams();
+  if (params?.limit) q.set("limit", String(params.limit));
+  if (params?.offset) q.set("offset", String(params.offset));
+  const qs = q.toString();
+  return request<{ logs: OperationalLog[]; count: number }>(
+    `${BASE}/logs${qs ? "?" + qs : ""}`
+  );
+}
+
 export function listAuditLogs(params?: { limit?: number; offset?: number }) {
   const q = new URLSearchParams();
   if (params?.limit)  q.set("limit", String(params.limit));

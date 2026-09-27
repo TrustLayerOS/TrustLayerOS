@@ -54,15 +54,15 @@ func (s *Service) RevokeConsent(ctx context.Context, orgID, userID, consentType 
 
 // ConsentRecord is a grant stored in consent_records.
 type ConsentRecord struct {
-	ID           string     `json:"id"`
-	UserID       string     `json:"user_id"`
-	ConsentType  string     `json:"consent_type"`
-	Granted      bool       `json:"granted"`
-	IPAddress    string     `json:"ip_address,omitempty"`
-	UserAgent    string     `json:"user_agent,omitempty"`
-	GrantedAt    *time.Time `json:"granted_at,omitempty"`
-	RevokedAt    *time.Time `json:"revoked_at,omitempty"`
-	CreatedAt    time.Time  `json:"created_at"`
+	ID          string     `json:"id"`
+	UserID      string     `json:"user_id"`
+	ConsentType string     `json:"consent_type"`
+	Granted     bool       `json:"granted"`
+	IPAddress   string     `json:"ip_address,omitempty"`
+	UserAgent   string     `json:"user_agent,omitempty"`
+	GrantedAt   *time.Time `json:"granted_at,omitempty"`
+	RevokedAt   *time.Time `json:"revoked_at,omitempty"`
+	CreatedAt   time.Time  `json:"created_at"`
 }
 
 // ListConsents returns consent rows for an org, optionally filtered by user.
@@ -124,7 +124,9 @@ func (s *Service) HasConsent(ctx context.Context, orgID, userID, consentType str
 // DeleteUserData permanently deletes all data for a user across sessions,
 // events, reputation, consent, and org-scoped soft-uniqueness signals.
 // Tables touched (org-scoped):
-//   events, trust_history, sessions, consent_records, org_attacker_signals
+//
+//	events, trust_history, sessions, consent_records, org_attacker_signals
+//
 // Global (entity_id = user): reputation, reputation_events
 func (s *Service) DeleteUserData(ctx context.Context, orgID, userID string) error {
 	tx, err := s.db.Begin(ctx)
@@ -348,6 +350,13 @@ func (s *Service) EnforceRetention(ctx context.Context, orgID string) (deleted i
 		auditCutoff := time.Now().UTC().AddDate(0, 0, -pol.AuditRetentionDays)
 		result, err = s.db.Exec(ctx,
 			"DELETE FROM audit_logs WHERE organization_id = $1 AND created_at < $2",
+			orgID, auditCutoff,
+		)
+		if err == nil {
+			deleted += result.RowsAffected()
+		}
+		result, err = s.db.Exec(ctx,
+			"DELETE FROM operational_logs WHERE organization_id = $1 AND created_at < $2",
 			orgID, auditCutoff,
 		)
 		if err == nil {
