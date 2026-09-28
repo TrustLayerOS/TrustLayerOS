@@ -152,6 +152,9 @@ export default function HomePage() {
                 Each session returns a recommendation and the numbers behind it. The operator sees human
                 probability, deepfake risk, bot probability, and the top reason.
               </p>
+              <Link href="/request" className="btn-quiet mt-6 inline-flex items-center px-4 py-2 text-sm">
+                Request an API key
+              </Link>
               <ul className="mt-8 space-y-4 text-sm">
                 {[
                   ["allow", "The session clears the policy you set.", "bg-pine"],
