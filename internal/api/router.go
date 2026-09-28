@@ -105,6 +105,7 @@ func SetupRouter(deps RouterDeps) *gin.Engine {
 		v1.GET("/sessions", middleware.RequireAnyRole(auth.RolesAll...), deps.SessionHandler.ListSessions)
 		v1.POST("/sessions", deps.SessionHandler.CreateSession) // SDK / public+secret keys
 		v1.GET("/sessions/:id", middleware.RequireAnyRole(auth.RolesAll...), deps.SessionHandler.GetSession)
+		v1.GET("/sessions/:id/events", middleware.RequireAnyRole(auth.RolesAll...), deps.SessionHandler.ListSessionEvents)
 		v1.POST("/sessions/:id/complete", deps.SessionHandler.CompleteSession)
 		v1.POST("/sessions/:id/review", middleware.RequireAnyRole(auth.RolesOpsWrite...), deps.SessionHandler.ReviewSession)
 		v1.GET("/reviews/export", middleware.RequireAnyRole(auth.RolesAll...), deps.SessionHandler.ExportReviews)
@@ -114,6 +115,7 @@ func SetupRouter(deps RouterDeps) *gin.Engine {
 		v1.GET("/sessions/:id/stream", middleware.RequireAnyRole(auth.RolesAll...), deps.StreamHandler.StreamSession)
 
 		// ── Events ────────────────────────────────────────────────────────
+		v1.GET("/events", middleware.RequireAnyRole(auth.RolesAll...), deps.EventHandler.ListSignals)
 		v1.POST("/events", middleware.ReplayGuard(deps.Replay), deps.EventHandler.IngestEvent)
 		v1.POST("/events/batch", middleware.ReplayGuard(deps.Replay), deps.EventHandler.IngestBatch)
 
@@ -156,6 +158,7 @@ func SetupRouter(deps RouterDeps) *gin.Engine {
 
 		// ── ML Model Registry ─────────────────────────────────────────────
 		v1.GET("/models", middleware.RequireAnyRole(auth.RolesAll...), deps.ModelsHandler.List)
+		v1.GET("/models/runtime", middleware.RequireAnyRole(auth.RolesAll...), deps.ModelsHandler.Runtime)
 		v1.GET("/models/metrics/summary", middleware.RequireAnyRole(auth.RolesAll...), deps.ModelsHandler.MetricsSummary)
 		v1.GET("/models/thresholds", middleware.RequireAnyRole(auth.RolesAll...), deps.ModelsHandler.Thresholds)
 		v1.POST("/models/:name/versions/:version/shadow", middleware.RequireAnyRole(auth.RolesOpsWrite...), deps.ModelsHandler.EnableShadow)
@@ -186,6 +189,8 @@ func SetupRouter(deps RouterDeps) *gin.Engine {
 				hq.GET("/tenants/:id/members", deps.PlatformHandler.ListMembers)
 				hq.GET("/tenants/:id/users", deps.PlatformHandler.ListEndUsers)
 				hq.GET("/sessions", deps.PlatformHandler.ListSessions)
+				hq.GET("/sessions/:id", deps.PlatformHandler.GetSession)
+				hq.GET("/ml", deps.PlatformHandler.MLRuntime)
 				hq.GET("/events", deps.PlatformHandler.ListEvents)
 				hq.GET("/users", deps.PlatformHandler.ListUsers)
 				hq.GET("/logs", deps.PlatformHandler.ListLogs)

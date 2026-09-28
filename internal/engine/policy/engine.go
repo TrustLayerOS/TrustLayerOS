@@ -104,12 +104,17 @@ func (e *Engine) resolveField(field string, trust domain.TrustScore, risk domain
 		return risk.Dimensions.BehaviorRisk
 	case "content_risk":
 		return risk.Dimensions.ContentRisk
-	case "deepfake_risk":
+	case "deepfake_risk", "deepfake_probability":
 		if !sig.HasDeepfake {
 			// Missing deepfake module → treat as elevated risk (fail closed).
 			return 0.7
 		}
 		return sig.DeepfakeRisk
+	case "voice_clone_risk":
+		if !sig.HasDeepfake {
+			return 0
+		}
+		return sig.VoiceCloneRisk
 	case "integrity_score":
 		if !sig.HasIntegrity {
 			return 40

@@ -13,6 +13,7 @@ import {
   Webhook,
   FileText,
   ScrollText,
+  Activity,
   Brain,
   Lock,
   Users,
@@ -21,7 +22,7 @@ import {
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/components/auth/AuthProvider";
 
-const nav = [
+export const consoleNav = [
   {
     group: "Overview",
     items: [
@@ -35,7 +36,8 @@ const nav = [
     group: "Security",
     items: [
       { href: "/alerts", label: "Alerts", icon: AlertTriangle },
-      { href: "/logs", label: "Logs", icon: ScrollText },
+      { href: "/logs", label: "HTTP logs", icon: ScrollText },
+      { href: "/signals", label: "Signals", icon: Activity },
       { href: "/policies", label: "Policies", icon: Shield },
     ],
   },
@@ -85,7 +87,7 @@ export function Sidebar() {
       </div>
 
       <nav className="flex-1 overflow-y-auto px-2 py-4 space-y-6">
-        {nav.map((group) => (
+        {consoleNav.map((group) => (
           <div key={group.group}>
             <p className="px-3 mb-2 text-[10px] font-medium uppercase tracking-[0.16em] text-muted">
               {group.group}

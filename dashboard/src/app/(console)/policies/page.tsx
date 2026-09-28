@@ -23,6 +23,7 @@ const ACTION_COLORS: Record<string, string> = {
 const CONDITION_FIELDS = [
   "trust_score", "risk_score", "identity_risk",
   "device_risk", "behavior_risk", "content_risk",
+  "bot_probability", "voice_clone_risk", "deepfake_probability", "agent_behavior_risk",
 ];
 const ACTIONS = ["allow", "monitor", "verify", "review", "block", "alert"];
 

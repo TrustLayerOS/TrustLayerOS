@@ -8,7 +8,7 @@ import { ArrowLeft, ShieldCheck } from "lucide-react";
 import { Badge, recommendationVariant, statusVariant } from "@/components/ui/Badge";
 import { ScoreRing } from "@/components/ui/ScoreRing";
 import { formatDate } from "@/lib/utils";
-import { evaluate, getSession, reviewSession } from "@/lib/api";
+import { evaluate, getSession, listSessionEvents, reviewSession, type EvaluationData, type SignalEvent } from "@/lib/api";
 
 export default function SessionDetailPage() {
   const params = useParams<{ id: string }>();
@@ -16,10 +16,16 @@ export default function SessionDetailPage() {
 
   const { data: session } = useSWR(["session", id], () => getSession(id));
   const modules = modulesForSession(session?.type, session?.modules);
+  const live = session?.status === "active";
   const { data: ev, isLoading, error } = useSWR(
     ["evaluate", id, modules.join(",")],
     () => evaluate(id, modules),
-    { refreshInterval: 4000 }
+    { refreshInterval: live ? 4000 : 0 }
+  );
+  const { data: timeline } = useSWR(
+    ["session-events", id],
+    () => listSessionEvents(id),
+    { refreshInterval: live ? 4000 : 0 }
   );
 
   const humanPct = Math.round((ev?.human_probability ?? 0) * 100);
@@ -51,6 +57,13 @@ export default function SessionDetailPage() {
               False positive
             </button>
             {reviewNote && <span className="text-xs text-muted">{reviewNote}</span>}
+            <button
+              type="button"
+              className="text-xs px-3 py-1.5 rounded-md border border-border"
+              onClick={() => downloadReport(id, session, ev, timeline?.events ?? [])}
+            >
+              Download case report
+            </button>
           </div>
           <p className="text-sm text-muted mt-0.5">
             {session ? (
@@ -101,12 +114,19 @@ export default function SessionDetailPage() {
               </p>
             </div>
             <div className="card p-5">
-              <p className="text-xs text-muted uppercase tracking-wider mb-1">Integrity</p>
-              <p className="text-2xl font-semibold text-foreground">
-                {Math.round(ev.integrity_score ?? 0)}
+              <p className="text-xs text-muted uppercase tracking-wider mb-1">
+                {session?.type === "agent"
+                  ? "Agent behavior risk"
+                  : session?.type === "user_verification" || session?.type === "transaction"
+                    ? "Bot probability"
+                    : "Integrity"}
               </p>
-              <p className="text-[11px] text-muted mt-1">
-                {ev.modules?.interview?.recommendation ?? "—"}
+              <p className="text-2xl font-semibold text-foreground">
+                {session?.type === "agent"
+                  ? Math.round(ev.modules?.agent?.behavior_risk ?? 0)
+                  : session?.type === "user_verification" || session?.type === "transaction"
+                    ? `${Math.round((ev.modules?.bot?.bot_probability ?? 0) * 100)}%`
+                    : Math.round(ev.integrity_score ?? 0)}
               </p>
             </div>
           </div>
@@ -130,9 +150,26 @@ export default function SessionDetailPage() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {moduleCards(ev.modules).map((card) => (
+            {moduleCards(ev.modules, timeline?.events ?? [], session?.type).map((card) => (
               <ModuleCard key={card.title} title={card.title} lines={card.lines} />
             ))}
+          </div>
+
+          <div className="card p-5">
+            <h2 className="text-sm font-medium text-foreground mb-3">Timeline</h2>
+            {(timeline?.events ?? []).length === 0 ? (
+              <p className="text-xs text-muted">No events stored for this session yet.</p>
+            ) : (
+              <ul className="space-y-2">
+                {(timeline?.events ?? []).map((item) => (
+                  <li key={item.id} className="text-xs text-muted flex gap-3">
+                    <span className="shrink-0">{formatDate(item.timestamp)}</span>
+                    <span className="font-mono text-foreground">{item.type}</span>
+                    <span>{item.summary}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -173,10 +210,15 @@ function modulesForSession(type?: string, modules?: string[]): string[] {
   }
 }
 
-function moduleCards(modules: EvaluationModules | undefined): { title: string; lines: string[] }[] {
+function moduleCards(
+  modules: EvaluationModules | undefined,
+  events: SignalEvent[],
+  sessionType?: string
+): { title: string; lines: string[] }[] {
   if (!modules) return [];
   const cards: { title: string; lines: string[] }[] = [];
-  if (modules.interview) {
+  const shield = sessionType === "transaction" || sessionType === "agent" || sessionType === "user_verification";
+  if (modules.interview && !shield) {
     cards.push({
       title: "Interview",
       lines: [
@@ -186,16 +228,19 @@ function moduleCards(modules: EvaluationModules | undefined): { title: string; l
       ],
     });
   }
+  const faceFrames = events.filter((e) => e.type === "face_frame").length;
+  const voiceWindows = events.filter((e) => e.type === "voice_liveness" || e.type === "voice_clone_risk").length;
   if (modules.deepfake) {
     cards.push({
       title: "Deepfake",
       lines: [
         `p(deepfake) ${modules.deepfake.deepfake_probability ?? "—"}`,
+        `voice clone ${modules.deepfake.voice_clone_risk ?? "—"}`,
+        `liveness ${modules.deepfake.liveness_passed == null ? "—" : modules.deepfake.liveness_passed ? "passed" : "failed"}`,
+        `face frames scored ${faceFrames}`,
+        `voice windows scored ${voiceWindows}`,
         `replay ${modules.deepfake.replay_risk ?? "—"}`,
         `temporal ${modules.deepfake.temporal_risk ?? "—"}`,
-        `lip-sync heuristic ${modules.deepfake.lip_sync_risk ?? "—"}`,
-        `av sync ${modules.deepfake.av_sync_risk ?? "—"}`,
-        `voice clone ${modules.deepfake.voice_clone_risk ?? "—"}`,
       ],
     });
   }
@@ -203,9 +248,9 @@ function moduleCards(modules: EvaluationModules | undefined): { title: string; l
     cards.push({
       title: "Bot",
       lines: [
-        `p(human) ${modules.bot.human_probability ?? "—"}`,
         `p(bot) ${modules.bot.bot_probability ?? "—"}`,
         modules.bot.is_bot ? "classified bot" : "not classified bot",
+        (modules.bot.signals ?? []).slice(0, 4).join(", ") || "no signals",
       ],
     });
   }
@@ -243,9 +288,10 @@ function moduleCards(modules: EvaluationModules | undefined): { title: string; l
     cards.push({
       title: "Agent",
       lines: [
-        `trust ${modules.agent.trust_score ?? "—"}`,
+        modules.agent.is_authorized ? "authorized" : "not authorized",
         `behavior risk ${modules.agent.behavior_risk ?? "—"}`,
-        modules.agent.recommendation ?? "—",
+        (modules.agent.permission_violations ?? []).join(", ") || "no permission violations",
+        (modules.agent.signals ?? []).slice(0, 4).join(", ") || "no signals",
       ],
     });
   }
@@ -253,6 +299,36 @@ function moduleCards(modules: EvaluationModules | undefined): { title: string; l
 }
 
 type EvaluationModules = NonNullable<import("@/lib/api").EvaluationData["modules"]>;
+
+function downloadReport(
+  id: string,
+  session: { type?: string; metadata?: Record<string, unknown> } | undefined,
+  ev: EvaluationData | undefined,
+  events: SignalEvent[]
+) {
+  const counts: Record<string, number> = {};
+  for (const item of events) counts[item.type] = (counts[item.type] ?? 0) + 1;
+  const voice = events.filter((e) => e.type === "voice_liveness" || e.type === "voice_clone_risk");
+  const report = {
+    session_id: id,
+    type: session?.type,
+    recommendation: ev?.recommendation,
+    reasons: ev?.reasons ?? [],
+    modules: ev?.modules ?? {},
+    event_counts: counts,
+    voice_windows: voice.length,
+    max_voice_clone: ev?.modules?.deepfake?.voice_clone_risk ?? null,
+    face_frames: events.filter((e) => e.type === "face_frame").length,
+    review_label: session?.metadata?.review_label ?? null,
+  };
+  const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${id}-case-report.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
 
 function ModuleCard({ title, lines }: { title: string; lines: string[] }) {
   return (

@@ -5,16 +5,33 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/trustlayer/trustlayeros/internal/calibration"
+	"github.com/trustlayer/trustlayeros/internal/mlclient"
 	"github.com/trustlayer/trustlayeros/internal/models"
 )
 
 // ModelsHandler serves the model registry from Postgres.
 type ModelsHandler struct {
 	svc *models.Service
+	ml  *mlclient.Client
 }
 
 func NewModelsHandler(svc *models.Service) *ModelsHandler {
 	return &ModelsHandler{svc: svc}
+}
+
+// WithML attaches the ML service probe used by GET /v1/models/runtime.
+func (h *ModelsHandler) WithML(ml *mlclient.Client) *ModelsHandler {
+	h.ml = ml
+	return h
+}
+
+// Runtime GET /v1/models/runtime. Always 200 so the registry still renders when ML is down.
+func (h *ModelsHandler) Runtime(c *gin.Context) {
+	if h.ml == nil {
+		c.JSON(http.StatusOK, mlclient.RuntimeReport{ML: "down", Status: "down", Voice: "degraded"})
+		return
+	}
+	c.JSON(http.StatusOK, h.ml.Ready(c.Request.Context()))
 }
 
 // List GET /v1/models

@@ -4,14 +4,17 @@ import { useState } from "react";
 import useSWR from "swr";
 import Link from "next/link";
 import { listPlatformSessions } from "@/lib/platform";
+import { useVisiblePoll } from "@/lib/live";
 import { TenantFilter } from "@/components/platform/TenantFilter";
 import { Badge, statusVariant } from "@/components/ui/Badge";
 import { formatDate, formatScore } from "@/lib/utils";
 
 export default function PlatformSessionsPage() {
   const [orgId, setOrgId] = useState("");
+  const refresh = useVisiblePoll(4000);
   const { data, error, isLoading } = useSWR(["hq-sessions", orgId], () =>
-    listPlatformSessions(orgId || undefined)
+    listPlatformSessions(orgId || undefined),
+    { refreshInterval: refresh }
   );
 
   return (
@@ -43,7 +46,15 @@ export default function PlatformSessionsPage() {
           <tbody>
             {(data?.sessions ?? []).map((s) => (
               <tr key={s.id} className="border-b border-border/60">
-                <td className="p-3 font-mono text-xs">{s.id}</td>
+                <td className="p-3 font-mono text-xs">
+                  <Link href={`/platform/sessions/${s.id}`} className="underline">
+                    {s.id}
+                  </Link>
+                  <p className="text-[11px] text-muted">
+                    {s.recommendation || "not scored"}
+                    {s.top_reason ? ` · ${s.top_reason}` : ""}
+                  </p>
+                </td>
                 <td className="p-3">
                   <Link
                     href={`/platform/tenants/${s.organization_id}`}

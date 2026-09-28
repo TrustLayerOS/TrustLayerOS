@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/trustlayer/trustlayeros/internal/events"
 	"github.com/trustlayer/trustlayeros/internal/security"
 )
 
@@ -82,6 +84,8 @@ type SessionRow struct {
 	Status         string     `json:"status"`
 	TrustScore     *float64   `json:"trust_score,omitempty"`
 	RiskScore      *float64   `json:"risk_score,omitempty"`
+	Recommendation string     `json:"recommendation,omitempty"`
+	TopReason      string     `json:"top_reason,omitempty"`
 	CreatedAt      time.Time  `json:"created_at"`
 	CompletedAt    *time.Time `json:"completed_at,omitempty"`
 }
@@ -110,6 +114,7 @@ type EventRow struct {
 	OrganizationID string         `json:"organization_id"`
 	OrgName        string         `json:"org_name,omitempty"`
 	Type           string         `json:"type"`
+	Summary        string         `json:"summary"`
 	Data           map[string]any `json:"data"`
 	Timestamp      time.Time      `json:"timestamp"`
 }
@@ -295,7 +300,9 @@ func (s *Service) ListSessions(ctx context.Context, orgID string, limit int) ([]
 	}
 	q := `
 		SELECT s.id, s.organization_id, o.name, COALESCE(s.user_id, ''), s.type, s.status,
-		       s.trust_score, s.risk_score, s.created_at, s.completed_at
+		       s.trust_score, s.risk_score,
+		       COALESCE(s.metadata->>'recommendation', ''), COALESCE(s.metadata->>'top_reason', ''),
+		       s.created_at, s.completed_at
 		FROM sessions s
 		JOIN organizations o ON o.id = s.organization_id`
 	args := []any{}
@@ -319,7 +326,8 @@ func (s *Service) ListSessions(ctx context.Context, orgID string, limit int) ([]
 		var userID string
 		if err := rows.Scan(
 			&r.ID, &r.OrganizationID, &r.OrgName, &userID, &r.Type, &r.Status,
-			&r.TrustScore, &r.RiskScore, &r.CreatedAt, &r.CompletedAt,
+			&r.TrustScore, &r.RiskScore, &r.Recommendation, &r.TopReason,
+			&r.CreatedAt, &r.CompletedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -384,7 +392,30 @@ func (s *Service) ListEndUsers(ctx context.Context, orgID string) ([]EndUser, er
 	return out, rows.Err()
 }
 
-func (s *Service) ListEvents(ctx context.Context, orgID, sessionID string, limit int) ([]EventRow, error) {
+func (s *Service) GetSession(ctx context.Context, id string) (*SessionRow, error) {
+	var r SessionRow
+	var userID string
+	err := s.db.QueryRow(ctx, `
+		SELECT s.id, s.organization_id, COALESCE(o.name, ''), COALESCE(s.user_id, ''), s.type, s.status,
+		       s.trust_score, s.risk_score,
+		       COALESCE(s.metadata->>'recommendation', ''), COALESCE(s.metadata->>'top_reason', ''),
+		       s.created_at, s.completed_at
+		FROM sessions s
+		LEFT JOIN organizations o ON o.id = s.organization_id
+		WHERE s.id = $1`, id,
+	).Scan(
+		&r.ID, &r.OrganizationID, &r.OrgName, &userID, &r.Type, &r.Status,
+		&r.TrustScore, &r.RiskScore, &r.Recommendation, &r.TopReason,
+		&r.CreatedAt, &r.CompletedAt,
+	)
+	if err != nil {
+		return nil, err
+	}
+	r.UserID = userID
+	return &r, nil
+}
+
+func (s *Service) ListEvents(ctx context.Context, orgID, sessionID, typeFilter string, limit int) ([]EventRow, error) {
 	if limit <= 0 || limit > 200 {
 		limit = 80
 	}
@@ -405,6 +436,11 @@ func (s *Service) ListEvents(ctx context.Context, orgID, sessionID string, limit
 		args = append(args, sessionID)
 		n++
 	}
+	if types := splitCSV(typeFilter); len(types) > 0 {
+		q += ` AND e.type = ANY($` + strconv.Itoa(n) + `)`
+		args = append(args, types)
+		n++
+	}
 	q += ` ORDER BY e.timestamp DESC LIMIT $` + strconv.Itoa(n)
 	args = append(args, limit)
 
@@ -423,6 +459,7 @@ func (s *Service) ListEvents(ctx context.Context, orgID, sessionID string, limit
 		var data map[string]any
 		_ = json.Unmarshal(raw, &data)
 		r.Data = redactEventData(data)
+		r.Summary = events.Summarize(r.Type, toIfaceMap(r.Data))
 		out = append(out, r)
 	}
 	if out == nil {
@@ -472,6 +509,28 @@ func (s *Service) ListAudit(ctx context.Context, orgID string, limit int) ([]*se
 		out = []*security.AuditEntry{}
 	}
 	return out, nil
+}
+
+func splitCSV(raw string) []string {
+	if strings.TrimSpace(raw) == "" {
+		return nil
+	}
+	var out []string
+	for _, part := range strings.Split(raw, ",") {
+		part = strings.TrimSpace(part)
+		if part != "" {
+			out = append(out, part)
+		}
+	}
+	return out
+}
+
+func toIfaceMap(data map[string]any) map[string]interface{} {
+	out := make(map[string]interface{}, len(data))
+	for k, v := range data {
+		out[k] = v
+	}
+	return out
 }
 
 func redactEventData(data map[string]any) map[string]any {

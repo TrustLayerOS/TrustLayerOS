@@ -28,7 +28,7 @@ export default function LogsPage() {
         <div>
           <h1 className="text-xl font-semibold text-foreground">Logs</h1>
           <p className="text-sm text-muted mt-0.5">
-            Recent API activity for this organization, from a successful call through the error.
+            HTTP request logs for this organization. Trust events are on Signals. Console actions are on Audit logs.
           </p>
         </div>
         <button onClick={() => mutate()} className="btn-ghost flex items-center gap-1.5">

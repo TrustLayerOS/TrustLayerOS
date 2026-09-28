@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/trustlayer/trustlayeros/internal/alerts"
 	"github.com/trustlayer/trustlayeros/internal/calibration"
 	"github.com/trustlayer/trustlayeros/internal/domain"
 	"github.com/trustlayer/trustlayeros/internal/engine/modules"
@@ -28,6 +29,7 @@ type Service struct {
 	Modules    *modules.Runner
 	Uniqueness *uniqueness.Service
 	Registry   *models.Service
+	Alerts     *alerts.Service
 }
 
 func New(
@@ -55,6 +57,12 @@ func (s *Service) WithUniqueness(u *uniqueness.Service) *Service {
 // WithRegistry enables shadow scoring from the model registry (M4).
 func (s *Service) WithRegistry(r *models.Service) *Service {
 	s.Registry = r
+	return s
+}
+
+// WithAlerts records an open alert when policy blocks, reviews, or alerts.
+func (s *Service) WithAlerts(a *alerts.Service) *Service {
+	s.Alerts = a
 	return s
 }
 
@@ -122,8 +130,12 @@ func (s *Service) Run(
 	if bundle.Agent != nil {
 		signals.AgentBehaviorRisk = bundle.Agent.BehaviorRisk
 	}
+	if bundle.Deepfake != nil {
+		signals.VoiceCloneRisk = bundle.Deepfake.VoiceCloneRisk
+	}
 
 	decision, _ := s.Policy.Evaluate(ctx, orgID, trustScore, riskScore, signals)
+	s.recordPolicyAlert(ctx, orgID, sess, decision, bundle, riskScore)
 
 	result := BuildResult(sess, trustScore, riskScore, decision, bundle)
 	result.Recommendation = escalateAgent(result.Recommendation, bundle.Agent)
@@ -255,6 +267,37 @@ func BuildResult(
 
 // escalateAgent surfaces the agent module decision on the public recommendation.
 // A weaker policy allow does not hide restrict or block. Block is never softened.
+func (s *Service) recordPolicyAlert(ctx context.Context, orgID string, sess *domain.Session, decision domain.PolicyDecision, bundle modules.Bundle, risk domain.RiskScore) {
+	if s == nil || s.Alerts == nil || sess == nil {
+		return
+	}
+	switch decision.Action {
+	case domain.PolicyActionBlock, domain.PolicyActionReview, domain.PolicyActionAlert:
+	default:
+		return
+	}
+	shield := "policy"
+	switch {
+	case bundle.Deepfake != nil && bundle.Deepfake.VoiceCloneRisk >= 0.55:
+		shield = "voice"
+	case bundle.Bot != nil && bundle.Bot.IsBot:
+		shield = "bot"
+	case bundle.Deepfake != nil && bundle.Deepfake.DeepfakeProbability >= 0.55:
+		shield = "deepfake"
+	case bundle.Agent != nil && len(bundle.Agent.PermissionViolations) > 0:
+		shield = "agent"
+	}
+	title := "policy " + string(decision.Action)
+	if len(bundle.Reasons) > 0 {
+		title = bundle.Reasons[0]
+	}
+	severity := "medium"
+	if decision.Action == domain.PolicyActionBlock {
+		severity = "high"
+	}
+	s.Alerts.RecordDecision(ctx, orgID, sess.ID, sess.UserID, shield, title, risk.Score, bundle.Reasons, severity)
+}
+
 func escalateAgent(current domain.Recommendation, agentResult *domain.AgentResult) domain.Recommendation {
 	if agentResult == nil {
 		return current

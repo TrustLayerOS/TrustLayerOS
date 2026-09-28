@@ -6,9 +6,11 @@ import { Brain, Activity, Circle } from "lucide-react";
 import { Badge, statusVariant } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { formatDate } from "@/lib/utils";
+import { useVisiblePoll } from "@/lib/live";
 import {
   listModels,
   getModelMetrics,
+  getModelRuntime,
   shadowModelVersion,
   rollbackModelVersion,
   type ModelVersion,
@@ -74,9 +76,28 @@ function isUncalibrated(v: ModelVersion): boolean {
   return !v.calibration_note || !v.calibrated_on;
 }
 
+function runtimeBadge(name: string, runtime: { ml: string; voice: string; models: { face: boolean; deepfake: boolean; liveness: boolean; voice: boolean } } | undefined) {
+  if (!runtime || runtime.ml !== "up") return "ML down";
+  const key = name.includes("voice")
+    ? runtime.voice === "loaded"
+    : name.includes("liveness")
+      ? runtime.models.liveness
+      : name.includes("face")
+        ? runtime.models.face
+        : name.includes("deepfake")
+          ? runtime.models.deepfake
+          : false;
+  if (name.includes("voice")) return runtime.voice === "loaded" ? "Loaded" : "Degraded";
+  return key ? "Loaded" : "Degraded";
+}
+
 export default function ModelsPage() {
+  const refresh = useVisiblePoll(5000);
   const { data, error, isLoading, mutate } = useSWR("models", listModels, {
     refreshInterval: 30000,
+  });
+  const { data: runtime } = useSWR("models-runtime", getModelRuntime, {
+    refreshInterval: refresh,
   });
   const { data: metrics } = useSWR("model-metrics", getModelMetrics, {
     refreshInterval: 30000,
@@ -123,7 +144,7 @@ export default function ModelsPage() {
         <div>
           <h1 className="text-xl font-semibold text-foreground">ML Models</h1>
           <p className="text-sm text-muted mt-0.5">
-            Model registry · calibration contract · shadow / rollback without code deploy
+            Weights load from the ML service directory (compose mounts ./ml/models). Restart the ML service to pick up a new file. A loaded file is not a production model.
           </p>
         </div>
         {data && (
@@ -295,6 +316,7 @@ export default function ModelsPage() {
                           {v.version}
                         </span>
                         <Badge variant={statusVariant(status)}>{status}</Badge>
+                        <Badge variant="gray">{runtimeBadge(model.model_name, runtime)}</Badge>
                         {uncal && (
                           <Badge variant="yellow">uncalibrated</Badge>
                         )}

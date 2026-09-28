@@ -50,6 +50,10 @@ export interface SessionRow {
 export interface SessionsResponse {
   sessions: SessionRow[];
   count: number;
+  active?: number;
+  scored?: number;
+  shields?: { bot: number; agent: number; deepfake: number };
+  risk_buckets?: { low: number; moderate: number; high: number; critical: number };
 }
 
 export function listSessions(params?: {
@@ -160,7 +164,40 @@ export function getSession(sessionId: string) {
     risk_threshold: number;
     created_at: string;
     completed_at?: string;
+    metadata?: Record<string, unknown>;
   }>(`${BASE}/sessions/${sessionId}`);
+}
+
+export interface SignalEvent {
+  id: string;
+  session_id: string;
+  type: string;
+  timestamp: string;
+  summary: string;
+  data: Record<string, unknown>;
+}
+
+export function listSessionEvents(sessionId: string) {
+  return request<{ events: SignalEvent[]; count: number }>(
+    `${BASE}/sessions/${encodeURIComponent(sessionId)}/events`
+  );
+}
+
+export function listSignals(type?: string) {
+  const q = type ? `?type=${encodeURIComponent(type)}&limit=80` : "?limit=80";
+  return request<{ events: SignalEvent[]; count: number }>(`${BASE}/events${q}`);
+}
+
+export interface MLRuntime {
+  ml: "up" | "down" | string;
+  status: string;
+  provider?: string;
+  voice: string;
+  models: { face: boolean; deepfake: boolean; liveness: boolean; voice: boolean };
+}
+
+export function getModelRuntime() {
+  return request<MLRuntime>(`${BASE}/models/runtime`);
 }
 
 export function getTrustScore(sessionId: string) {

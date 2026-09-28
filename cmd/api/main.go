@@ -108,7 +108,8 @@ func main() {
 	uniquenessSvc := uniqueness.NewService(pool)
 	evaluator := evaluate.New(trustScorer, riskScorer, policyEngine, reputationSvc, moduleRunner).
 		WithUniqueness(uniquenessSvc).
-		WithRegistry(modelsSvc)
+		WithRegistry(modelsSvc).
+		WithAlerts(alertSvc)
 
 	if err := apiKeySvc.EnsureDemoKeys(ctx, cfg.DemoOrgID, cfg.DemoPublicKey, cfg.DemoSecretKey, cfg.DemoSurfacesEnabled()); err != nil {
 		logger.Warn("seeding demo api keys", zap.Error(err))
@@ -157,9 +158,9 @@ func main() {
 	alertHandler := handlers.NewAlertHandler(alertSvc)
 	complianceHandler := handlers.NewComplianceHandler(complianceSvc, auditLogger)
 	analyticsHandler := handlers.NewAnalyticsHandler(analyticsQuery)
-	modelsHandler := handlers.NewModelsHandler(modelsSvc)
+	modelsHandler := handlers.NewModelsHandler(modelsSvc).WithML(moduleClient)
 	platformSvc := platform.NewService(pool, auditLogger)
-	platformHandler := handlers.NewPlatformHandler(platformSvc, auditLogger)
+	platformHandler := handlers.NewPlatformHandler(platformSvc, auditLogger).WithML(moduleClient)
 
 	router := api.SetupRouter(api.RouterDeps{
 		SessionHandler:    sessionHandler,

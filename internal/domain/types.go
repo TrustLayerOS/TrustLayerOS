@@ -242,6 +242,7 @@ type PolicySignals struct {
 	BotProbability    float64
 	AnomalyScore      float64
 	AgentBehaviorRisk float64
+	VoiceCloneRisk    float64
 	HasHuman          bool
 	HasDeepfake       bool
 	HasIntegrity      bool

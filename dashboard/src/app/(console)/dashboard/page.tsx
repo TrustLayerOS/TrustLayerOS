@@ -21,10 +21,11 @@ import {
 } from "recharts";
 import { StatCard } from "@/components/ui/StatCard";
 import { Badge, severityVariant, statusVariant } from "@/components/ui/Badge";
-import { ScoreRing } from "@/components/ui/ScoreRing";
 import { formatDate } from "@/lib/utils";
+import Link from "next/link";
 import { listSessions, listAlerts, getAnalyticsOverview } from "@/lib/api";
 import { chartTooltip, useChartTheme } from "@/lib/chartTheme";
+import { useVisiblePoll } from "@/lib/live";
 
 const fetcher = () => listSessions({ limit: 20 });
 const alertFetcher = () => listAlerts({ status: "open", limit: 10 });
@@ -32,23 +33,21 @@ const analyticsFetcher = () => getAnalyticsOverview(7);
 
 export default function DashboardPage() {
   const chart = useChartTheme();
+  const refresh = useVisiblePoll(2000);
   const { data: sessions, isLoading: sessLoading } = useSWR("sessions", fetcher, {
-    refreshInterval: 10000,
+    refreshInterval: refresh,
   });
   const { data: alerts } = useSWR("alerts-open", alertFetcher, {
-    refreshInterval: 15000,
+    refreshInterval: refresh,
   });
   const { data: analytics } = useSWR("analytics-overview", analyticsFetcher, {
-    refreshInterval: 30000,
+    refreshInterval: refresh,
   });
 
   const totalSessions = sessions?.count ?? 0;
-  const activeSessions = sessions?.sessions.filter((s) => s.status === "active").length ?? 0;
-  const scored = sessions?.sessions.filter((s) => s.trust_score != null) ?? [];
-  const avgTrust =
-    scored.length > 0
-      ? scored.reduce((acc, s) => acc + (s.trust_score ?? 0), 0) / scored.length
-      : analytics?.summary.avg_trust ?? 0;
+  const activeSessions = sessions?.active ?? 0;
+  const scoredCount = sessions?.scored ?? 0;
+  const avgTrust = scoredCount > 0 ? (analytics?.summary.avg_trust ?? 0) : null;
   const openAlerts = alerts?.count ?? 0;
 
   const trustTrend = (analytics?.trend ?? []).map((p) => ({
@@ -57,23 +56,13 @@ export default function DashboardPage() {
     risk: p.avg_risk,
   }));
 
-  const sessList = sessions?.sessions ?? [];
-  const riskBuckets = { Low: 0, Moderate: 0, High: 0, Critical: 0 };
-  for (const s of sessList) {
-    const r = s.risk_score;
-    if (r == null) continue;
-    if (r < 30) riskBuckets.Low++;
-    else if (r < 60) riskBuckets.Moderate++;
-    else if (r < 80) riskBuckets.High++;
-    else riskBuckets.Critical++;
-  }
-  const riskTotal = Object.values(riskBuckets).reduce((a, b) => a + b, 0) || 1;
+  const buckets = sessions?.risk_buckets;
   const riskDist = [
-    { name: "Low", value: Math.round((riskBuckets.Low / riskTotal) * 100), color: chart.primary },
-    { name: "Moderate", value: Math.round((riskBuckets.Moderate / riskTotal) * 100), color: "#a3a3a3" },
-    { name: "High", value: Math.round((riskBuckets.High / riskTotal) * 100), color: "#737373" },
-    { name: "Critical", value: Math.round((riskBuckets.Critical / riskTotal) * 100), color: "#525252" },
-  ];
+    { name: "Low", value: buckets?.low ?? 0, color: chart.primary },
+    { name: "Moderate", value: buckets?.moderate ?? 0, color: "#a3a3a3" },
+    { name: "High", value: buckets?.high ?? 0, color: "#737373" },
+    { name: "Critical", value: buckets?.critical ?? 0, color: "#525252" },
+  ].filter((d) => d.value > 0);
 
   const trustDelta = analytics?.summary.avg_trust_delta ?? 0;
   const tip = chartTooltip(chart);
@@ -92,7 +81,7 @@ export default function DashboardPage() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
           label="Trust Health"
-          value={`${Math.round(avgTrust)}%`}
+          value={avgTrust == null ? "not scored" : `${Math.round(avgTrust)}%`}
           delta={
             trustDelta === 0
               ? "No change vs prior period"
@@ -120,7 +109,7 @@ export default function DashboardPage() {
         <StatCard
           label="Total Sessions"
           value={totalSessions.toLocaleString()}
-          delta={`${analytics?.summary.total_sessions ?? 0} in last 7 days`}
+          delta={`${sessions?.shields?.bot ?? 0} bot · ${sessions?.shields?.agent ?? 0} agent · ${sessions?.shields?.deepfake ?? 0} deepfake/voice`}
           icon={Users}
           iconColor="text-foreground"
         />
@@ -194,7 +183,7 @@ export default function DashboardPage() {
                 </Pie>
                 <Tooltip
                   {...tip}
-                  formatter={(v: number) => [`${v}%`, ""]}
+                  formatter={(v: number) => [`${v}`, "sessions"]}
                 />
               </PieChart>
             </ResponsiveContainer>
@@ -208,7 +197,7 @@ export default function DashboardPage() {
                     />
                     {d.name}
                   </span>
-                  <span className="text-foreground font-medium">{d.value}%</span>
+                  <span className="text-foreground font-medium">{d.value}</span>
                 </div>
               ))}
             </div>
@@ -229,24 +218,27 @@ export default function DashboardPage() {
         ) : (
           <div className="divide-y divide-border">
             {(sessions?.sessions ?? []).slice(0, 8).map((sess) => (
-              <div
+              <Link
                 key={sess.id}
+                href={`/sessions/${sess.id}`}
                 className="flex items-center gap-4 px-5 py-3 hover:bg-surface-2 transition-colors"
               >
-                <div className="flex gap-2 shrink-0">
-                  <ScoreRing score={sess.trust_score ?? 75} size={36} strokeWidth={4} type="trust" />
-                  <ScoreRing score={sess.risk_score  ?? 20} size={36} strokeWidth={4} type="risk" />
-                </div>
                 <div className="min-w-0 flex-1">
                   <p className="text-xs font-mono text-foreground truncate">{sess.id}</p>
-                  <p className="text-[11px] text-muted">{sess.user_id ?? "anonymous"}</p>
+                  <p className="text-[11px] text-muted">
+                    {sess.recommendation ?? "not scored"}
+                    {sess.top_reason ? ` · ${sess.top_reason}` : ""}
+                  </p>
                 </div>
+                <span className="text-[11px] text-muted shrink-0">
+                  {sess.trust_score == null ? "not scored" : `trust ${Math.round(sess.trust_score)}`}
+                </span>
                 <Badge variant={statusVariant(sess.status)}>{sess.status}</Badge>
                 <Badge variant="gray" className="hidden sm:inline-flex">{sess.type}</Badge>
                 <span className="text-[11px] text-muted hidden md:block shrink-0">
                   {formatDate(sess.created_at)}
                 </span>
-              </div>
+              </Link>
             ))}
             {(sessions?.sessions ?? []).length === 0 && (
               <div className="px-5 py-8 text-center text-muted text-sm">

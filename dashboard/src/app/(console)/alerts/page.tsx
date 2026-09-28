@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import useSWR from "swr";
+import Link from "next/link";
 import { AlertTriangle, CheckCircle2, Clock } from "lucide-react";
 import { Badge, severityVariant, statusVariant } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -97,7 +98,9 @@ export default function AlertsPage() {
                     <span>Risk: <span className="text-foreground">{Math.round(alert.risk_score)}</span></span>
                   )}
                   {alert.session_id && (
-                    <span>Session: <span className="font-mono text-muted-foreground">{alert.session_id}</span></span>
+                    <Link href={`/sessions/${alert.session_id}`} className="font-mono underline">
+                      {alert.session_id}
+                    </Link>
                   )}
                   {alert.user_id && (
                     <span>User: <span className="text-muted-foreground">{alert.user_id}</span></span>

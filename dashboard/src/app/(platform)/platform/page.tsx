@@ -13,15 +13,18 @@ import {
   ResponsiveContainer,
 } from "recharts";
 import { StatCard } from "@/components/ui/StatCard";
-import { platformOverview, listTenants } from "@/lib/platform";
+import { platformOverview, listTenants, platformML } from "@/lib/platform";
+import { useVisiblePoll } from "@/lib/live";
 import { formatScore } from "@/lib/utils";
 import { chartTooltip, useChartTheme } from "@/lib/chartTheme";
 
 export default function PlatformOverviewPage() {
   const chart = useChartTheme();
   const tip = chartTooltip(chart);
-  const { data: ov, error } = useSWR("hq-overview", platformOverview);
-  const { data: tenants } = useSWR("hq-tenants", listTenants);
+  const refresh = useVisiblePoll(4000);
+  const { data: ov, error } = useSWR("hq-overview", platformOverview, { refreshInterval: refresh });
+  const { data: tenants } = useSWR("hq-tenants", listTenants, { refreshInterval: refresh });
+  const { data: ml } = useSWR("hq-ml", platformML, { refreshInterval: refresh });
 
   return (
     <div className="space-y-6 max-w-6xl">
@@ -44,6 +47,11 @@ export default function PlatformOverviewPage() {
         <StatCard label="Sessions (7d)" value={ov?.sessions_7d ?? "—"} icon={Zap} />
         <StatCard label="Events (7d)" value={ov?.events_7d ?? "—"} icon={Activity} />
         <StatCard label="Open alerts" value={ov?.open_alerts ?? "—"} icon={AlertTriangle} />
+        <StatCard
+          label="ML runtime"
+          value={ml?.ml === "up" ? ml.status : "down"}
+          delta={ml ? `voice ${ml.voice}${ml.provider ? ` · ${ml.provider}` : ""}` : "shared ML service"}
+        />
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">

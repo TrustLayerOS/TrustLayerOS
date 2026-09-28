@@ -62,6 +62,8 @@ export interface TenantSession {
   user_id?: string;
   type: string;
   status: string;
+  recommendation?: string;
+  top_reason?: string;
   trust_score?: number;
   risk_score?: number;
   created_at: string;
@@ -105,6 +107,7 @@ export interface PlatformEvent {
   organization_id: string;
   org_name?: string;
   type: string;
+  summary?: string;
   data: Record<string, unknown>;
   timestamp: string;
 }
@@ -143,12 +146,27 @@ export function listPlatformSessions(orgId?: string) {
   return request<{ sessions: TenantSession[]; count: number }>(`${BASE}/sessions${q}`);
 }
 
-export function listPlatformEvents(params?: { orgId?: string; sessionId?: string }) {
+export function listPlatformEvents(params?: { orgId?: string; sessionId?: string; type?: string }) {
   const q = new URLSearchParams();
   if (params?.orgId) q.set("org_id", params.orgId);
   if (params?.sessionId) q.set("session_id", params.sessionId);
+  if (params?.type) q.set("type", params.type);
   q.set("limit", "80");
   return request<{ events: PlatformEvent[]; count: number }>(`${BASE}/events?${q}`);
+}
+
+export function getPlatformSession(id: string) {
+  return request<TenantSession>(`${BASE}/sessions/${encodeURIComponent(id)}`);
+}
+
+export function platformML() {
+  return request<{
+    ml: string;
+    status: string;
+    provider?: string;
+    voice: string;
+    models: { face: boolean; deepfake: boolean; liveness: boolean; voice: boolean };
+  }>(`${BASE}/ml`);
 }
 
 export function listPlatformUsers() {

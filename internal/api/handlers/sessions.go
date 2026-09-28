@@ -119,7 +119,58 @@ func (h *SessionHandler) ListSessions(c *gin.Context) {
 	if sessions == nil {
 		sessions = []sessionRow{}
 	}
-	c.JSON(http.StatusOK, gin.H{"sessions": sessions, "count": len(sessions)})
+
+	filtered := len(sessions)
+	var active, botN, agentN, deepfakeN, scored, low, moderate, high, critical int
+	_ = h.db.QueryRow(c.Request.Context(), `
+		SELECT COUNT(*) FROM sessions WHERE organization_id = $1`+statusClause(statusFilter),
+		countArgs(orgID, statusFilter)...,
+	).Scan(&filtered)
+	_ = h.db.QueryRow(c.Request.Context(), `
+		SELECT
+			COUNT(*) FILTER (WHERE status = 'active'),
+			COUNT(*) FILTER (WHERE 'bot' = ANY(modules) OR type = 'user_verification'),
+			COUNT(*) FILTER (WHERE 'agent' = ANY(modules) OR type = 'agent'),
+			COUNT(*) FILTER (WHERE 'deepfake' = ANY(modules) OR type IN ('interview', 'verification')),
+			COUNT(*) FILTER (WHERE trust_score IS NOT NULL),
+			COUNT(*) FILTER (WHERE risk_score IS NOT NULL AND risk_score < 30),
+			COUNT(*) FILTER (WHERE risk_score >= 30 AND risk_score < 60),
+			COUNT(*) FILTER (WHERE risk_score >= 60 AND risk_score < 80),
+			COUNT(*) FILTER (WHERE risk_score >= 80)
+		FROM sessions WHERE organization_id = $1`, orgID,
+	).Scan(&active, &botN, &agentN, &deepfakeN, &scored, &low, &moderate, &high, &critical)
+
+	c.JSON(http.StatusOK, gin.H{
+		"sessions": sessions,
+		"count":    filtered,
+		"active":   active,
+		"scored":   scored,
+		"shields": gin.H{
+			"bot":      botN,
+			"agent":    agentN,
+			"deepfake": deepfakeN,
+		},
+		"risk_buckets": gin.H{
+			"low":      low,
+			"moderate": moderate,
+			"high":     high,
+			"critical": critical,
+		},
+	})
+}
+
+func statusClause(status string) string {
+	if status == "" {
+		return ""
+	}
+	return " AND status = $2"
+}
+
+func countArgs(orgID, status string) []any {
+	if status == "" {
+		return []any{orgID}
+	}
+	return []any{orgID, status}
 }
 
 // CreateSession POST /v1/sessions
@@ -170,6 +221,35 @@ func (h *SessionHandler) GetSession(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, sess)
+}
+
+// ListSessionEvents GET /v1/sessions/:id/events
+func (h *SessionHandler) ListSessionEvents(c *gin.Context) {
+	orgID := middleware.GetOrgID(c)
+	sessionID := c.Param("id")
+	sess, err := h.sessionSvc.Get(c.Request.Context(), sessionID)
+	if err != nil || (orgID != "" && sess.OrganizationID != orgID) {
+		c.JSON(http.StatusNotFound, gin.H{"error": "session_not_found"})
+		return
+	}
+	rows, err := h.eventsSvc.GetBySession(c.Request.Context(), sessionID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "events_failed", "message": err.Error()})
+		return
+	}
+	out := make([]events.SignalRow, 0, len(rows))
+	for _, ev := range rows {
+		data := events.PublicData(ev.Data)
+		out = append(out, events.SignalRow{
+			ID:        ev.ID,
+			SessionID: ev.SessionID,
+			Type:      string(ev.Type),
+			Timestamp: ev.Timestamp.UTC().Format("2006-01-02T15:04:05Z07:00"),
+			Summary:   events.Summarize(string(ev.Type), data),
+			Data:      data,
+		})
+	}
+	c.JSON(http.StatusOK, gin.H{"events": out, "count": len(out)})
 }
 
 // IssueLivenessChallenge POST /v1/sessions/:id/liveness/challenge

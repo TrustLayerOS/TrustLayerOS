@@ -173,6 +173,39 @@ func (s *Service) Resolve(ctx context.Context, orgID, alertID, resolvedBy string
 	return err
 }
 
+// RecordDecision opens one alert for a blocked, review, or alert policy decision.
+// A second evaluate of the same session and shield does not add another open row.
+func (s *Service) RecordDecision(ctx context.Context, orgID, sessionID, userID, shield, title string, risk float64, reasons []string, severity string) {
+	if s == nil || orgID == "" || sessionID == "" {
+		return
+	}
+	if reasons == nil {
+		reasons = []string{}
+	}
+	var existing int
+	if err := s.db.QueryRow(ctx, `
+		SELECT COUNT(*) FROM alerts
+		WHERE organization_id = $1 AND session_id = $2 AND type = $3 AND status = 'open'`,
+		orgID, sessionID, shield,
+	).Scan(&existing); err != nil || existing > 0 {
+		return
+	}
+	if err := s.create(ctx, &Alert{
+		ID:             "alert_" + uuid.New().String(),
+		OrganizationID: orgID,
+		SessionID:      sessionID,
+		UserID:         userID,
+		Severity:       severity,
+		Type:           shield,
+		Title:          title,
+		RiskScore:      risk,
+		Signals:        reasons,
+		Status:         "open",
+	}); err != nil {
+		s.logger.Warn("recording policy alert", zap.Error(err))
+	}
+}
+
 func (s *Service) create(ctx context.Context, a *Alert) error {
 	now := time.Now().UTC()
 	a.CreatedAt = now

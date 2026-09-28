@@ -5,7 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 )
@@ -177,6 +179,73 @@ func (c *Client) recordSuccess() {
 	defer c.mu.Unlock()
 	c.failures = 0
 	c.openUntil = time.Time{}
+}
+
+// RuntimeReport is GET /ready on the ML service. ML down is a normal result.
+type RuntimeReport struct {
+	ML       string `json:"ml"`
+	Status   string `json:"status"`
+	Provider string `json:"provider,omitempty"`
+	Voice    string `json:"voice"`
+	Models   struct {
+		Face     bool `json:"face"`
+		Deepfake bool `json:"deepfake"`
+		Liveness bool `json:"liveness"`
+		Voice    bool `json:"voice"`
+	} `json:"models"`
+}
+
+// Ready probes ML /ready with a short timeout and does not trip the scoring circuit.
+func (c *Client) Ready(ctx context.Context) RuntimeReport {
+	out := RuntimeReport{ML: "down", Status: "down", Voice: "degraded"}
+	if c == nil || strings.TrimSpace(c.BaseURL) == "" {
+		return out
+	}
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(c.BaseURL, "/")+"/ready", nil)
+	if err != nil {
+		return out
+	}
+	if c.Token != "" {
+		req.Header.Set("X-TrustLayer-ML-Token", c.Token)
+	}
+	client := &http.Client{Timeout: 2 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return out
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	var parsed struct {
+		Status   string `json:"status"`
+		Provider string `json:"provider"`
+		Models   struct {
+			Face     bool `json:"face"`
+			Deepfake bool `json:"deepfake"`
+			Liveness bool `json:"liveness"`
+			Voice    bool `json:"voice"`
+		} `json:"models"`
+	}
+	if err := json.Unmarshal(body, &parsed); err != nil && resp.StatusCode >= 500 {
+		return out
+	}
+	out.ML = "up"
+	out.Status = parsed.Status
+	if out.Status == "" {
+		out.Status = "degraded"
+	}
+	if resp.StatusCode >= 500 {
+		out.Status = "down"
+	}
+	out.Provider = parsed.Provider
+	out.Models = parsed.Models
+	if parsed.Models.Voice {
+		out.Voice = "loaded"
+	} else {
+		out.Voice = "degraded"
+	}
+	return out
 }
 
 func (c *Client) recordFailure() {

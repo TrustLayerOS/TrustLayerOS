@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -144,6 +145,81 @@ func (s *Service) GetBySession(ctx context.Context, sessionID string) ([]*domain
 	return events, nil
 }
 
+// SignalRow is one org event after raw media is removed.
+type SignalRow struct {
+	ID        string                 `json:"id"`
+	SessionID string                 `json:"session_id"`
+	Type      string                 `json:"type"`
+	Timestamp string                 `json:"timestamp"`
+	Summary   string                 `json:"summary"`
+	Data      map[string]interface{} `json:"data"`
+}
+
+// ListForOrg returns recent events for one organization. typeFilter is comma-separated.
+func (s *Service) ListForOrg(ctx context.Context, orgID, typeFilter string, limit int) ([]SignalRow, error) {
+	if limit <= 0 || limit > 200 {
+		limit = 80
+	}
+	q := `
+		SELECT id, session_id, type, data, timestamp
+		FROM events WHERE org_id = $1`
+	args := []any{orgID}
+	if types := splitTypes(typeFilter); len(types) > 0 {
+		q += ` AND type = ANY($2)`
+		args = append(args, types)
+		q += ` ORDER BY timestamp DESC LIMIT $3`
+		args = append(args, limit)
+	} else {
+		q += ` ORDER BY timestamp DESC LIMIT $2`
+		args = append(args, limit)
+	}
+	rows, err := s.db.Query(ctx, q, args...)
+	if err != nil {
+		return nil, fmt.Errorf("listing signals: %w", err)
+	}
+	defer rows.Close()
+	var out []SignalRow
+	for rows.Next() {
+		var id, sessionID, typ string
+		var raw []byte
+		var stamp time.Time
+		if err := rows.Scan(&id, &sessionID, &typ, &raw, &stamp); err != nil {
+			return nil, err
+		}
+		data := map[string]interface{}{}
+		if len(raw) > 0 {
+			_ = json.Unmarshal(raw, &data)
+		}
+		data = PublicData(data)
+		out = append(out, SignalRow{
+			ID:        id,
+			SessionID: sessionID,
+			Type:      typ,
+			Timestamp: stamp.UTC().Format(time.RFC3339),
+			Summary:   Summarize(typ, data),
+			Data:      data,
+		})
+	}
+	if out == nil {
+		out = []SignalRow{}
+	}
+	return out, rows.Err()
+}
+
+func splitTypes(raw string) []string {
+	if strings.TrimSpace(raw) == "" {
+		return nil
+	}
+	var out []string
+	for _, part := range strings.Split(raw, ",") {
+		part = strings.TrimSpace(part)
+		if part != "" {
+			out = append(out, part)
+		}
+	}
+	return out
+}
+
 func (s *Service) validate(e *domain.Event) error {
 	if e.SessionID == "" {
 		return fmt.Errorf("session_id is required")
@@ -189,16 +265,17 @@ func (s *Service) authorizeAndMinimize(ctx context.Context, event *domain.Event)
 
 	if NeedsBiometricConsent(event.Type) {
 		ok := false
+		userID := ""
 		if s.consent != nil && event.OrgID != "" {
-			userID := s.sessionUser(ctx, event.SessionID)
+			userID = s.sessionUser(ctx, event.SessionID)
 			if userID != "" {
 				granted, _ := s.consent.HasConsent(ctx, event.OrgID, userID, "biometric")
 				ok = granted
 			}
 		}
-		// Client consent flag is only accepted when no consent ledger is configured
-		// (dev / single-tenant). Production deployments should wire compliance.Service.
-		if !ok && s.consent == nil {
+		// Attested consent is accepted when there is no ledger, or when the session
+		// has no subject to attach a stored grant to (dashboard scenes).
+		if !ok && (s.consent == nil || userID == "") {
 			ok = EventConsentAttested(event.Data)
 		}
 		if !ok {

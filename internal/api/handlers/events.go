@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -31,6 +32,18 @@ func NewEventHandler(eventsSvc *events.Service, ml *mlclient.Client) *EventHandl
 func (h *EventHandler) WithChallenges(ch *security.ChallengeIssuer) *EventHandler {
 	h.challenges = ch
 	return h
+}
+
+// ListSignals GET /v1/events. Org signal log without raw media.
+func (h *EventHandler) ListSignals(c *gin.Context) {
+	orgID := middleware.GetOrgID(c)
+	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "80"))
+	rows, err := h.eventsSvc.ListForOrg(c.Request.Context(), orgID, c.Query("type"), limit)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "events_failed", "message": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"events": rows, "count": len(rows)})
 }
 
 // IngestEvent POST /v1/events
