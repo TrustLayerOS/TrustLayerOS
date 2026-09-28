@@ -107,7 +107,15 @@ def clip_score(pipe: MediaPipeline, path: Path) -> tuple[float, str]:
     audio, sr = read_wav(path)
     feats = audio_features(audio, sr)
     out = pipe.score_voice(audio_features=feats, audio_pcm=audio.tolist(), sample_rate=sr)
-    return float(out["clone_probability"]), str(out["implementation"])
+    impl = str(out["implementation"])
+    if impl == "onnx-voice":
+        return float(out["clone_probability"]), impl
+    # Without Wav2Vec2 the product score fails closed, so it cannot measure
+    # misses. The published miss rate stays the raw spectral reading.
+    from detectors.voice import score_voice
+
+    spectral, _, _ = score_voice(feats)
+    return float(spectral), impl
 
 
 def miss_rate(scored: list[tuple[str, float]], threshold: float) -> tuple[float, dict[str, float]]:

@@ -120,13 +120,23 @@ async def health():
     return {"status": "ok", "service": "trustlayer-ml", "probe": "liveness", "environment": ENVIRONMENT}
 
 
+def readiness_payload(status: dict) -> dict:
+    """voice: false is degraded. The process is up; the voice file is not."""
+    voice_ready = bool(status.get("models", {}).get("voice"))
+    return {
+        "service": "trustlayer-ml",
+        "probe": "readiness",
+        **status,
+        "status": "ready" if voice_ready else "degraded",
+    }
+
+
 @app.get("/ready")
 async def ready():
-    """Readiness: models pipeline constructed."""
+    """Readiness: models pipeline constructed. Missing Wav2Vec2 is degraded."""
     try:
         pipe = get_pipeline()
-        status = pipe.status()
-        return {"status": "ready", "service": "trustlayer-ml", "probe": "readiness", **status}
+        return readiness_payload(pipe.status())
     except Exception as exc:  # noqa: BLE001
         return JSONResponse(
             {"status": "not_ready", "service": "trustlayer-ml", "error": str(exc)},

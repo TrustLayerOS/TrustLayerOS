@@ -384,7 +384,7 @@ Models page shows calibration badges, threshold table, and shadow / rollback act
 | Entry | `ml/main.py` (FastAPI / Uvicorn) |
 | Port | `8001` |
 | Media models | Deepfake ViT, MiniFASNet liveness, Wav2Vec2 voice, YuNet face |
-| Download | `python ml/download_models.py` → `ml/models/` (~700 MB, gitignored) |
+| Download | `python ml/download_models.py` → `ml/models/` (~700 MB, gitignored). Exits non-zero if `voice_wav2vec2.onnx` is missing. |
 | Routes | `/health`, `/ready`, `/ml/deepfake`, `/ml/liveness`, `/ml/voice`, `/ml/analyze`, … |
 | Demo | `GET /demo` — **disabled in production** |
 

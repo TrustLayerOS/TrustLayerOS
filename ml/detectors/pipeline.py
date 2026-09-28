@@ -15,7 +15,7 @@ from .media import decode_audio, decode_image_b64, resample_mono, rgb_to_bgr
 from .runtime import provider_label
 from .speaker_onnx import SpeakerONNX
 from .voice import score_voice
-from .voice_onnx import VoiceONNX
+from .voice_onnx import MISSING_CLONE_FLOOR, VoiceONNX
 
 logger = logging.getLogger(__name__)
 
@@ -125,6 +125,9 @@ class MediaPipeline:
             reasons.append("lip_sync_heuristic")
             prob = max(prob, lip * 0.9)
 
+        if has_audio and not getattr(self.voice, "ready", False):
+            # A missing voice file must not leave the combined call looking live.
+            prob = max(prob, MISSING_CLONE_FLOOR)
         if prob < 0.55:
             status = "likely_real"
         elif prob < 0.80:
@@ -254,6 +257,11 @@ class MediaPipeline:
             clone, live = clone_f, live_f
             conf = 0.55 if audio_features else 0.4
             reasons_m = list(reasons_m) + ["voice_model_missing"]
+            if not getattr(self.voice, "ready", False):
+                # Spectral cues can stay in the reasons. The published score
+                # cannot look like a live voice when Wav2Vec2 did not load.
+                clone = max(float(clone), MISSING_CLONE_FLOOR)
+                live = min(float(live), round(1.0 - MISSING_CLONE_FLOOR, 4))
         reasons = _unique(list(reasons_f) + list(reasons_m) + phone_reasons)
         model_ran = self.voice.ready and audio is not None and "voice_onnx_fallback" not in reasons and "voice_model_missing" not in reasons
         speaker_embedding = None

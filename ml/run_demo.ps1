@@ -18,6 +18,9 @@ $py = Join-Path $Root ".venv\Scripts\python.exe"
 & $py -m pip install --upgrade pip
 & $py -m pip install -r requirements.txt
 & $py download_models.py
+if ($LASTEXITCODE -ne 0) {
+    Write-Error "download_models.py failed. voice_wav2vec2.onnx is required before the demo starts."
+}
 
 Write-Host ""
 Write-Host "Starting ML service on http://127.0.0.1:8001/demo"

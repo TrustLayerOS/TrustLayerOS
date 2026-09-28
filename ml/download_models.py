@@ -13,7 +13,9 @@ from pathlib import Path
 
 MODELS_DIR = Path(__file__).resolve().parent / "models"
 
-# Each entry: dest filename, list of URLs to try, optional expected min size.
+# Each entry: dest filename, list of URLs to try, expected min size.
+# Voice is required on every external path (demo, deploy). A missing
+# voice_wav2vec2.onnx must fail this script, not fall back quietly.
 DOWNLOADS: list[tuple[str, list[str], int]] = [
     (
         "face_yunet.onnx",
@@ -53,6 +55,25 @@ DOWNLOADS: list[tuple[str, list[str], int]] = [
         300_000_000,
     ),
 ]
+
+# Files a laptop demo or deploy is allowed to claim. Min sizes match the
+# loaders. speaker_ecapa.onnx and face_embed.onnx stay optional.
+REQUIRED_MODELS: dict[str, int] = {
+    "face_yunet.onnx": 50_000,
+    "minifasnet_v2.onnx": 200_000,
+    "deepfake_vit.onnx": 300_000_000,
+    "voice_wav2vec2.onnx": 300_000_000,
+}
+
+
+def required_missing(models_dir: Path, required: dict[str, int] | None = None) -> list[str]:
+    """Required files that are absent or smaller than the loader will accept."""
+    missing: list[str] = []
+    for name, min_size in (REQUIRED_MODELS if required is None else required).items():
+        dest = models_dir / name
+        if not dest.is_file() or dest.stat().st_size < min_size:
+            missing.append(name)
+    return missing
 
 
 class _Progress:
@@ -145,18 +166,23 @@ def main() -> int:
         else:
             print(f"[optional] {name} absent; {hint}")
     print()
-    if failed:
-        print("Missing (demo will fall back to forensics for these):")
-        for name in failed:
-            print(f"  - {name}")
-        # Face + MiniFAS + ViT are enough for a visual demo. Voice is optional.
-        required = {"face_yunet.onnx", "minifasnet_v2.onnx", "deepfake_vit.onnx"}
-        if required & set(failed):
-            print("Required vision models failed. Re-run this script.")
-            return 1
-        return 0
+    for name in failed:
+        if name in REQUIRED_MODELS:
+            print(f"[missing] {name}")
+        else:
+            print(f"[warn] {name} failed; not required for an external path")
 
-    print("All models ready.")
+    missing = required_missing(MODELS_DIR)
+    if missing:
+        print("Required models are missing:")
+        for name in missing:
+            print(f"  - {name}")
+        if "voice_wav2vec2.onnx" in missing:
+            print("voice_wav2vec2.onnx is required. Spectral rules are not a voice model.")
+        print("Re-run this script.")
+        return 1
+
+    print("All required models ready.")
     return 0
 
 

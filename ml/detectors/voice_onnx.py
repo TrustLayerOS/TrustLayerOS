@@ -10,6 +10,11 @@ from .media import resample_mono
 from .runtime import load_session, model_path
 
 
+# classifyDeepfake treats probabilities under 0.2 as likely_real, and live
+# spectral speech starts near 0.08. A missing Wav2Vec2 file stays at this floor.
+MISSING_CLONE_FLOOR = 0.55
+
+
 class VoiceONNX:
     def __init__(self) -> None:
         self.session = None
@@ -28,7 +33,8 @@ class VoiceONNX:
         Labels: 0 real, 1 fake.
         """
         if not self.ready:
-            return 0.0, 0.5, ["voice_model_missing"]
+            # 0.0 would read as a live voice. The file is missing.
+            return MISSING_CLONE_FLOOR, 0.35, ["voice_model_missing"]
         if audio is None or audio.size < 1600:
             return 0.15, 0.45, ["audio_too_short"]
 

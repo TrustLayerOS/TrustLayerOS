@@ -1,4 +1,10 @@
 """
+Development fallback when voice_wav2vec2.onnx is absent.
+
+These spectral cues are not the voice model. download_models.py fails if
+that file is missing, and MediaPipeline does not publish a likely-real
+clone score from this path.
+
 Voice authenticity: clone vs live using classic spectral cues.
 
 Features expected from the SDK (see extractAudioFeatures):

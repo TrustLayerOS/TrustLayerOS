@@ -217,13 +217,14 @@
 
     async function health() {
       try {
-        const r = await fetch("/health");
+        const r = await fetch("/ready");
         const j = await r.json();
         const m = j.models || {};
-        hw.textContent = `Device: ${j.provider || "cpu"} · face=${m.face_backend || m.face} · deepfake=${m.deepfake} · liveness=${m.liveness} · voice=${m.voice}`;
+        const voice = m.voice === false || j.status === "degraded" ? "degraded" : m.voice;
+        hw.textContent = `Device: ${j.provider || "cpu"} · face=${m.face_backend || m.face} · deepfake=${m.deepfake} · liveness=${m.liveness} · voice=${voice}`;
         log("Models: " + JSON.stringify(m));
       } catch (e) {
-        hw.textContent = "ML service not reachable at /health";
+        hw.textContent = "ML service not reachable at /ready";
         log(String(e));
       }
     }
@@ -529,11 +530,20 @@
       log("liveness " + JSON.stringify(j));
     }
     function paintVoice(j) {
-      const live = j.liveness_probability != null ? j.liveness_probability : 1 - (j.clone_probability || 0);
+      const reasons = j.reasons || [];
       const el = document.getElementById("vcVal");
+      const missing = reasons.includes("voice_model_missing") || j.implementation === "heuristic-spectral";
+      if (missing) {
+        el.textContent = "model missing";
+        el.className = "val warn";
+        document.getElementById("vcWhy").textContent = "Wav2Vec2 did not run · " + reasons.join(" · ");
+        log("voice " + JSON.stringify(j));
+        return;
+      }
+      const live = j.liveness_probability != null ? j.liveness_probability : 1 - (j.clone_probability || 0);
       el.textContent = pct(live) + "  live";
       el.className = "val " + (live >= 0.7 ? "good" : live >= 0.45 ? "warn" : "bad");
-      document.getElementById("vcWhy").textContent = "Clone risk " + pct(j.clone_probability) + " · " + (j.reasons || []).join(" · ");
+      document.getElementById("vcWhy").textContent = "Clone risk " + pct(j.clone_probability) + " · " + reasons.join(" · ");
       log("voice " + JSON.stringify(j));
     }
 
