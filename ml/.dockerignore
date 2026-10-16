@@ -1,0 +1,9 @@
+models
+__pycache__
+*.pyc
+.venv
+venv
+.eval_cache
+tests/__pycache__
+*.onnx
+.git

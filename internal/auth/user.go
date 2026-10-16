@@ -378,28 +378,48 @@ func (s *UserService) EnsureDemoUser(ctx context.Context, orgID, orgName, email,
 		}
 	case err != nil:
 		return err
+	default:
+		// Keep the well-known demo password in sync for local compose demos.
+		_, err = tx.Exec(ctx, `
+			UPDATE users SET password_hash = $1, email_verified = TRUE, updated_at = $2
+			WHERE id = $3`, hash, now, userID)
+		if err != nil {
+			return err
+		}
 	}
 
-	_, err = tx.Exec(ctx, `
-		INSERT INTO org_members (id, organization_id, user_id, role, joined_at)
-		SELECT $1, $2, $3, $4, $5
-		WHERE NOT EXISTS (
-			SELECT 1 FROM org_members WHERE organization_id = $2 AND user_id = $3
-		)`,
-		newID("mem"), orgID, userID, RoleAdmin, now,
-	)
-	if err != nil {
+	var memberExists bool
+	if err := tx.QueryRow(ctx, `
+		SELECT EXISTS(
+			SELECT 1 FROM org_members WHERE organization_id = $1 AND user_id = $2
+		)`, orgID, userID).Scan(&memberExists); err != nil {
 		return err
 	}
+	if !memberExists {
+		_, err = tx.Exec(ctx, `
+			INSERT INTO org_members (id, organization_id, user_id, role, joined_at)
+			VALUES ($1, $2, $3, $4, $5)`,
+			newID("mem"), orgID, userID, RoleAdmin, now,
+		)
+		if err != nil {
+			return err
+		}
+	}
 
-	_, err = tx.Exec(ctx, `
-		INSERT INTO projects (id, organization_id, name, created_at)
-		SELECT $1, $2, $3, $4
-		WHERE NOT EXISTS (SELECT 1 FROM projects WHERE organization_id = $2)`,
-		newID("proj"), orgID, "Demo Project", now,
-	)
-	if err != nil {
+	var projectExists bool
+	if err := tx.QueryRow(ctx, `
+		SELECT EXISTS(SELECT 1 FROM projects WHERE organization_id = $1)`, orgID).Scan(&projectExists); err != nil {
 		return err
+	}
+	if !projectExists {
+		_, err = tx.Exec(ctx, `
+			INSERT INTO projects (id, organization_id, name, created_at)
+			VALUES ($1, $2, $3, $4)`,
+			newID("proj"), orgID, "Demo Project", now,
+		)
+		if err != nil {
+			return err
+		}
 	}
 
 	return tx.Commit(ctx)

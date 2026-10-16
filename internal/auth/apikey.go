@@ -168,12 +168,20 @@ func (s *APIKeyService) EnsureDemoKeys(ctx context.Context, orgID, publicKey, se
 		if err != nil {
 			return err
 		}
+		var exists bool
+		if err := s.db.QueryRow(ctx, `
+			SELECT EXISTS(
+				SELECT 1 FROM api_keys
+				WHERE key_prefix = $1 AND key_type = $2 AND revoked_at IS NULL
+			)`, prefix, p.kt).Scan(&exists); err != nil {
+			return err
+		}
+		if exists {
+			continue
+		}
 		_, err = s.db.Exec(ctx, `
 			INSERT INTO api_keys (organization_id, name, key_hash, key_prefix, key_type, created_at)
-			SELECT $1, $2, $3, $4, $5, $6
-			WHERE NOT EXISTS (
-				SELECT 1 FROM api_keys WHERE key_prefix = $4 AND key_type = $5 AND revoked_at IS NULL
-			)`,
+			VALUES ($1, $2, $3, $4, $5, $6)`,
 			orgID, p.name, string(hash), prefix, p.kt, now,
 		)
 		if err != nil {

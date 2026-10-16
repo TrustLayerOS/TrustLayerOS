@@ -7,16 +7,25 @@ import { getAuthHeader } from "@/lib/auth";
 
 const BASE = "/api/v1";
 
+function eventNonce(): string {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
+    return crypto.randomUUID();
+  }
+  return `tl-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
 async function request<T>(
   path: string,
   options: RequestInit = {}
 ): Promise<T> {
   const auth = getAuthHeader();
+  const needsNonce = path.includes("/events");
   const res = await fetch(path, {
     ...options,
     headers: {
       "Content-Type": "application/json",
       ...(auth ? { Authorization: auth } : {}),
+      ...(needsNonce ? { "X-TrustLayer-Nonce": eventNonce() } : {}),
       ...options.headers,
     },
   });
