@@ -43,7 +43,7 @@ export default function AuditPage() {
 
       <div className="card overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="data-table">
             <thead>
               <tr className="border-b border-border">
                 {["Timestamp", "Actor", "Action", "Resource", "IP"].map((h) => (

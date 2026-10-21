@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import useSWR from "swr";
 import { Zap, RefreshCw } from "lucide-react";
 import { ScoreRing } from "@/components/ui/ScoreRing";
@@ -13,6 +14,7 @@ import { listSessions } from "@/lib/api";
 const STATUS_FILTERS = ["", "active", "completed", "created", "expired"] as const;
 
 export default function SessionsPage() {
+  const router = useRouter();
   const [statusFilter, setStatusFilter] = useState("");
   const [page, setPage] = useState(0);
   const PAGE_SIZE = 25;
@@ -45,11 +47,7 @@ export default function SessionsPage() {
           <button
             key={s || "all"}
             onClick={() => { setStatusFilter(s); setPage(0); }}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-              statusFilter === s
-                ? "bg-brand-500 text-foreground"
-                : "bg-surface-2 text-muted-foreground hover:text-foreground"
-            }`}
+            className={`chip ${statusFilter === s ? "chip-on" : ""}`}
           >
             {s || "All"}
           </button>
@@ -59,11 +57,11 @@ export default function SessionsPage() {
       {/* Table */}
       <div className="card overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="data-table">
             <thead>
               <tr className="border-b border-border text-left">
-                {["Session ID", "User", "Type", "Status", "Decision", "Top reason", "Trust", "Risk", "Created"].map((h) => (
-                  <th key={h} className="px-4 py-3 text-xs font-medium text-muted uppercase tracking-wider">
+                {["Session", "User", "Type", "Status", "Decision", "Top reason", "Trust", "Risk", "Created"].map((h) => (
+                  <th key={h} className={h === "User" ? "hidden xl:table-cell" : undefined}>
                     {h}
                   </th>
                 ))}
@@ -86,7 +84,7 @@ export default function SessionsPage() {
                     <EmptyState
                       icon={Zap}
                       title="No sessions found"
-                      description="Sessions appear here when applications integrate the TrustLayer SDK."
+                      description="Sessions show up here after an app calls the TrustLayer API with your key."
                     />
                   </td>
                 </tr>
@@ -94,14 +92,15 @@ export default function SessionsPage() {
                 (data?.sessions ?? []).map((s) => (
                   <tr
                     key={s.id}
-                    className="hover:bg-surface-2 transition-colors cursor-pointer"
+                    className="cursor-pointer"
+                    onClick={() => router.push(`/sessions/${encodeURIComponent(s.id)}`)}
                   >
-                    <td className="px-4 py-3 font-mono text-xs text-foreground">
-                      <Link href={`/sessions/${encodeURIComponent(s.id)}`} className="hover:underline">
+                    <td className="font-mono text-xs text-foreground">
+                      <Link href={`/sessions/${encodeURIComponent(s.id)}`} className="block max-w-[180px] truncate hover:underline" title={s.id}>
                         {s.id}
                       </Link>
                     </td>
-                    <td className="px-4 py-3 text-xs text-muted-foreground">{s.user_id ?? "—"}</td>
+                    <td className="hidden text-xs text-muted-foreground xl:table-cell">{s.user_id ?? "—"}</td>
                     <td className="px-4 py-3">
                       <Badge variant="gray">{s.type}</Badge>
                     </td>

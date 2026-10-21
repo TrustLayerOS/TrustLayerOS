@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Bell, LogOut, Menu, Search, X } from "lucide-react";
+import { Bell, LogOut, Menu, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth/AuthProvider";
@@ -26,6 +26,8 @@ export function TopBar() {
     .charAt(0)
     .toUpperCase();
 
+  const place = pageLabel(pathname, isHQ);
+
   return (
     <header className="relative h-14 shrink-0 flex items-center justify-between gap-4 px-4 sm:px-6 border-b border-border bg-[var(--topbar)]">
       <div className="flex min-w-0 items-center gap-3 text-sm text-muted">
@@ -45,11 +47,10 @@ export function TopBar() {
             {isHQ ? "TrustLayer HQ" : "TrustLayer"}
           </span>
         </div>
-        <div className="hidden md:flex items-center gap-2 min-w-0">
-          <Search className="h-4 w-4 shrink-0" />
-          <span className="truncate">
-            {isHQ ? "Platform HQ · all tenants" : "Trust Operations Center"}
-          </span>
+        <div className="hidden md:flex items-center gap-2 min-w-0 text-sm">
+          <span className="text-muted">{isHQ ? "Platform HQ" : "Console"}</span>
+          <span className="text-muted">/</span>
+          <span className="truncate font-medium text-foreground">{place}</span>
         </div>
       </div>
 
@@ -131,4 +132,19 @@ export function TopBar() {
       )}
     </header>
   );
+}
+
+function pageLabel(pathname: string, isHQ: boolean): string {
+  if (!isHQ) {
+    const hit = consoleNav
+      .flatMap((group) => group.items)
+      .find((item) =>
+        item.href === "/dashboard" ? pathname === "/dashboard" : pathname.startsWith(item.href)
+      );
+    return hit?.label ?? "Overview";
+  }
+  const hit = platformNav.find((item) =>
+    item.href === "/platform" ? pathname === "/platform" : pathname.startsWith(item.href)
+  );
+  return hit?.label ?? "Overview";
 }

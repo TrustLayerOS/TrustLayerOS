@@ -10,6 +10,7 @@ import {
   ScrollText,
   ArrowLeft,
   Zap,
+  Shield,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -30,9 +31,14 @@ export function PlatformSidebar() {
   return (
     <aside className="hidden md:flex w-[240px] shrink-0 flex-col h-full border-r border-border bg-[var(--sidebar)]">
       <div className="px-4 py-5 border-b border-border">
-        <Link href="/platform" className="block">
-          <span className="block text-sm font-semibold text-foreground">TrustLayer HQ</span>
-          <span className="block text-[11px] text-muted">All tenants · operator only</span>
+        <Link href="/platform" className="flex items-center gap-2.5 min-w-0">
+          <div className="flex h-7 w-7 items-center justify-center rounded-md bg-accent text-accent-foreground">
+            <Shield className="h-3.5 w-3.5" />
+          </div>
+          <div className="min-w-0">
+            <span className="block text-sm font-semibold tracking-tight text-foreground">TrustLayer HQ</span>
+            <span className="block truncate text-[11px] text-muted">All tenants</span>
+          </div>
         </Link>
       </div>
       <nav className="flex-1 overflow-y-auto px-2 py-4">

@@ -72,7 +72,7 @@ export default function PlatformTenantDetailPage() {
 
       <div className="card p-5">
         <h2 className="text-sm font-medium text-foreground mb-3">Recent sessions</h2>
-        <table className="w-full text-sm">
+        <table className="data-table">
           <thead>
             <tr className="text-left text-xs text-muted border-b border-border">
               <th className="py-2 font-medium">Session</th>

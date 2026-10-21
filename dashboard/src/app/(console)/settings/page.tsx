@@ -94,7 +94,7 @@ export default function SettingsPage() {
               value={apiKey}
               onChange={(e) => saveKey(e.target.value)}
               placeholder="tl_secret_..."
-              className="w-full bg-surface-2 border border-border rounded-lg px-3 py-2 pr-8 text-sm text-foreground placeholder:text-muted focus:outline-none focus:border-brand-500"
+              className="input w-full pr-8"
             />
             <button
               onClick={() => setShowKey(!showKey)}
@@ -136,7 +136,7 @@ export default function SettingsPage() {
             value={newKeyName}
             onChange={(e) => setNewKeyName(e.target.value)}
             placeholder="Key name (e.g. Production)"
-            className="flex-1 bg-surface-2 border border-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-muted focus:outline-none focus:border-brand-500"
+            className="input flex-1"
           />
           <button
             onClick={generateKeys}

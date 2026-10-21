@@ -3,7 +3,9 @@
 import { useState } from "react";
 import useSWR from "swr";
 import Link from "next/link";
+import { Activity } from "lucide-react";
 import { listPlatformEvents } from "@/lib/platform";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { useVisiblePoll } from "@/lib/live";
 import { TenantFilter } from "@/components/platform/TenantFilter";
 import { formatDate } from "@/lib/utils";
@@ -12,7 +14,7 @@ export default function PlatformEventsPage() {
   const [orgId, setOrgId] = useState("");
   const [type, setType] = useState("");
   const refresh = useVisiblePoll(4000);
-  const { data, error } = useSWR(["hq-events", orgId, type], () =>
+  const { data, error, isLoading } = useSWR(["hq-events", orgId, type], () =>
     listPlatformEvents({ orgId: orgId || undefined, type: type || undefined }),
     { refreshInterval: refresh }
   );
@@ -38,7 +40,7 @@ export default function PlatformEventsPage() {
             key={label}
             type="button"
             onClick={() => setType(id)}
-            className={`text-xs px-3 py-1.5 rounded-md border ${type === id ? "border-foreground" : "border-border text-muted"}`}
+            className={`chip ${type === id ? "chip-on" : ""}`}
           >
             {label}
           </button>
@@ -46,7 +48,7 @@ export default function PlatformEventsPage() {
       </div>
       {error && <p className="text-sm text-red-400">{error instanceof Error ? error.message : "Failed"}</p>}
       <div className="card overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="data-table">
           <thead>
             <tr className="text-left text-xs text-muted border-b border-border">
               <th className="p-3 font-medium">When</th>
@@ -57,6 +59,15 @@ export default function PlatformEventsPage() {
             </tr>
           </thead>
           <tbody>
+            {isLoading && !data
+              ? Array.from({ length: 6 }).map((_, i) => (
+                  <tr key={i}>
+                    {Array.from({ length: 5 }).map((_, j) => (
+                      <td key={j}><div className="h-3 w-24 animate-pulse rounded bg-surface-2" /></td>
+                    ))}
+                  </tr>
+                ))
+              : null}
             {(data?.events ?? []).map((e) => (
               <tr key={e.id} className="border-b border-border/60">
                 <td className="p-3 text-xs text-muted whitespace-nowrap">{formatDate(e.timestamp)}</td>
@@ -66,7 +77,7 @@ export default function PlatformEventsPage() {
                 </td>
                 <td className="p-3 font-mono text-xs">{e.type}</td>
                 <td className="p-3 font-mono text-xs">
-                  <Link href={`/platform/sessions/${e.session_id}`} className="underline">
+                  <Link href={`/platform/sessions/${e.session_id}`} className="block max-w-[160px] truncate underline" title={e.session_id}>
                     {e.session_id}
                   </Link>
                 </td>
@@ -75,6 +86,13 @@ export default function PlatformEventsPage() {
             ))}
           </tbody>
         </table>
+        {!isLoading && (data?.events ?? []).length === 0 && (
+          <EmptyState
+            icon={Activity}
+            title="No events"
+            description="Signals appear here after a tenant session posts events to the API."
+          />
+        )}
       </div>
     </div>
   );

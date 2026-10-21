@@ -48,39 +48,45 @@ export default function SessionDetailPage() {
           <Link href="/sessions" className="text-xs text-muted hover:text-foreground inline-flex items-center gap-1 mb-2">
             <ArrowLeft className="w-3 h-3" /> Sessions
           </Link>
-          <h1 className="text-xl font-semibold text-foreground font-mono">{id}</h1>
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <button type="button" className="text-xs px-3 py-1.5 rounded-md border border-border" onClick={() => label("confirmed")}>
-              Confirm decision
-            </button>
-            <button type="button" className="text-xs px-3 py-1.5 rounded-md border border-border" onClick={() => label("false_positive")}>
-              False positive
-            </button>
-            {reviewNote && <span className="text-xs text-muted">{reviewNote}</span>}
-            <button
-              type="button"
-              className="text-xs px-3 py-1.5 rounded-md border border-border"
-              onClick={() => downloadReport(id, session, ev, timeline?.events ?? [])}
-            >
-              Download case report
-            </button>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="page-title">
+              {ev ? decisionTitle(ev.recommendation) : "Session"}
+            </h1>
+            {ev && (
+              <Badge variant={recommendationVariant(ev.recommendation)}>
+                {ev.recommendation}
+              </Badge>
+            )}
           </div>
-          <p className="text-sm text-muted mt-0.5">
+          <p className="page-subtitle font-mono truncate" title={id}>{id}</p>
+          <p className="text-sm text-muted mt-1">
             {session ? (
               <>
                 {session.type} · {session.status}
                 {session.created_at ? ` · ${formatDate(session.created_at)}` : null}
+                {ev ? ` · ${humanPct}% human` : null}
               </>
             ) : (
               "Human presence check"
             )}
           </p>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <button type="button" className="btn-secondary text-xs" onClick={() => label("confirmed")}>
+              Confirm decision
+            </button>
+            <button type="button" className="btn-secondary text-xs" onClick={() => label("false_positive")}>
+              False positive
+            </button>
+            <button
+              type="button"
+              className="btn-ghost text-xs"
+              onClick={() => downloadReport(id, session, ev, timeline?.events ?? [])}
+            >
+              Download case report
+            </button>
+            {reviewNote && <span className="text-xs text-muted">{reviewNote}</span>}
+          </div>
         </div>
-        {ev && (
-          <Badge variant={recommendationVariant(ev.recommendation)}>
-            {ev.recommendation}
-          </Badge>
-        )}
       </div>
 
       {error && (
@@ -90,7 +96,11 @@ export default function SessionDetailPage() {
       )}
 
       {isLoading && !ev ? (
-        <div className="card h-48 animate-pulse" />
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          {Array.from({ length: 3 }).map((_, i) => (
+            <div key={i} className="card h-28 animate-pulse" />
+          ))}
+        </div>
       ) : ev ? (
         <>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -137,15 +147,22 @@ export default function SessionDetailPage() {
               <h2 className="text-sm font-medium text-foreground">Reasons</h2>
             </div>
             {(ev.reasons ?? []).length === 0 ? (
-              <p className="text-xs text-muted">No module reasons yet. Send liveness / frame events from the SDK.</p>
+              <p className="text-xs text-muted">No findings yet. They appear after the API evaluates this session.</p>
             ) : (
-              <ul className="flex flex-wrap gap-1.5">
-                {(ev.reasons ?? []).map((r) => (
-                  <li key={r}>
-                    <Badge variant="gray">{r}</Badge>
-                  </li>
-                ))}
-              </ul>
+              <>
+                <ul className="space-y-1">
+                  {plainReasons(ev.reasons ?? []).map((line) => (
+                    <li key={line} className="text-sm text-foreground">{line}</li>
+                  ))}
+                </ul>
+                <ul className="mt-3 flex flex-wrap gap-1.5">
+                  {(ev.reasons ?? []).map((r) => (
+                    <li key={r}>
+                      <Badge variant="gray">{r}</Badge>
+                    </li>
+                  ))}
+                </ul>
+              </>
             )}
           </div>
 
@@ -192,6 +209,55 @@ export default function SessionDetailPage() {
       ) : null}
     </div>
   );
+}
+
+const REASON_COPY: Record<string, string> = {
+  agent_swarm: "Several agents hit the same flow in a short window.",
+  agent_page_action: "The page was used without a person moving.",
+  no_interaction_signals: "No mouse or typing came from a person.",
+  scripted_login: "The login looked scripted.",
+  insufficient_signals: "There were not enough events to be sure.",
+  low_signal_volume: "Only a few events were recorded.",
+  no_face_verification: "The face was not verified.",
+  heuristic_media_estimate: "The media score used a fallback estimate.",
+  calibrated_tabular_v0: "Behavior was scored by the calibrated model.",
+  automation_environment: "The browser looked automated.",
+  automation_framework_detected: "An automation framework was present.",
+  straight_line_path: "The pointer moved in a straight line.",
+};
+
+function decisionTitle(recommendation: string): string {
+  switch (recommendation) {
+    case "block":
+      return "Blocked";
+    case "review":
+      return "Needs review";
+    case "verify":
+      return "Needs a closer look";
+    case "restrict":
+      return "Restricted";
+    case "allow":
+      return "Allowed";
+    case "monitor":
+      return "Monitoring";
+    default:
+      return "Session";
+  }
+}
+
+function plainReasons(reasons: string[]): string[] {
+  const lines: string[] = [];
+  for (const reason of reasons) {
+    const known = REASON_COPY[reason];
+    const violation = reason.startsWith("permission_violation")
+      ? "A permission was exceeded."
+      : known;
+    if (violation && !lines.includes(violation)) lines.push(violation);
+  }
+  if (lines.length === 0 && reasons.length > 0) {
+    lines.push("The check raised a finding. The codes are below.");
+  }
+  return lines;
 }
 
 const DEFAULT_MODULES = ["interview", "deepfake", "bot"];

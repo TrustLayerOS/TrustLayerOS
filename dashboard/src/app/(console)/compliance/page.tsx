@@ -169,7 +169,7 @@ export default function CompliancePage() {
                 type="number"
                 value={retForm[key]}
                 onChange={(e) => setRetForm({ ...retForm, [key]: Number(e.target.value) })}
-                className="w-full bg-surface-2 border border-border rounded-lg px-3 py-2 text-sm text-foreground focus:outline-none focus:border-brand-500"
+                className="input"
               />
             </div>
           ))}
@@ -208,7 +208,7 @@ export default function CompliancePage() {
               value={consentUserId}
               onChange={(e) => setConsentUserId(e.target.value)}
               placeholder="user_123"
-              className="w-full bg-surface-2 border border-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-muted focus:outline-none focus:border-brand-500"
+              className="input"
             />
           </div>
           <div>
@@ -216,7 +216,7 @@ export default function CompliancePage() {
             <select
               value={consentType}
               onChange={(e) => setConsentType(e.target.value)}
-              className="w-full bg-surface-2 border border-border rounded-lg px-3 py-2 text-sm text-foreground focus:outline-none focus:border-brand-500"
+              className="input"
             >
               <option value="signal_collection">Signal collection</option>
               <option value="data_processing">Data processing</option>
@@ -246,7 +246,7 @@ export default function CompliancePage() {
           )}
           {consents.length > 0 && (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="data-table">
                 <thead>
                   <tr className="text-left text-xs text-muted border-b border-border">
                     <th className="py-2 pr-3 font-medium">User</th>
@@ -295,7 +295,7 @@ export default function CompliancePage() {
             value={exportUserId}
             onChange={(e) => setExportUserId(e.target.value)}
             placeholder="user_id to export"
-            className="flex-1 bg-surface-2 border border-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-muted focus:outline-none focus:border-brand-500"
+            className="input flex-1"
           />
           <button
             onClick={onExportUser}
@@ -321,7 +321,7 @@ export default function CompliancePage() {
             value={deleteUserId}
             onChange={(e) => setDeleteUserId(e.target.value)}
             placeholder="user_id to delete"
-            className="flex-1 bg-surface-2 border border-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-muted focus:outline-none focus:border-red-500"
+            className="input flex-1"
           />
           <button
             onClick={onDeleteUser}

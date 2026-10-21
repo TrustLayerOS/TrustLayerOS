@@ -50,8 +50,6 @@ export function statusVariant(status: string): Variant {
       return "blue";
     case "production":
       return "green";
-    case "active":
-      return "green";
     case "research":
       return "yellow";
     case "heuristic":
@@ -79,6 +77,8 @@ export function recommendationVariant(rec: string): Variant {
       return "yellow";
     case "block":
       return "red";
+    case "restrict":
+      return "yellow";
     default:
       return "gray";
   }

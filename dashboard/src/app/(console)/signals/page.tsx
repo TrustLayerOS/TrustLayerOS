@@ -29,19 +29,16 @@ export default function SignalsPage() {
       <div>
         <h1 className="text-xl font-semibold text-foreground">Signals</h1>
         <p className="text-sm text-muted mt-0.5">
-          Trust events for this organization. HTTP request logs stay on HTTP logs. Audit stays on Audit logs.
-          Raw audio and images are not stored here.
+          Trust events posted by your applications. Audio and images are not stored.
         </p>
       </div>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-1.5">
         {FILTERS.map((f) => (
           <button
             key={f.label}
             type="button"
             onClick={() => setType(f.id)}
-            className={`text-xs px-3 py-1.5 rounded-md border ${
-              type === f.id ? "border-foreground text-foreground" : "border-border text-muted"
-            }`}
+            className={`chip ${type === f.id ? "chip-on" : ""}`}
           >
             {f.label}
           </button>
@@ -51,7 +48,27 @@ export default function SignalsPage() {
         <p className="text-sm text-red-400">{error instanceof Error ? error.message : "Failed to load signals"}</p>
       )}
       {isLoading && !data ? (
-        <div className="card h-40 animate-pulse" />
+        <div className="card overflow-hidden">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>When</th>
+                <th>Session</th>
+                <th>Type</th>
+                <th>Summary</th>
+              </tr>
+            </thead>
+            <tbody>
+              {Array.from({ length: 6 }).map((_, i) => (
+                <tr key={i}>
+                  {Array.from({ length: 4 }).map((_, j) => (
+                    <td key={j}><div className="h-3 w-24 animate-pulse rounded bg-surface-2" /></td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       ) : (data?.events ?? []).length === 0 ? (
         <div className="card">
           <EmptyState
@@ -62,7 +79,7 @@ export default function SignalsPage() {
         </div>
       ) : (
         <div className="card overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="data-table">
             <thead>
               <tr className="text-left text-xs text-muted border-b border-border">
                 <th className="p-3 font-medium">When</th>
@@ -76,7 +93,7 @@ export default function SignalsPage() {
                 <tr key={ev.id} className="border-b border-border/60">
                   <td className="p-3 text-xs text-muted whitespace-nowrap">{formatDate(ev.timestamp)}</td>
                   <td className="p-3">
-                    <Link href={`/sessions/${ev.session_id}`} className="font-mono text-xs underline">
+                    <Link href={`/sessions/${ev.session_id}`} className="block max-w-[180px] truncate font-mono text-xs underline" title={ev.session_id}>
                       {ev.session_id}
                     </Link>
                   </td>

@@ -151,7 +151,7 @@ export default function ScenesPage() {
               </div>
               <button
                 type="button"
-                className="text-xs px-3 py-1.5 rounded-md border border-border"
+                className="btn-secondary text-xs"
                 disabled={busy !== null}
                 onClick={() => run(scene)}
               >

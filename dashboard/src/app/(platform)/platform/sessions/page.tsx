@@ -6,7 +6,9 @@ import Link from "next/link";
 import { listPlatformSessions } from "@/lib/platform";
 import { useVisiblePoll } from "@/lib/live";
 import { TenantFilter } from "@/components/platform/TenantFilter";
+import { Zap } from "lucide-react";
 import { Badge, statusVariant } from "@/components/ui/Badge";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { formatDate, formatScore } from "@/lib/utils";
 
 export default function PlatformSessionsPage() {
@@ -31,7 +33,7 @@ export default function PlatformSessionsPage() {
       )}
       {isLoading && <div className="card h-40 animate-pulse" />}
       <div className="card overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="data-table">
           <thead>
             <tr className="text-left text-xs text-muted border-b border-border">
               <th className="p-3 font-medium">Session</th>
@@ -47,7 +49,7 @@ export default function PlatformSessionsPage() {
             {(data?.sessions ?? []).map((s) => (
               <tr key={s.id} className="border-b border-border/60">
                 <td className="p-3 font-mono text-xs">
-                  <Link href={`/platform/sessions/${s.id}`} className="underline">
+                  <Link href={`/platform/sessions/${s.id}`} className="block max-w-[180px] truncate underline" title={s.id}>
                     {s.id}
                   </Link>
                   <p className="text-[11px] text-muted">
@@ -75,7 +77,11 @@ export default function PlatformSessionsPage() {
           </tbody>
         </table>
         {(data?.sessions ?? []).length === 0 && !isLoading && (
-          <p className="text-xs text-muted p-6">No sessions yet.</p>
+          <EmptyState
+            icon={Zap}
+            title="No sessions"
+            description="Verification sessions appear here after any tenant runs a check."
+          />
         )}
       </div>
     </div>

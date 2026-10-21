@@ -123,7 +123,7 @@ export default function PlatformOverviewPage() {
               View all
             </Link>
           </div>
-          <table className="w-full text-sm">
+          <table className="data-table">
             <thead>
               <tr className="text-left text-xs text-muted border-b border-border">
                 <th className="py-2 font-medium">Org</th>

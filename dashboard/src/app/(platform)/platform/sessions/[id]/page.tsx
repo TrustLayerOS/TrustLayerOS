@@ -42,7 +42,7 @@ export default function PlatformSessionPage() {
         </div>
       )}
       <div className="card overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="data-table">
           <thead>
             <tr className="text-left text-xs text-muted border-b border-border">
               <th className="p-3">When</th>

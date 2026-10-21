@@ -39,7 +39,7 @@ export default function LogsPage() {
 
       <div className="card overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="data-table">
             <thead>
               <tr className="border-b border-border">
                 {["Time", "Route", "Status", "Reason"].map((h) => (

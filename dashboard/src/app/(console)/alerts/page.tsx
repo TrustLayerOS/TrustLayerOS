@@ -3,7 +3,7 @@
 import { useState } from "react";
 import useSWR from "swr";
 import Link from "next/link";
-import { AlertTriangle, CheckCircle2, Clock } from "lucide-react";
+import { CheckCircle2, Clock } from "lucide-react";
 import { Badge, severityVariant, statusVariant } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { formatDate } from "@/lib/utils";
@@ -31,10 +31,10 @@ export default function AlertsPage() {
     }
   }
 
-  const sevIcon = (sev: string) => {
-    if (sev === "critical" || sev === "high") return "🔴";
-    if (sev === "medium") return "🟡";
-    return "🔵";
+  const sevDot = (sev: string) => {
+    if (sev === "critical" || sev === "high") return "bg-danger";
+    if (sev === "medium") return "bg-warning";
+    return "bg-muted";
   };
 
   return (
@@ -52,11 +52,7 @@ export default function AlertsPage() {
           <button
             key={t || "all"}
             onClick={() => setStatusTab(t)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-              statusTab === t
-                ? "bg-brand-500 text-foreground"
-                : "bg-surface-2 text-muted-foreground hover:text-foreground"
-            }`}
+            className={`chip ${statusTab === t ? "chip-on" : ""}`}
           >
             {t || "All"}
           </button>
@@ -83,7 +79,7 @@ export default function AlertsPage() {
               key={alert.id}
               className="card p-4 flex items-start gap-4 hover:border-border transition-colors"
             >
-              <span className="text-base shrink-0 mt-0.5">{sevIcon(alert.severity)}</span>
+              <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${sevDot(alert.severity)}`} />
 
               <div className="flex-1 min-w-0">
                 <div className="flex flex-wrap items-center gap-2 mb-1">
@@ -98,7 +94,7 @@ export default function AlertsPage() {
                     <span>Risk: <span className="text-foreground">{Math.round(alert.risk_score)}</span></span>
                   )}
                   {alert.session_id && (
-                    <Link href={`/sessions/${alert.session_id}`} className="font-mono underline">
+                    <Link href={`/sessions/${alert.session_id}`} className="max-w-[180px] truncate font-mono underline" title={alert.session_id}>
                       {alert.session_id}
                     </Link>
                   )}

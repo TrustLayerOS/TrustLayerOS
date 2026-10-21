@@ -73,7 +73,7 @@ export default function WebhooksPage() {
               value={url}
               onChange={(e) => setUrl(e.target.value)}
               placeholder="https://your-server.com/webhook"
-              className="w-full bg-surface-2 border border-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-muted focus:outline-none focus:border-brand-500"
+              className="input"
             />
           </div>
           <div>
@@ -83,11 +83,7 @@ export default function WebhooksPage() {
                 <button
                   key={e}
                   onClick={() => toggleEvent(e)}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-mono transition-colors ${
-                    events.includes(e)
-                      ? "bg-brand-500/20 text-brand-300 border border-brand-500/30"
-                      : "bg-surface-2 text-muted border border-transparent hover:text-foreground"
-                  }`}
+                  className={`chip font-mono ${events.includes(e) ? "chip-on" : ""}`}
                 >
                   {e}
                 </button>

@@ -1,12 +1,14 @@
 "use client";
 
 import useSWR from "swr";
+import { Users } from "lucide-react";
 import { listPlatformUsers } from "@/lib/platform";
 import { Badge } from "@/components/ui/Badge";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { formatDate } from "@/lib/utils";
 
 export default function PlatformUsersPage() {
-  const { data, error } = useSWR("hq-users", listPlatformUsers);
+  const { data, error, isLoading } = useSWR("hq-users", listPlatformUsers);
 
   return (
     <div className="space-y-5 max-w-5xl">
@@ -16,7 +18,7 @@ export default function PlatformUsersPage() {
       </div>
       {error && <p className="text-sm text-red-400">{error instanceof Error ? error.message : "Failed"}</p>}
       <div className="card overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="data-table">
           <thead>
             <tr className="text-left text-xs text-muted border-b border-border">
               <th className="p-3 font-medium">User</th>
@@ -26,6 +28,15 @@ export default function PlatformUsersPage() {
             </tr>
           </thead>
           <tbody>
+            {isLoading && !data
+              ? Array.from({ length: 4 }).map((_, i) => (
+                  <tr key={i}>
+                    {Array.from({ length: 4 }).map((_, j) => (
+                      <td key={j}><div className="h-3 w-24 animate-pulse rounded bg-surface-2" /></td>
+                    ))}
+                  </tr>
+                ))
+              : null}
             {(data?.users ?? []).map((u) => (
               <tr key={u.id} className="border-b border-border/60">
                 <td className="p-3">
@@ -45,6 +56,13 @@ export default function PlatformUsersPage() {
             ))}
           </tbody>
         </table>
+        {!isLoading && (data?.users ?? []).length === 0 && (
+          <EmptyState
+            icon={Users}
+            title="No console users"
+            description="People show up here after they accept an invite to a customer dashboard."
+          />
+        )}
       </div>
     </div>
   );

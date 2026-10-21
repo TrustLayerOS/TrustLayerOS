@@ -2,10 +2,14 @@
 
 import useSWR from "swr";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { Building2 } from "lucide-react";
 import { listTenants } from "@/lib/platform";
 import { formatDate, formatScore } from "@/lib/utils";
+import { EmptyState } from "@/components/ui/EmptyState";
 
 export default function PlatformTenantsPage() {
+  const router = useRouter();
   const { data, error, isLoading } = useSWR("hq-tenants", listTenants);
 
   return (
@@ -17,7 +21,7 @@ export default function PlatformTenantsPage() {
       {error && <p className="text-sm text-red-400">{error instanceof Error ? error.message : "Failed"}</p>}
       {isLoading && <div className="card h-40 animate-pulse" />}
       <div className="card overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="data-table">
           <thead>
             <tr className="text-left text-xs text-muted border-b border-border">
               <th className="p-3 font-medium">Organization</th>
@@ -32,7 +36,11 @@ export default function PlatformTenantsPage() {
           </thead>
           <tbody>
             {(data?.tenants ?? []).map((t) => (
-              <tr key={t.id} className="border-b border-border/60 hover:bg-surface-2/40">
+              <tr
+                key={t.id}
+                className="cursor-pointer"
+                onClick={() => router.push(`/platform/tenants/${t.id}`)}
+              >
                 <td className="p-3">
                   <Link href={`/platform/tenants/${t.id}`} className="text-foreground hover:underline">
                     {t.name}
@@ -50,6 +58,13 @@ export default function PlatformTenantsPage() {
             ))}
           </tbody>
         </table>
+        {!isLoading && (data?.tenants ?? []).length === 0 && (
+          <EmptyState
+            icon={Building2}
+            title="No tenants yet"
+            description="Organizations appear here when they are created on this TrustLayer instance."
+          />
+        )}
       </div>
     </div>
   );

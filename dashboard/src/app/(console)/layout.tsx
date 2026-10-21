@@ -13,7 +13,7 @@ export default function ConsoleLayout({
         <Sidebar />
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
           <TopBar />
-          <main className="flex-1 overflow-y-auto p-6 md:p-8">{children}</main>
+          <main className="flex-1 overflow-y-auto px-4 py-6 sm:px-6 md:px-8">{children}</main>
         </div>
       </div>
     </AuthGuard>

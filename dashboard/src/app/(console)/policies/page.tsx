@@ -92,7 +92,7 @@ export default function PoliciesPage() {
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
                 placeholder="e.g. Block Critical Risk"
-                className="w-full bg-surface-2 border border-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-muted focus:outline-none focus:border-brand-500"
+                className="input"
               />
             </div>
             <div>
@@ -101,7 +101,7 @@ export default function PoliciesPage() {
                 type="number"
                 value={form.priority}
                 onChange={(e) => setForm({ ...form, priority: Number(e.target.value) })}
-                className="w-full bg-surface-2 border border-border rounded-lg px-3 py-2 text-sm text-foreground focus:outline-none focus:border-brand-500"
+                className="input"
               />
             </div>
           </div>
@@ -112,7 +112,7 @@ export default function PoliciesPage() {
               <select
                 value={form.field}
                 onChange={(e) => setForm({ ...form, field: e.target.value })}
-                className="w-full bg-surface-2 border border-border rounded-lg px-3 py-2 text-sm text-foreground focus:outline-none focus:border-brand-500"
+                className="input"
               >
                 {CONDITION_FIELDS.map((f) => <option key={f} value={f}>{f}</option>)}
               </select>
@@ -122,7 +122,7 @@ export default function PoliciesPage() {
               <select
                 value={form.operator}
                 onChange={(e) => setForm({ ...form, operator: e.target.value })}
-                className="w-full bg-surface-2 border border-border rounded-lg px-3 py-2 text-sm text-foreground focus:outline-none focus:border-brand-500"
+                className="input"
               >
                 {["gte", "gt", "lte", "lt", "eq"].map((o) => <option key={o} value={o}>{o}</option>)}
               </select>
@@ -133,7 +133,7 @@ export default function PoliciesPage() {
                 type="number"
                 value={form.value}
                 onChange={(e) => setForm({ ...form, value: Number(e.target.value) })}
-                className="w-full bg-surface-2 border border-border rounded-lg px-3 py-2 text-sm text-foreground focus:outline-none focus:border-brand-500"
+                className="input"
               />
             </div>
           </div>
@@ -145,9 +145,7 @@ export default function PoliciesPage() {
                 <button
                   key={a}
                   onClick={() => setForm({ ...form, action: a })}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-                    form.action === a ? "bg-brand-500 text-foreground" : "bg-surface-2 text-muted-foreground hover:text-foreground"
-                  }`}
+                  className={`chip ${form.action === a ? "chip-on" : ""}`}
                 >
                   {a}
                 </button>

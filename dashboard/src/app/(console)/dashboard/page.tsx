@@ -58,10 +58,10 @@ export default function DashboardPage() {
 
   const buckets = sessions?.risk_buckets;
   const riskDist = [
-    { name: "Low", value: buckets?.low ?? 0, color: chart.primary },
-    { name: "Moderate", value: buckets?.moderate ?? 0, color: "#a3a3a3" },
-    { name: "High", value: buckets?.high ?? 0, color: "#737373" },
-    { name: "Critical", value: buckets?.critical ?? 0, color: "#525252" },
+    { name: "Low", value: buckets?.low ?? 0, color: "#4ade80" },
+    { name: "Moderate", value: buckets?.moderate ?? 0, color: "#facc15" },
+    { name: "High", value: buckets?.high ?? 0, color: "#fb923c" },
+    { name: "Critical", value: buckets?.critical ?? 0, color: "#f87171" },
   ].filter((d) => d.value > 0);
 
   const trustDelta = analytics?.summary.avg_trust_delta ?? 0;
@@ -209,9 +209,9 @@ export default function DashboardPage() {
       <div className="card">
         <div className="flex items-center justify-between px-5 py-4 border-b border-border">
           <h2 className="text-sm font-medium text-foreground">Recent Sessions</h2>
-          <a href="/sessions" className="text-xs text-muted-foreground hover:text-foreground">
-            View all →
-          </a>
+          <Link href="/sessions" className="text-xs text-muted-foreground hover:text-foreground">
+            View all
+          </Link>
         </div>
         {sessLoading ? (
           <div className="px-5 py-8 text-center text-muted text-sm">Loading…</div>
@@ -257,9 +257,9 @@ export default function DashboardPage() {
               <AlertTriangle className="w-4 h-4 text-muted" />
               Open Alerts
             </h2>
-            <a href="/alerts" className="text-xs text-muted-foreground hover:text-foreground">
-              View all →
-            </a>
+            <Link href="/alerts" className="text-xs text-muted-foreground hover:text-foreground">
+              View all
+            </Link>
           </div>
           <div className="divide-y divide-border">
             {(alerts?.alerts ?? []).slice(0, 4).map((a) => (
