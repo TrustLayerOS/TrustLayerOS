@@ -92,7 +92,7 @@ async def require_internal_token(request, call_next):
     public = {"/health", "/ready"}
     if path in public:
         return await call_next(request)
-    if path == "/demo" or path.startswith("/static"):
+    if path == "/demo" or path == "/demo2" or path.startswith("/static"):
         if not demo_enabled():
             return JSONResponse({"error": "demo_disabled", "message": "Media demo is disabled outside development"}, status_code=404)
         return await call_next(request)
@@ -155,3 +155,16 @@ async def demo_page():
     if not demo.exists():
         return JSONResponse({"error": "demo.html missing"}, status_code=404)
     return FileResponse(demo)
+
+
+@app.get("/demo2")
+async def demo2_page():
+    if not demo_enabled():
+        return JSONResponse(
+            {"error": "demo_disabled", "message": "Set ENVIRONMENT=development to enable /demo2"},
+            status_code=404,
+        )
+    page = STATIC_DIR / "demo2.html"
+    if not page.exists():
+        return JSONResponse({"error": "demo2.html missing"}, status_code=404)
+    return FileResponse(page)

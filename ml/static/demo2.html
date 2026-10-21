@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TrustLayer — Login attack demo</title>
+  <style>
+    :root {
+      --bg: #07080c;
+      --card: #12141c;
+      --line: #2a2d3a;
+      --text: #f2f3f7;
+      --muted: #8b8e9c;
+      --accent: #6d7cff;
+      --bad: #ff6b6b;
+      --good: #3dd68c;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      font-family: Inter, ui-sans-serif, system-ui, Segoe UI, sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(900px 420px at 50% -10%, #1a1d3a 0%, transparent 55%),
+        var(--bg);
+    }
+    .page {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 36px 20px 64px;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 16px;
+      margin-bottom: 28px;
+    }
+    header h1 { font-size: 1.15rem; font-weight: 650; letter-spacing: -0.02em; }
+    header p { color: var(--muted); font-size: 0.85rem; }
+    .layout {
+      display: grid;
+      grid-template-columns: 1.1fr 0.9fr;
+      gap: 18px;
+      align-items: start;
+    }
+    @media (max-width: 800px) { .layout { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 22px;
+    }
+    .card.blocked { border-color: #8a3030; box-shadow: 0 0 0 1px rgba(255, 107, 107, 0.25); }
+    label { display: block; font-size: 0.75rem; color: var(--muted); margin-bottom: 6px; }
+    input[type="text"], input[type="password"], input[type="email"] {
+      width: 100%;
+      background: #0c0e14;
+      border: 1px solid var(--line);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 12px 12px;
+      margin-bottom: 14px;
+      font: 14px inherit;
+    }
+    .signin {
+      width: 100%;
+      border: 0;
+      border-radius: 12px;
+      padding: 12px 14px;
+      font-weight: 650;
+      background: var(--accent);
+      color: white;
+      cursor: default;
+    }
+    .card.blocked .signin { background: #8a3030; }
+    .stamp {
+      margin-top: 14px;
+      min-height: 1.2em;
+      font-size: 0.92rem;
+      font-weight: 650;
+      color: var(--bad);
+    }
+    .agents { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
+    .agent {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: #0c0e14;
+      border: 1px solid var(--line);
+      font-size: 0.8rem;
+      color: var(--muted);
+      animation: in 0.35s ease;
+    }
+    .agent b { color: var(--text); font-weight: 600; }
+    .agent.hit { border-color: #8a3030; color: #f0c9c9; }
+    @keyframes in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+    h2 { font-size: 0.95rem; margin-bottom: 6px; }
+    .sub { color: var(--muted); font-size: 0.82rem; line-height: 1.45; margin-bottom: 14px; }
+    button.attack {
+      width: 100%;
+      text-align: left;
+      background: #0c0e14;
+      color: var(--text);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin-bottom: 10px;
+      cursor: pointer;
+      font: inherit;
+    }
+    button.attack:hover { border-color: var(--accent); }
+    button.attack:disabled { opacity: 0.45; cursor: wait; }
+    button.attack strong { display: block; font-size: 0.92rem; }
+    button.attack span { display: block; margin-top: 3px; color: var(--muted); font-size: 0.78rem; }
+    .keyrow { display: flex; gap: 8px; margin-bottom: 14px; }
+    .keyrow input { margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+    .keyrow button {
+      border: 0;
+      border-radius: 10px;
+      padding: 0 14px;
+      background: var(--accent);
+      color: white;
+      font-weight: 650;
+      cursor: pointer;
+    }
+    .report {
+      margin-top: 8px;
+      border-radius: 14px;
+      padding: 14px;
+      background: #140d0f;
+      border: 1px solid #8a3030;
+    }
+    .report .decision { font-size: 1.35rem; font-weight: 720; color: var(--bad); letter-spacing: -0.03em; }
+    .report p { margin-top: 6px; color: #f0d0d0; font-size: 0.85rem; line-height: 1.4; }
+    .report a { color: white; }
+    .err { color: var(--bad); font-size: 0.82rem; min-height: 1.1em; margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header>
+      <h1>TrustLayer</h1>
+      <p>Login shield. An attack is scored, blocked, and written to the dashboard.</p>
+    </header>
+    <div class="layout">
+      <section class="card" id="loginCard">
+        <label for="email">Email</label>
+        <input id="email" type="email" value="founder@company.com" readonly />
+        <label for="password">Password</label>
+        <input id="password" type="password" value="••••••••••" readonly />
+        <button class="signin" type="button" id="signin">Sign in</button>
+        <div class="stamp" id="stamp"></div>
+        <div class="agents" id="agents"></div>
+      </section>
+      <section class="card">
+        <h2>Run an attack</h2>
+        <p class="sub">Same API key as the face demo. The login on the left is the target.</p>
+        <div class="keyrow">
+          <input id="apiKey" spellcheck="false" placeholder="tl_public_…" />
+          <button id="saveKey" type="button">Use key</button>
+        </div>
+        <button class="attack" id="btnSwarm" type="button">
+          <strong>AI agent swarm</strong>
+          <span>Four headless agents hit this login with no person on the page.</span>
+        </button>
+        <button class="attack" id="btnStuff" type="button">
+          <strong>Credential stuffing</strong>
+          <span>A script fires failed logins, then takes the form with no human movement.</span>
+        </button>
+        <div class="err" id="err"></div>
+        <div id="report"></div>
+      </section>
+    </div>
+  </div>
+  <script>
+    const params = new URLSearchParams(location.search);
+    const API = params.get("api") || "http://127.0.0.1:8080";
+    const DASH = params.get("dash") || "http://localhost:3000";
+    const KEY_STORE = "tl_demo_api_key";
+    const MODULES = ["agent", "deepfake", "bot"];
+    const keyInput = document.getElementById("apiKey");
+    const errEl = document.getElementById("err");
+    const stamp = document.getElementById("stamp");
+    const agentsEl = document.getElementById("agents");
+    const reportEl = document.getElementById("report");
+    const loginCard = document.getElementById("loginCard");
+    const signin = document.getElementById("signin");
+    let apiKey = params.get("key") || localStorage.getItem(KEY_STORE) || "";
+    let busy = false;
+    keyInput.value = apiKey;
+
+    document.getElementById("saveKey").onclick = () => {
+      apiKey = keyInput.value.trim();
+      if (!apiKey) {
+        errEl.textContent = "Paste an API key.";
+        return;
+      }
+      localStorage.setItem(KEY_STORE, apiKey);
+      errEl.textContent = "Key saved.";
+    };
+
+    function resetStage() {
+      loginCard.classList.remove("blocked");
+      signin.textContent = "Sign in";
+      stamp.textContent = "";
+      agentsEl.replaceChildren();
+      reportEl.replaceChildren();
+    }
+
+    function addAgent(name, detail, hit) {
+      const row = document.createElement("div");
+      row.className = "agent" + (hit ? " hit" : "");
+      const who = document.createElement("b");
+      who.textContent = name;
+      const why = document.createElement("span");
+      why.textContent = detail;
+      row.append(who, why);
+      agentsEl.appendChild(row);
+    }
+
+    async function post(path, body) {
+      const headers = {
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + apiKey,
+      };
+      if (path.indexOf("/events") !== -1) {
+        headers["X-TrustLayer-Nonce"] = "n_" + Date.now() + "_" + Math.random();
+      }
+      const r = await fetch(API + path, { method: "POST", headers, body: JSON.stringify(body) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error((j.message || j.error || path) + " (" + r.status + ")");
+      return j;
+    }
+
+    async function openLogin(attack) {
+      return post("/v1/sessions", {
+        type: "authentication",
+        modules: MODULES,
+        metadata: { scene: "demo2", attack },
+      });
+    }
+
+    async function send(sessionId, type, data) {
+      return post("/v1/events", {
+        session_id: sessionId,
+        type,
+        data: Object.assign({ consent: true }, data),
+      });
+    }
+
+    async function score(sessionId) {
+      return post("/v1/evaluate", { session_id: sessionId, modules: MODULES });
+    }
+
+    function showReport(title, result, sessionId) {
+      const blocked = result.recommendation === "block";
+      loginCard.classList.toggle("blocked", blocked);
+      signin.textContent = blocked ? "Blocked" : (result.recommendation || "Scored");
+      stamp.textContent = blocked ? "Login blocked" : "Decision: " + (result.recommendation || "unknown");
+      const box = document.createElement("div");
+      box.className = "report";
+      const decision = document.createElement("div");
+      decision.className = "decision";
+      decision.textContent = blocked ? "Blocked" : (result.recommendation || "Scored");
+      const why = document.createElement("p");
+      const reasons = (result.reasons || []).slice(0, 4).join(" · ");
+      const agent = result.modules && result.modules.agent;
+      const risk = agent && agent.behavior_risk != null ? "Agent risk " + Math.round(agent.behavior_risk) + ". " : "";
+      why.textContent = title + " " + risk + (reasons || "Reported to the dashboard.");
+      const link = document.createElement("p");
+      const a = document.createElement("a");
+      a.href = DASH + "/sessions/" + encodeURIComponent(sessionId);
+      a.target = "_blank";
+      a.rel = "noopener";
+      a.textContent = "Open the session report";
+      link.appendChild(a);
+      const alerts = document.createElement("p");
+      const b = document.createElement("a");
+      b.href = DASH + "/alerts";
+      b.target = "_blank";
+      b.rel = "noopener";
+      b.textContent = "Alerts";
+      alerts.appendChild(b);
+      box.append(decision, why, link, alerts);
+      reportEl.replaceChildren(box);
+    }
+
+    async function runSwarm() {
+      let last = null;
+      let lastId = "";
+      for (let i = 1; i <= 4; i++) {
+        addAgent("Agent 0" + i, i < 4 ? "Login attempt, no person" : "Swarm threshold", false);
+        const sess = await openLogin("agent_swarm");
+        await send(sess.id, "custom", { page: "/login", action: "login" });
+        last = await score(sess.id);
+        lastId = sess.id;
+        if (last.recommendation === "block") {
+          agentsEl.lastChild.classList.add("hit");
+          break;
+        }
+      }
+      showReport("Four agents used the login with no human on the page.", last, lastId);
+    }
+
+    async function runStuffing() {
+      const sess = await openLogin("credential_stuffing");
+      for (let i = 1; i <= 5; i++) {
+        addAgent("Attempt " + i, "Failed password", false);
+        await send(sess.id, "login_attempt", { failed: true, page: "/login" });
+      }
+      await send(sess.id, "suspicious_activity", {
+        permission_violation: "credential_stuffing",
+        scope_exceeded: true,
+      });
+      await send(sess.id, "custom", { page: "/login", action: "login" });
+      addAgent("Script", "Took the form with no human", true);
+      const result = await score(sess.id);
+      showReport("A script stuffed passwords, then drove the login itself.", result, sess.id);
+    }
+
+    async function run(kind) {
+      if (busy) return;
+      apiKey = keyInput.value.trim() || apiKey;
+      if (!apiKey) {
+        errEl.textContent = "Paste an API key first.";
+        return;
+      }
+      localStorage.setItem(KEY_STORE, apiKey);
+      busy = true;
+      document.getElementById("btnSwarm").disabled = true;
+      document.getElementById("btnStuff").disabled = true;
+      errEl.textContent = "";
+      resetStage();
+      stamp.textContent = "Scoring…";
+      try {
+        if (kind === "swarm") await runSwarm();
+        else await runStuffing();
+      } catch (e) {
+        errEl.textContent = String(e.message || e);
+        stamp.textContent = "";
+      } finally {
+        busy = false;
+        document.getElementById("btnSwarm").disabled = false;
+        document.getElementById("btnStuff").disabled = false;
+      }
+    }
+
+    document.getElementById("btnSwarm").onclick = () => run("swarm");
+    document.getElementById("btnStuff").onclick = () => run("stuff");
+  </script>
+</body>
+</html>
