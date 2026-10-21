@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -87,19 +88,19 @@ func (h *SessionHandler) ListSessions(c *gin.Context) {
 	defer rows.Close()
 
 	type sessionRow struct {
-		ID             string   `json:"id"`
-		OrganizationID string   `json:"organization_id"`
-		UserID         *string  `json:"user_id,omitempty"`
-		Type           string   `json:"type"`
-		Status         string   `json:"status"`
-		RiskThreshold  int      `json:"risk_threshold"`
-		TrustScore     *float64 `json:"trust_score,omitempty"`
-		RiskScore      *float64 `json:"risk_score,omitempty"`
-		CreatedAt      string   `json:"created_at"`
-		CompletedAt    *string  `json:"completed_at,omitempty"`
-		Modules        []string `json:"modules,omitempty"`
-		Recommendation *string  `json:"recommendation,omitempty"`
-		TopReason      *string  `json:"top_reason,omitempty"`
+		ID             string     `json:"id"`
+		OrganizationID string     `json:"organization_id"`
+		UserID         *string    `json:"user_id,omitempty"`
+		Type           string     `json:"type"`
+		Status         string     `json:"status"`
+		RiskThreshold  int        `json:"risk_threshold"`
+		TrustScore     *float64   `json:"trust_score,omitempty"`
+		RiskScore      *float64   `json:"risk_score,omitempty"`
+		CreatedAt      time.Time  `json:"created_at"`
+		CompletedAt    *time.Time `json:"completed_at,omitempty"`
+		Modules        []string   `json:"modules,omitempty"`
+		Recommendation *string    `json:"recommendation,omitempty"`
+		TopReason      *string    `json:"top_reason,omitempty"`
 	}
 
 	var sessions []sessionRow
@@ -111,7 +112,8 @@ func (h *SessionHandler) ListSessions(c *gin.Context) {
 			&s.CreatedAt, &s.CompletedAt,
 			&s.Modules, &s.Recommendation, &s.TopReason,
 		); err != nil {
-			continue
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "query_failed", "message": err.Error()})
+			return
 		}
 		sessions = append(sessions, s)
 	}

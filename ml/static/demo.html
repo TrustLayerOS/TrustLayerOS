@@ -110,9 +110,121 @@
       max-height: 180px;
       overflow: auto;
     }
+
+    /* Presenter view. The lab controls stay in the page for ?lab=1. */
+    body.yc { padding: 0; background: #000; overflow: hidden; }
+    body.yc .wrap { display: none; }
+    body:not(.yc) #ycRoot { display: none; }
+    #ycStage { position: fixed; inset: 0; background: #000; z-index: 1; }
+    body.yc #preview {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      aspect-ratio: auto;
+      object-fit: cover;
+      border-radius: 0;
+      background: #000;
+    }
+    #ycGate {
+      position: fixed;
+      inset: 0;
+      z-index: 4;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background:
+        radial-gradient(900px 480px at 50% -10%, #1a1d3a 0%, rgba(7, 8, 12, 0.96) 55%),
+        #07080c;
+      padding: 24px;
+    }
+    #ycGate.hidden { display: none; }
+    .gate {
+      width: min(440px, 100%);
+    }
+    .gate h1 {
+      font-size: 1.7rem;
+      letter-spacing: -0.03em;
+      font-weight: 650;
+    }
+    .gate p {
+      color: var(--muted);
+      margin: 10px 0 22px;
+      line-height: 1.45;
+      font-size: 0.95rem;
+    }
+    .gate input {
+      width: 100%;
+      background: #101118;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 14px 14px;
+      color: var(--text);
+      font: 14px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    .gate input:focus { outline: 2px solid var(--accent); border-color: transparent; }
+    .gate button {
+      width: 100%;
+      margin-top: 12px;
+      padding: 13px 16px;
+      border-radius: 12px;
+      font-size: 0.95rem;
+    }
+    .gate .err {
+      min-height: 1.2em;
+      margin-top: 12px;
+      color: var(--bad);
+      font-size: 0.85rem;
+    }
+    #toasts {
+      position: fixed;
+      top: 28px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 5;
+      width: min(440px, calc(100vw - 32px));
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      pointer-events: none;
+    }
+    .toast {
+      background: rgba(18, 10, 12, 0.9);
+      border: 1px solid rgba(255, 107, 107, 0.6);
+      color: #fff;
+      border-radius: 14px;
+      padding: 14px 16px 15px;
+      box-shadow: 0 16px 48px rgba(0, 0, 0, 0.45);
+      backdrop-filter: blur(16px);
+      animation: toast-in 0.35s ease;
+    }
+    .toast.warn {
+      background: rgba(28, 22, 10, 0.9);
+      border-color: rgba(245, 193, 74, 0.7);
+    }
+    .toast b { display: block; font-size: 15px; font-weight: 650; }
+    .toast span { display: block; margin-top: 4px; color: #f0d0d0; font-size: 13px; line-height: 1.4; }
+    .toast.warn span { color: #f3e2bc; }
+    @keyframes toast-in {
+      from { opacity: 0; transform: translateY(-10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
   </style>
 </head>
 <body>
+  <div id="ycRoot">
+    <div id="ycStage"></div>
+    <div id="toasts" aria-live="polite"></div>
+    <div id="ycGate">
+      <form class="gate" id="ycForm">
+        <h1>TrustLayer</h1>
+        <p>Attach an API key. The camera opens on your face, and face, voice, and AI checks keep running behind it.</p>
+        <input id="ycKey" spellcheck="false" autocomplete="off" placeholder="tl_public_…" />
+        <button id="ycAttach" type="submit">Attach key</button>
+        <div class="err" id="ycErr"></div>
+      </form>
+    </div>
+  </div>
   <div class="wrap">
     <h1>TrustLayer media demo</h1>
     <p class="sub">Live camera + mic against the ONNX detectors: deepfake, face liveness, voice clone. Runs on this laptop — no cloud models.</p>
@@ -284,7 +396,8 @@
         audio: { echoCancellation: true, noiseSuppression: true },
       });
       preview.srcObject = stream;
-      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === "suspended") await audioCtx.resume();
       btnLive.disabled = btnVoice.disabled = false;
       syncSceneButtons();
       promptEl.textContent = "Camera live. Sit in good light, face the camera.";
@@ -676,9 +789,318 @@
       checkSink();
     };
 
-    syncSceneButtons();
-    health();
-    checkSink();
+    const LAB = params.get("lab") === "1";
+    if (LAB) {
+      syncSceneButtons();
+      health();
+      checkSink();
+    } else {
+      document.body.classList.add("yc");
+      document.title = "TrustLayer";
+      document.getElementById("ycStage").appendChild(preview);
+      bootPresenter();
+    }
+
+    // Presenter mode: one key attach, then a face-only frame.
+    // Detectors keep scoring. A toast appears only for a fake / AI finding.
+    function bootPresenter() {
+      const gate = document.getElementById("ycGate");
+      const form = document.getElementById("ycForm");
+      const input = document.getElementById("ycKey");
+      const err = document.getElementById("ycErr");
+      const attachBtn = document.getElementById("ycAttach");
+      input.value = params.get("key") || localStorage.getItem(KEY_STORE) || "";
+
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        // Resume audio in this click, before any await, or the mic stays silent.
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!audioCtx) audioCtx = new AC();
+        audioCtx.resume();
+        attachAndStart();
+      });
+
+      let starting = false;
+      function stopCam() {
+        if (!stream) return;
+        stream.getTracks().forEach((t) => t.stop());
+        stream = null;
+        preview.srcObject = null;
+      }
+      async function attachAndStart() {
+        if (starting) return;
+        const k = input.value.trim();
+        if (!k) {
+          err.textContent = "Paste an API key.";
+          return;
+        }
+        starting = true;
+        attachBtn.disabled = true;
+        err.textContent = "Checking key…";
+        apiKey = k;
+        loggedOrg = "";
+        const camPromise = startCam().then(() => null).catch((e) => e);
+        await checkSink();
+        const camErr = await camPromise;
+        if (!apiReady) {
+          stopCam();
+          err.textContent = "That key was not accepted. Start the API, then try again.";
+          starting = false;
+          attachBtn.disabled = false;
+          return;
+        }
+        if (camErr) {
+          err.textContent = "Camera or microphone was blocked.";
+          log(String(camErr));
+          starting = false;
+          attachBtn.disabled = false;
+          return;
+        }
+        localStorage.setItem(KEY_STORE, k);
+        err.textContent = "Opening camera…";
+        await new Promise((resolve) => {
+          if (preview.videoWidth) return resolve();
+          const done = () => resolve();
+          preview.addEventListener("loadedmetadata", done, { once: true });
+          setTimeout(done, 1500);
+        });
+        gate.classList.add("hidden");
+        watchLive();
+      }
+    }
+
+    function toast(kind, title, detail, warn) {
+      const now = Date.now();
+      toast._last = toast._last || {};
+      if (toast._last[kind] && now - toast._last[kind] < 12000) return;
+      toast._last[kind] = now;
+      const host = document.getElementById("toasts");
+      const el = document.createElement("div");
+      el.className = "toast" + (warn ? " warn" : "");
+      const strong = document.createElement("b");
+      strong.textContent = title;
+      const sub = document.createElement("span");
+      sub.textContent = detail || "";
+      el.appendChild(strong);
+      if (detail) el.appendChild(sub);
+      host.appendChild(el);
+      while (host.children.length > 3) host.removeChild(host.firstChild);
+      setTimeout(() => {
+        el.style.transition = "opacity 0.4s ease";
+        el.style.opacity = "0";
+        setTimeout(() => el.remove(), 420);
+      }, 6400);
+    }
+
+    function audioEnergy(pcm) {
+      if (!pcm.length) return 0;
+      let s = 0;
+      let n = 0;
+      for (let i = 0; i < pcm.length; i += 8) {
+        s += pcm[i] * pcm[i];
+        n++;
+      }
+      return Math.sqrt(s / Math.max(1, n));
+    }
+
+    function watchLive() {
+      let stopped = false;
+      let pcmChunks = [];
+      let pcmSamples = 0;
+      const src = audioCtx.createMediaStreamSource(stream);
+      const proc = audioCtx.createScriptProcessor(4096, 1, 1);
+      const mute = audioCtx.createGain();
+      mute.gain.value = 0;
+      src.connect(proc);
+      proc.connect(mute);
+      mute.connect(audioCtx.destination);
+      proc.onaudioprocess = (e) => {
+        const c = new Float32Array(e.inputBuffer.getChannelData(0));
+        pcmChunks.push(c);
+        pcmSamples += c.length;
+        const cap = Math.floor(audioCtx.sampleRate * 8);
+        while (pcmSamples > cap && pcmChunks.length > 1) {
+          pcmSamples -= pcmChunks[0].length;
+          pcmChunks.shift();
+        }
+      };
+
+      function takeSpeech(seconds) {
+        const need = Math.floor(audioCtx.sampleRate * seconds);
+        if (pcmSamples < need) return null;
+        const out = new Float32Array(pcmSamples);
+        let o = 0;
+        for (const c of pcmChunks) {
+          out.set(c, o);
+          o += c.length;
+        }
+        const slice = out.subarray(out.length - need);
+        if (audioEnergy(slice) < 0.02) return null;
+        pcmChunks = [];
+        pcmSamples = 0;
+        return slice;
+      }
+
+      let sessionId = "";
+      let lastWav = "";
+      let shipping = false;
+
+      async function postJSON(url, body) {
+        const r = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        if (!r.ok) throw new Error(url + " " + r.status);
+        return r.json();
+      }
+
+      function noteFace(df, lv) {
+        const reasons = (df && df.reasons) || [];
+        const noFace = reasons.includes("no_face") || (lv && lv.face_found === false);
+        if (!df || noFace) {
+          noteFace.streak = 0;
+          return;
+        }
+        const p = df.deepfake_probability || 0;
+        const fake = df.status === "likely_deepfake" || p >= 0.8;
+        if (fake) noteFace.streak = (noteFace.streak || 0) + 1;
+        else noteFace.streak = 0;
+        if (noteFace.streak >= 2) {
+          toast("face", "Face looks synthetic", "Deepfake risk " + pct(p));
+          noteFace.streak = 0;
+        }
+      }
+
+      function noteLiveness(lv) {
+        const reasons = lv.reasons || [];
+        if (reasons.includes("no_face")) return;
+        const spoof = reasons.includes("minifas_fail") || reasons.includes("likely_replay");
+        if (spoof) noteLiveness.streak = (noteLiveness.streak || 0) + 1;
+        else noteLiveness.streak = 0;
+        if (noteLiveness.streak >= 2) {
+          toast("replay", "Face looks replayed", "A screen, print, or recording is in front of the camera.");
+          noteLiveness.streak = 0;
+        }
+      }
+
+      function noteVoice(j) {
+        const reasons = j.reasons || [];
+        if (reasons.includes("voice_model_missing") || reasons.includes("audio_too_short") || j.implementation === "heuristic-spectral") return;
+        const clone = j.clone_probability || 0;
+        const fake = clone >= 0.72;
+        if (fake || clone >= 0.55) noteVoice.streak = (noteVoice.streak || 0) + 1;
+        else noteVoice.streak = 0;
+        if (noteVoice.streak >= (fake ? 1 : 2)) {
+          toast("voice", "Voice sounds synthetic", "Clone risk " + pct(clone), !fake);
+          noteVoice.streak = 0;
+        }
+      }
+
+      async function ship(image_b64) {
+        if (shipping) return;
+        shipping = true;
+        try {
+          const headers = { "Content-Type": "application/json", Authorization: "Bearer " + apiKey };
+          if (!sessionId) {
+            const s = await fetch(API + "/v1/sessions", {
+              method: "POST",
+              headers,
+              body: JSON.stringify({
+                type: "interview",
+                modules: ["interview", "deepfake", "bot"],
+                metadata: { scene: "live_watch" },
+              }),
+            });
+            if (!s.ok) throw new Error("session " + s.status);
+            sessionId = (await s.json()).id;
+            log("watching as session " + sessionId);
+          }
+          const events = [
+            { type: "face_frame", data: { image_b64 } },
+            { type: "mouse_activity", data: {} },
+          ];
+          if (lastWav) {
+            events.push({ type: "voice_liveness", data: { audio_b64: lastWav } });
+            lastWav = "";
+          }
+          for (const ev of events) {
+            await fetch(API + "/v1/events", {
+              method: "POST",
+              headers: { ...headers, "X-TrustLayer-Nonce": "n_" + Date.now() + "_" + Math.random() },
+              body: JSON.stringify({ session_id: sessionId, type: ev.type, data: { ...ev.data, consent: true } }),
+            });
+          }
+          const evr = await fetch(API + "/v1/evaluate", {
+            method: "POST",
+            headers,
+            body: JSON.stringify({ session_id: sessionId, modules: ["interview", "deepfake", "bot"] }),
+          });
+          if (evr.ok) {
+            const j = await evr.json();
+            const reasons = (j.reasons || []).map(String);
+            const fakeReason = reasons.some((r) => /likely_deepfake|likely_replay|minifas_fail|screen_replay|frozen_photo|voice_clone|clone_risk|synthetic_voice/i.test(r));
+            const fake = j.recommendation === "block" && ((j.deepfake_risk || 0) >= 0.8 || fakeReason);
+            if (fake) {
+              toast("api", "Blocked — not a live human", "Deepfake risk " + pct(j.deepfake_risk || 0));
+            }
+          }
+        } catch (e) {
+          log("dashboard log skipped: " + e);
+        } finally {
+          shipping = false;
+        }
+      }
+
+      (async function faceLoop() {
+        while (!stopped) {
+          try {
+            if (!preview.videoWidth) {
+              await sleep(300);
+              continue;
+            }
+            const image_b64 = grabJpeg();
+            const [df, lv] = await Promise.all([
+              postJSON("/ml/deepfake", { image_b64 }),
+              postJSON("/ml/liveness", { image_b64, challenge: "", passed_client: false, motion: {} }),
+            ]);
+            noteFace(df, lv);
+            noteLiveness(lv);
+            if (!ship.last || Date.now() - ship.last > 8000) {
+              ship.last = Date.now();
+              ship(image_b64);
+            }
+            log("watch face " + (df.status || "") + " p=" + (df.deepfake_probability || 0));
+          } catch (e) {
+            log(String(e));
+          }
+          await sleep(1400);
+        }
+      })();
+
+      (async function voiceLoop() {
+        while (!stopped) {
+          await sleep(2200);
+          if (stopped) return;
+          try {
+            const pcm = takeSpeech(2.4);
+            if (!pcm) continue;
+            const sampleRate = audioCtx.sampleRate;
+            lastWav = pcmToWavB64(pcm, sampleRate);
+            const j = await postJSON("/ml/voice", { audio_b64: lastWav, sample_rate: 16000 });
+            noteVoice(j);
+            log("watch voice clone=" + (j.clone_probability || 0));
+          } catch (e) {
+            log(String(e));
+          }
+        }
+      })();
+
+      window.addEventListener("pagehide", () => {
+        stopped = true;
+        try { proc.disconnect(); src.disconnect(); } catch (e) { /* already stopped */ }
+      });
+    }
   </script>
 </body>
 </html>

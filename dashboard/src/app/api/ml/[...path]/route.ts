@@ -1,0 +1,19 @@
+import { NextRequest } from "next/server";
+import { proxyUpstream } from "@/lib/upstream";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
+type Ctx = { params: { path: string[] } };
+
+function forward(req: NextRequest, ctx: Ctx) {
+  return proxyUpstream(req, "TRUSTLAYER_ML_URL", "http://localhost:8001", "/ml", ctx.params.path);
+}
+
+export const GET = forward;
+export const POST = forward;
+export const PUT = forward;
+export const PATCH = forward;
+export const DELETE = forward;
+export const OPTIONS = forward;
+export const HEAD = forward;
