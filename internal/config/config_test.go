@@ -5,6 +5,33 @@ import (
 	"testing"
 )
 
+func TestLoadReadsProductionEnvironment(t *testing.T) {
+	t.Setenv("ENVIRONMENT", "production")
+	t.Setenv("JWT_SECRET", "production-jwt-secret-value-at-least-32-chars")
+	t.Setenv("WEBHOOK_SECRET", "production-webhook-secret-value-32-chars")
+	t.Setenv("API_KEY_SECRET", "production-api-key-secret-value-32-chars")
+	t.Setenv("ENCRYPTION_KEY", "production-encryption-key-value-32-chars")
+	t.Setenv("CORS_ORIGINS", "https://admin.example.com")
+	t.Setenv("TRUSTLAYER_PLATFORM_ADMINS", "admin@example.com")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("load production environment: %v", err)
+	}
+	if cfg.Environment != "production" {
+		t.Fatalf("expected production environment, got %q", cfg.Environment)
+	}
+	if cfg.JWTSecret != "production-jwt-secret-value-at-least-32-chars" {
+		t.Fatal("expected JWT secret from environment")
+	}
+	if cfg.CorsOrigins != "https://admin.example.com" {
+		t.Fatalf("expected CORS origins from environment, got %q", cfg.CorsOrigins)
+	}
+	if cfg.PlatformAdmins != "admin@example.com" {
+		t.Fatalf("expected platform admins from environment, got %q", cfg.PlatformAdmins)
+	}
+}
+
 func TestValidateProductionRejectsChangeme(t *testing.T) {
 	cfg := &Config{
 		Environment:   "production",

@@ -437,6 +437,7 @@ Default product line: **features and scores by default; raw media only with cons
 | Doc | Topic |
 |---|---|
 | `docs/ops/deploy.md` | TLS termination, compose → cloud |
+| `docs/ops/cloudflare-tunnel.md` | Windows-hosted Cloudflare Tunnel routes and production checks |
 | `docs/ops/secrets.md` | Rotation |
 | `docs/ops/backup-restore.md` | Postgres drill |
 | `docs/ops/slo.md` | Latency / uptime targets |

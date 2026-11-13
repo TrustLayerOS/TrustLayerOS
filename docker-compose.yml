@@ -1,14 +1,12 @@
-version: "3.9"
-
 services:
   postgres:
     image: postgres:16-alpine
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: password
-      POSTGRES_DB: trustlayer
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-password}
+      POSTGRES_DB: ${POSTGRES_DB:-trustlayer}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./migrations/001_initial.sql:/docker-entrypoint-initdb.d/001_initial.sql
@@ -18,15 +16,16 @@ services:
       - ./migrations/006_privacy_uniqueness.sql:/docker-entrypoint-initdb.d/006_privacy_uniqueness.sql
       - ./migrations/007_operational_logs.sql:/docker-entrypoint-initdb.d/007_operational_logs.sql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-trustlayer}"]
       interval: 5s
       timeout: 5s
       retries: 8
+    restart: unless-stopped
 
   redis:
     image: redis:7-alpine
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     volumes:
       - redis_data:/data
     healthcheck:
@@ -34,12 +33,13 @@ services:
       interval: 5s
       timeout: 3s
       retries: 5
+    restart: unless-stopped
 
   clickhouse:
     image: clickhouse/clickhouse-server:24.3
     ports:
-      - "8123:8123"
-      - "9000:9000"
+      - "127.0.0.1:8123:8123"
+      - "127.0.0.1:9000:9000"
     volumes:
       - clickhouse_data:/var/lib/clickhouse
       - ./migrations/002_clickhouse.sql:/docker-entrypoint-initdb.d/002_clickhouse.sql
@@ -52,26 +52,25 @@ services:
       interval: 10s
       timeout: 5s
       retries: 8
+    restart: unless-stopped
 
   mailpit:
     image: axllent/mailpit:v1.21
     ports:
-      - "1025:1025"
-      - "8025:8025"
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
     restart: unless-stopped
 
   ml:
     build:
       context: ./ml
       dockerfile: Dockerfile
-    ports:
-      - "8001:8001"
     environment:
       - PYTHONUNBUFFERED=1
       - TL_MODELS_DIR=/app/models
-      - ENVIRONMENT=development
+      - ENVIRONMENT=${ENVIRONMENT:-development}
       - TRUSTLAYER_ML_TOKEN=${TRUSTLAYER_ML_TOKEN:-}
-      - TRUSTLAYER_ML_CORS=http://localhost:8080,http://127.0.0.1:8080,http://localhost:3000,http://127.0.0.1:3000
+      - TRUSTLAYER_ML_CORS=${TRUSTLAYER_ML_CORS:-http://localhost:8080,http://127.0.0.1:8080,http://localhost:3000,http://127.0.0.1:3000}
     volumes:
       - ./ml/models:/app/models
       - ./ml/static:/app/static
@@ -88,27 +87,30 @@ services:
       dockerfile: Dockerfile
       target: api
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     environment:
-      DATABASE_URL: postgres://postgres:password@postgres:5432/trustlayer?sslmode=disable
+      DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-password}@postgres:5432/${POSTGRES_DB:-trustlayer}?sslmode=disable
       REDIS_URL: redis://redis:6379
       ML_SERVICE_URL: http://ml:8001
       PORT: "8080"
-      ENVIRONMENT: development
-      JWT_SECRET: dev-jwt-secret-change-in-production
-      WEBHOOK_SECRET: dev-webhook-secret-change-me-too
-      API_KEY_SECRET: dev-apikey-secret-change-me-too
-      ENCRYPTION_KEY: dev-encryption-key-change-me-too
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      JWT_SECRET: ${JWT_SECRET:-dev-jwt-secret-change-in-production}
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET:-dev-webhook-secret-change-me-too}
+      API_KEY_SECRET: ${API_KEY_SECRET:-dev-apikey-secret-change-me-too}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-dev-encryption-key-change-me-too}
       RATE_LIMIT_REQUESTS: "200"
-      SMTP_HOST: mailpit
-      SMTP_PORT: "1025"
-      SMTP_FROM: noreply@trustlayer.local
-      DASHBOARD_URL: http://localhost:3000
-      CORS_ORIGINS: http://localhost:3000,http://127.0.0.1:3000,http://localhost:8001,http://127.0.0.1:8001
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_FROM: ${SMTP_FROM:-noreply@trustlayer.local}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      DASHBOARD_URL: ${DASHBOARD_URL:-http://localhost:3000}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000,http://localhost:8001,http://127.0.0.1:8001}
       TRUSTLAYER_PLATFORM_ADMINS: ${TRUSTLAYER_PLATFORM_ADMINS:-}
       DEMO_ORG_ID: ${DEMO_ORG_ID:-org_dev}
       DEMO_USER_EMAIL: ${DEMO_USER_EMAIL:-demo@trustlayer.local}
       DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:-trustlayer-demo}
+      TRUSTLAYER_ENABLE_DEMO: ${TRUSTLAYER_ENABLE_DEMO:-false}
       TRUSTLAYER_ML_TOKEN: ${TRUSTLAYER_ML_TOKEN:-}
       CLICKHOUSE_URL: http://clickhouse:8123
     depends_on:
@@ -135,11 +137,14 @@ services:
       dockerfile: Dockerfile
       target: worker
     environment:
-      DATABASE_URL: postgres://postgres:password@postgres:5432/trustlayer?sslmode=disable
+      DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-password}@postgres:5432/${POSTGRES_DB:-trustlayer}?sslmode=disable
       REDIS_URL: redis://redis:6379
       ML_SERVICE_URL: http://ml:8001
-      ENVIRONMENT: development
-      JWT_SECRET: dev-jwt-secret-change-in-production
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      JWT_SECRET: ${JWT_SECRET:-dev-jwt-secret-change-in-production}
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET:-dev-webhook-secret-change-me-too}
+      API_KEY_SECRET: ${API_KEY_SECRET:-dev-apikey-secret-change-me-too}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-dev-encryption-key-change-me-too}
       CLICKHOUSE_URL: http://clickhouse:8123
     depends_on:
       postgres:
@@ -155,7 +160,7 @@ services:
       context: ./dashboard
       dockerfile: Dockerfile
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     environment:
       TRUSTLAYER_API_URL: http://api:8080
       TRUSTLAYER_ML_URL: http://ml:8001

@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"reflect"
 	"strings"
 
 	"github.com/spf13/viper"
@@ -105,9 +106,17 @@ func Load() (*Config, error) {
 	v.SetConfigType("env")
 	_ = v.ReadInConfig() // ok if file doesn't exist
 
-	// Override with actual env vars
-	v.AutomaticEnv()
 	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
+	for i := 0; i < reflect.TypeOf(Config{}).NumField(); i++ {
+		key := reflect.TypeOf(Config{}).Field(i).Tag.Get("mapstructure")
+		if key == "" {
+			continue
+		}
+		if err := v.BindEnv(key); err != nil {
+			return nil, fmt.Errorf("failed to bind %s environment variable: %w", key, err)
+		}
+	}
+	v.AutomaticEnv()
 
 	cfg := &Config{}
 	if err := v.Unmarshal(cfg); err != nil {
