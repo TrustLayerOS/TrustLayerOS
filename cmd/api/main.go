@@ -148,7 +148,7 @@ func main() {
 		sessionSvc, eventsSvc, evaluator, webhookSvc, pool,
 	).WithChallenges(challengeSvc)
 	eventHandler := handlers.NewEventHandler(eventsSvc, moduleClient).WithChallenges(challengeSvc)
-	trustHandler := handlers.NewTrustHandler(sessionSvc, eventsSvc, trustScorer, riskScorer, reputationSvc, evaluator)
+	trustHandler := handlers.NewTrustHandler(sessionSvc, eventsSvc, trustScorer, riskScorer, reputationSvc, evaluator, webhookSvc)
 	webhookHandler := handlers.NewWebhookHandler(webhookSvc)
 	policyHandler := handlers.NewPolicyHandler(pool)
 	authHandler := handlers.NewAuthHandler(apiKeySvc, jwtSvc, pool).WithAudit(auditLogger)

@@ -12,6 +12,7 @@ import (
 	"github.com/trustlayer/trustlayeros/internal/events"
 	"github.com/trustlayer/trustlayeros/internal/reputation"
 	"github.com/trustlayer/trustlayeros/internal/session"
+	"github.com/trustlayer/trustlayeros/internal/webhook"
 )
 
 // TrustHandler handles trust and risk score endpoints.
@@ -22,6 +23,7 @@ type TrustHandler struct {
 	riskScorer    *risk.Scorer
 	reputationSvc *reputation.Service
 	evaluator     *evaluate.Service
+	webhookSvc    *webhook.Service
 }
 
 func NewTrustHandler(
@@ -31,6 +33,7 @@ func NewTrustHandler(
 	riskScorer *risk.Scorer,
 	reputationSvc *reputation.Service,
 	evaluator *evaluate.Service,
+	webhookSvc *webhook.Service,
 ) *TrustHandler {
 	return &TrustHandler{
 		sessionSvc:    sessionSvc,
@@ -39,6 +42,7 @@ func NewTrustHandler(
 		riskScorer:    riskScorer,
 		reputationSvc: reputationSvc,
 		evaluator:     evaluator,
+		webhookSvc:    webhookSvc,
 	}
 }
 
@@ -106,6 +110,27 @@ func (h *TrustHandler) Evaluate(c *gin.Context) {
 		topReason = result.Reasons[0]
 	}
 	_ = h.sessionSvc.SaveDecision(ctx, req.SessionID, string(result.Recommendation), topReason, &result.TrustScore, &result.RiskScore)
+
+	// Partners that score without closing the session still need a webhook.
+	// Prefer POST /v1/sessions/:id/complete when the video check is finished
+	// (also emits session.completed). Subscribe to evaluation.completed for
+	// mid-flow / async evaluate-only integrations.
+	if h.webhookSvc != nil {
+		payload := map[string]interface{}{
+			"session_id":        req.SessionID,
+			"trust_score":       result.TrustScore.Score,
+			"risk_score":        result.RiskScore.Score,
+			"human_probability": result.HumanProbability,
+			"deepfake_risk":     result.DeepfakeRisk,
+			"recommendation":    result.Recommendation,
+			"confidence":        result.Confidence,
+			"reasons":           result.Reasons,
+		}
+		if result.Modules.Deepfake != nil && result.Modules.Deepfake.Implementation != "" {
+			payload["deepfake_implementation"] = result.Modules.Deepfake.Implementation
+		}
+		h.webhookSvc.Dispatch(ctx, orgID, "evaluation.completed", payload)
+	}
 
 	c.JSON(http.StatusOK, result)
 }

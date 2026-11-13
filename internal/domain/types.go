@@ -384,7 +384,10 @@ type DeepfakeResult struct {
 	LivenessPassed *bool    `json:"liveness_passed,omitempty"`
 	// FaceMatch is set only when the ML service compared a reference portrait to a live crop.
 	FaceMatch *float64 `json:"face_match,omitempty"`
-	Reasons   []string `json:"reasons,omitempty"`
+	// Implementation is onnx | heuristic_fallback | mixed. Partners must treat
+	// heuristic_fallback as pilot-only — ML was down or never scored media.
+	Implementation string   `json:"implementation,omitempty"`
+	Reasons        []string `json:"reasons,omitempty"`
 }
 
 type InterviewIntegrityResult struct {
@@ -410,6 +413,8 @@ type SpamResult struct {
 }
 
 type AgentResult struct {
+	// Implementation is always "heuristic" until a labeled agent model ships.
+	Implementation       string   `json:"implementation,omitempty"`
 	TrustScore           float64  `json:"trust_score"`
 	IsAuthorized         bool     `json:"is_authorized"`
 	OwnerVerified        bool     `json:"owner_verified"`

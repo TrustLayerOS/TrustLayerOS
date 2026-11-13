@@ -31,6 +31,7 @@ Optional overrides: `TRUSTLAYER_API_URL`, `TRUSTLAYER_ML_URL`, `TRUSTLAYER_PUBLI
 | Voice | `voice_liveness` PCM → deepfake path |
 | Image | `face_frame` → deepfake path |
 | SDK batch | Batch events + evaluate contract |
+| Dossiers Onboard | IDV-passed metadata → face + liveness + voice → **complete** → risk bucket; fails if `implementation=heuristic_fallback` |
 | HTTP logs | Operational request log |
 
 Cross-repo SDK live tests: in TrustLayerSDK set `TRUSTLAYER_E2E=1` and run `npm test -- tests/e2e.live.test.ts`.

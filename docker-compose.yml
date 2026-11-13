@@ -110,6 +110,7 @@ services:
       DEMO_USER_EMAIL: ${DEMO_USER_EMAIL:-demo@trustlayer.local}
       DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:-trustlayer-demo}
       TRUSTLAYER_ML_TOKEN: ${TRUSTLAYER_ML_TOKEN:-}
+      CLICKHOUSE_URL: http://clickhouse:8123
     depends_on:
       postgres:
         condition: service_healthy
@@ -119,6 +120,8 @@ services:
         condition: service_healthy
       mailpit:
         condition: service_started
+      clickhouse:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:8080/ready"]
       interval: 10s
@@ -137,6 +140,7 @@ services:
       ML_SERVICE_URL: http://ml:8001
       ENVIRONMENT: development
       JWT_SECRET: dev-jwt-secret-change-in-production
+      CLICKHOUSE_URL: http://clickhouse:8123
     depends_on:
       postgres:
         condition: service_healthy

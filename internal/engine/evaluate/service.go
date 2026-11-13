@@ -230,12 +230,30 @@ func BuildResult(
 		reasons = explanation
 	}
 
-	prov := make([]domain.FieldProvenance, 0, len(calibration.Provenance()))
+	prov := make([]domain.FieldProvenance, 0, len(calibration.Provenance())+2)
 	for _, p := range calibration.Provenance() {
-		prov = append(prov, domain.FieldProvenance{
+		entry := domain.FieldProvenance{
 			Field:  p.Field,
 			Source: p.Source,
 			Note:   p.Note,
+		}
+		if bundle.Deepfake != nil && (p.Field == "deepfake_risk" || p.Field == "modules.deepfake") {
+			switch bundle.Deepfake.Implementation {
+			case "heuristic_fallback":
+				entry.Source = "heuristic_fallback"
+				entry.Note = "ML did not score media; research heuristic only — do not treat as production detection"
+			case "mixed":
+				entry.Source = "mixed"
+				entry.Note = "ONNX plus heuristic cues (lip-sync / spectral fallback); check modules.deepfake.implementation"
+			}
+		}
+		prov = append(prov, entry)
+	}
+	if bundle.Agent != nil {
+		prov = append(prov, domain.FieldProvenance{
+			Field:  "modules.agent",
+			Source: "heuristic",
+			Note:   "Research rules (velocity / permissions / swarm); not a production agent defense model",
 		})
 	}
 

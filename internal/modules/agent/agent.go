@@ -128,6 +128,7 @@ func EvaluateContext(ctx context.Context, session *domain.Session, events []*dom
 	recommendation := classifyAgentRecommendation(trustScore, behaviorRisk, len(permViolations))
 
 	return domain.AgentResult{
+		Implementation:       "heuristic",
 		TrustScore:           math.Round(trustScore*10) / 10,
 		IsAuthorized:         isAuthorized,
 		OwnerVerified:        ownerVerified,

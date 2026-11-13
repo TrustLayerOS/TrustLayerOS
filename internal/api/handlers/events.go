@@ -225,17 +225,26 @@ func (h *EventHandler) scoreMedia(c *gin.Context, event *domain.Event) {
 	wav, _ := eventdata.String(event.Data["audio_b64"])
 	feats := eventdata.Floats(event.Data["ml_features"])
 	scored := false
+	mlAttempted := false
 	switch event.Type {
 	case domain.EventTypeFaceFrame:
+		mlAttempted = true
 		if resp, err := h.ml.Deepfake(ctx, mlclient.DeepfakeRequest{
 			SessionID: event.SessionID, ImageB64: img, VideoFeatures: feats,
 		}); err == nil && resp != nil {
 			event.Data["deepfake_probability"] = resp.DeepfakeProbability
 			event.Data["replay_risk"] = resp.ReplayRisk
 			event.Data["ml_status"] = resp.Status
+			if resp.Implementation != "" {
+				event.Data["ml_implementation"] = resp.Implementation
+			}
 			scored = true
+		} else if err != nil {
+			event.Data["ml_status"] = "unavailable"
+			event.Data["ml_error"] = err.Error()
 		}
 	case domain.EventTypeLivenessPassed, domain.EventTypeLivenessFailed, domain.EventTypeLivenessStarted:
+		mlAttempted = true
 		ch, _ := eventdata.String(event.Data["challenge"])
 		passed, _ := event.Data["passed_client"].(bool)
 		motion, _ := event.Data["motion"].(map[string]interface{})
@@ -247,8 +256,12 @@ func (h *EventHandler) scoreMedia(c *gin.Context, event *domain.Event) {
 			event.Data["liveness_passed"] = resp.Passed
 			event.Data["replay_risk"] = resp.ReplayRisk
 			scored = true
+		} else if err != nil {
+			event.Data["ml_status"] = "unavailable"
+			event.Data["ml_error"] = err.Error()
 		}
 	case domain.EventTypeVoiceLiveness, domain.EventTypeVoiceCloneRisk, domain.EventTypeSpeakerReference:
+		mlAttempted = true
 		pcm := eventdata.Floats(event.Data["audio_pcm"])
 		sr := 0
 		if n, ok := eventdata.Float(event.Data["sample_rate"]); ok {
@@ -260,16 +273,27 @@ func (h *EventHandler) scoreMedia(c *gin.Context, event *domain.Event) {
 			if event.Type != domain.EventTypeSpeakerReference {
 				event.Data["clone_probability"] = resp.CloneProbability
 				event.Data["voice_liveness"] = resp.LivenessProbability
+				if resp.Implementation != "" {
+					event.Data["ml_implementation"] = resp.Implementation
+				}
 				scored = true
 			}
 			if len(resp.SpeakerEmbedding) >= 8 {
 				event.Data["speaker_embedding"] = resp.SpeakerEmbedding
 				event.Data["speaker_impl"] = resp.SpeakerImpl
 			}
+		} else if err != nil {
+			event.Data["ml_status"] = "unavailable"
+			event.Data["ml_error"] = err.Error()
 		}
 	}
 	if scored {
 		event.Data["server_scored"] = true
+	} else if mlAttempted {
+		// Visible to evaluate / partners: media was posted but ONNX did not annotate.
+		if _, ok := event.Data["ml_status"]; !ok {
+			event.Data["ml_status"] = "unscored"
+		}
 	}
 }
 

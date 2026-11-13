@@ -374,6 +374,16 @@ func Evaluate(ctx context.Context, session *domain.Session, events []*domain.Eve
 	}
 
 	status := classifyDeepfake(combined)
+	implementation := "onnx"
+	switch {
+	case !mlCalled:
+		implementation = "heuristic_fallback"
+		reasons = append(reasons, "ml_unavailable_or_unscored")
+	case containsReason(reasons, "heuristic_media_estimate") ||
+		containsReason(reasons, "lip_sync_heuristic") ||
+		containsReason(reasons, "voice_onnx_fallback"):
+		implementation = "mixed"
+	}
 	return domain.DeepfakeResult{
 		DeepfakeProbability: math.Round(combined*1000) / 1000,
 		Confidence:          confidence,
@@ -386,6 +396,7 @@ func Evaluate(ctx context.Context, session *domain.Session, events []*domain.Eve
 		SpeakerMatch:        speaker,
 		LivenessPassed:      livenessPassed,
 		FaceMatch:           faceMatch,
+		Implementation:      implementation,
 		Reasons:             unique(reasons),
 	}
 }
