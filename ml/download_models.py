@@ -128,8 +128,15 @@ def _download(url: str, dest: Path) -> None:
 
 
 def main() -> int:
+    with_identity = "--with-identity" in sys.argv
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
     print(f"Downloading models into {MODELS_DIR}")
+    if with_identity:
+        print(
+            "--with-identity: face_embed.onnx / speaker_ecapa.onnx are not auto-fetched "
+            "(no stable public URL). Place them under ml/models/ yourself "
+            "(face_embed ≥1 MB NCHW 112; speaker_ecapa ≥20 MB 16 kHz)."
+        )
     failed: list[str] = []
 
     for name, urls, min_size in DOWNLOADS:
@@ -156,14 +163,16 @@ def main() -> int:
                 dest.unlink()
 
     print()
-    for name, hint in (
-        ("speaker_ecapa.onnx", "speaker_match stays spectral-speaker-v0"),
-        ("face_embed.onnx", "face_match stays crop-grid-0.1"),
+    identity_ok = True
+    for name, hint, min_size in (
+        ("speaker_ecapa.onnx", "speaker_match stays spectral-speaker-v0", 20_000_000),
+        ("face_embed.onnx", "face_match stays crop-grid-0.1", 1_000_000),
     ):
         dest = MODELS_DIR / name
-        if dest.exists() and dest.stat().st_size > 0:
-            print(f"[optional] {name} present")
+        if dest.exists() and dest.stat().st_size >= min_size:
+            print(f"[optional] {name} present ({dest.stat().st_size / 1e6:.1f} MB)")
         else:
+            identity_ok = False
             print(f"[optional] {name} absent; {hint}")
     print()
     for name in failed:
@@ -183,6 +192,9 @@ def main() -> int:
         return 1
 
     print("All required models ready.")
+    if with_identity and not identity_ok:
+        print("Identity models still absent — face/speaker match will use research fallbacks.")
+        return 2
     return 0
 
 

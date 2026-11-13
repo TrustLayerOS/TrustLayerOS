@@ -97,15 +97,17 @@ func (h *EventHandler) IngestEvent(c *gin.Context) {
 	h.scoreMedia(c, event)
 
 	if err := h.eventsSvc.Ingest(c.Request.Context(), event); err != nil {
-		switch err {
-		case events.ErrConsentRequired:
+		switch {
+		case err == events.ErrConsentRequired:
 			c.JSON(http.StatusForbidden, gin.H{"error": "consent_required", "message": "biometric events need consent"})
-		case events.ErrSessionNotFound:
+		case err == events.ErrSessionNotFound:
 			c.JSON(http.StatusNotFound, gin.H{"error": "session_not_found"})
-		case events.ErrSessionOrgMismatch:
+		case err == events.ErrSessionOrgMismatch:
 			c.JSON(http.StatusForbidden, gin.H{"error": "session_org_mismatch"})
-		case events.ErrChallengeRequired, events.ErrChallengeInvalid:
+		case err == events.ErrChallengeRequired, err == events.ErrChallengeInvalid:
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		case strings.Contains(err.Error(), "consent_lookup_failed"):
+			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "consent_lookup_failed", "message": err.Error()})
 		default:
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "event_ingestion_failed", "message": err.Error()})
 		}

@@ -188,10 +188,12 @@ type RuntimeReport struct {
 	Provider string `json:"provider,omitempty"`
 	Voice    string `json:"voice"`
 	Models   struct {
-		Face     bool `json:"face"`
-		Deepfake bool `json:"deepfake"`
-		Liveness bool `json:"liveness"`
-		Voice    bool `json:"voice"`
+		Face      bool `json:"face"`
+		Deepfake  bool `json:"deepfake"`
+		Liveness  bool `json:"liveness"`
+		Voice     bool `json:"voice"`
+		FaceEmbed bool `json:"face_embed"`
+		Speaker   bool `json:"speaker"`
 	} `json:"models"`
 }
 
@@ -221,10 +223,12 @@ func (c *Client) Ready(ctx context.Context) RuntimeReport {
 		Status   string `json:"status"`
 		Provider string `json:"provider"`
 		Models   struct {
-			Face     bool `json:"face"`
-			Deepfake bool `json:"deepfake"`
-			Liveness bool `json:"liveness"`
-			Voice    bool `json:"voice"`
+			Face      bool `json:"face"`
+			Deepfake  bool `json:"deepfake"`
+			Liveness  bool `json:"liveness"`
+			Voice     bool `json:"voice"`
+			FaceEmbed bool `json:"face_embed"`
+			Speaker   bool `json:"speaker"`
 		} `json:"models"`
 	}
 	if err := json.Unmarshal(body, &parsed); err != nil && resp.StatusCode >= 500 {

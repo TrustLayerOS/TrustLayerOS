@@ -76,7 +76,23 @@ function isUncalibrated(v: ModelVersion): boolean {
   return !v.calibration_note || !v.calibrated_on;
 }
 
-function runtimeBadge(name: string, runtime: { ml: string; voice: string; models: { face: boolean; deepfake: boolean; liveness: boolean; voice: boolean } } | undefined) {
+function runtimeBadge(
+  name: string,
+  runtime:
+    | {
+        ml: string;
+        voice: string;
+        models: {
+          face: boolean;
+          deepfake: boolean;
+          liveness: boolean;
+          voice: boolean;
+          face_embed?: boolean;
+          speaker?: boolean;
+        };
+      }
+    | undefined
+) {
   if (!runtime || runtime.ml !== "up") return "ML down";
   const key = name.includes("voice")
     ? runtime.voice === "loaded"
@@ -164,6 +180,20 @@ export default function ModelsPage() {
           </div>
         )}
       </div>
+
+      {runtime && (
+        <div className="card px-5 py-3 text-xs text-muted space-y-1">
+          <p className="text-foreground font-medium">Identity heads (optional)</p>
+          <p>
+            face_embed {runtime.models.face_embed ? "loaded" : "absent → crop-grid fallback"} · speaker{" "}
+            {runtime.models.speaker ? "loaded" : "absent → spectral-speaker fallback"}
+          </p>
+          <p>
+            Loaded ONNX media is still uncalibrated OSS until real labeled clips calibrate thresholds.
+            F1 bars below may be synthetic fixture hold-out — not production ROC.
+          </p>
+        </div>
+      )}
 
       {thresholds && (
         <div className="card px-5 py-4 space-y-3">

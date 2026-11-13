@@ -11,6 +11,7 @@ import (
 func NeedsBiometricConsent(t domain.EventType) bool {
 	switch t {
 	case domain.EventTypeFaceFrame,
+		domain.EventTypeFaceReference,
 		domain.EventTypeVoiceLiveness,
 		domain.EventTypeVoiceCloneRisk,
 		domain.EventTypeLivenessStarted,

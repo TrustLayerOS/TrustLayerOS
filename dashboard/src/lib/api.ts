@@ -106,6 +106,7 @@ export interface EvaluationData {
   trust_score: TrustScoreData;
   risk_score: RiskScoreData;
   explanation: string[];
+  field_provenance?: FieldProvenance[];
   modules?: {
     interview?: {
       integrity_score: number;
@@ -124,6 +125,9 @@ export interface EvaluationData {
       lip_sync_risk?: number;
       av_sync_risk?: number;
       liveness_passed?: boolean;
+      face_match?: number;
+      /** onnx | mixed | heuristic_fallback */
+      implementation?: string;
       reasons?: string[];
     };
     bot?: {
@@ -151,6 +155,7 @@ export interface EvaluationData {
       action: string;
     };
     agent?: {
+      implementation?: string;
       trust_score: number;
       is_authorized: boolean;
       owner_verified: boolean;
@@ -202,7 +207,14 @@ export interface MLRuntime {
   status: string;
   provider?: string;
   voice: string;
-  models: { face: boolean; deepfake: boolean; liveness: boolean; voice: boolean };
+  models: {
+    face: boolean;
+    deepfake: boolean;
+    liveness: boolean;
+    voice: boolean;
+    face_embed?: boolean;
+    speaker?: boolean;
+  };
 }
 
 export function getModelRuntime() {

@@ -269,7 +269,11 @@ func (s *Service) authorizeAndMinimize(ctx context.Context, event *domain.Event)
 		if s.consent != nil && event.OrgID != "" {
 			userID = s.sessionUser(ctx, event.SessionID)
 			if userID != "" {
-				granted, _ := s.consent.HasConsent(ctx, event.OrgID, userID, "biometric")
+				granted, err := s.consent.HasConsent(ctx, event.OrgID, userID, "biometric")
+				if err != nil {
+					// Fail closed: a consent-ledger outage must not look like a soft deny.
+					return fmt.Errorf("consent_lookup_failed: %w", err)
+				}
 				ok = granted
 			}
 		}

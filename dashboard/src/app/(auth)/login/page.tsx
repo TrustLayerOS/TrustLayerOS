@@ -107,7 +107,6 @@ export default function LoginPage() {
           </Link>
         </p>
 
-        <p className="text-center text-[11px] text-muted">Google sign-in coming soon</p>
       </div>
     </div>
   );

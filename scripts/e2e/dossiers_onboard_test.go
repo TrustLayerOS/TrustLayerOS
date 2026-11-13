@@ -41,7 +41,7 @@ func TestDossiersOnboardVideoCheck(t *testing.T) {
 		"image_b64":   tinyJPEG,
 		"ml_features": frameFeatures(0.12),
 	})
-	sendEvent(t, c, sid, "liveness_passed", map[string]any{
+	sendEvent(t, c, sid, "liveness_challenge_passed", map[string]any{
 		"consent":       true,
 		"challenge_id":  challengeID,
 		"challenge":     challengeAction,

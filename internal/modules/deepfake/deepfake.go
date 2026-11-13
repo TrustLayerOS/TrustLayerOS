@@ -78,6 +78,14 @@ func Evaluate(ctx context.Context, session *domain.Session, events []*domain.Eve
 			continue
 		}
 		serverScored, _ := ev.Data["server_scored"].(bool)
+		if status, ok := eventdata.String(ev.Data["ml_status"]); ok {
+			switch status {
+			case "unavailable":
+				reasons = append(reasons, "ml_unavailable_or_unscored")
+			case "unscored":
+				reasons = append(reasons, "ml_unavailable_or_unscored")
+			}
+		}
 
 		switch ev.Type {
 		case domain.EventTypeDeepfakeDetected:
@@ -208,6 +216,8 @@ func Evaluate(ctx context.Context, session *domain.Session, events []*domain.Eve
 			replayRisk = math.Max(replayRisk, resp.ReplayRisk)
 			reasons = append(reasons, resp.Reasons...)
 			mlCalled = true
+		} else {
+			reasons = append(reasons, "ml_deepfake_unavailable")
 		}
 	}
 
@@ -225,6 +235,7 @@ func Evaluate(ctx context.Context, session *domain.Session, events []*domain.Eve
 			SampleRate:    w.rate,
 		})
 		if err != nil || resp == nil {
+			reasons = append(reasons, "ml_voice_unavailable")
 			continue
 		}
 		voiceClone = math.Max(voiceClone, resp.CloneProbability)
@@ -272,6 +283,8 @@ func Evaluate(ctx context.Context, session *domain.Session, events []*domain.Eve
 				p := false
 				livenessPassed = &p
 			}
+		} else {
+			reasons = append(reasons, "ml_liveness_unavailable")
 		}
 	}
 
@@ -381,7 +394,11 @@ func Evaluate(ctx context.Context, session *domain.Session, events []*domain.Eve
 		reasons = append(reasons, "ml_unavailable_or_unscored")
 	case containsReason(reasons, "heuristic_media_estimate") ||
 		containsReason(reasons, "lip_sync_heuristic") ||
-		containsReason(reasons, "voice_onnx_fallback"):
+		containsReason(reasons, "voice_onnx_fallback") ||
+		containsReason(reasons, "ml_deepfake_unavailable") ||
+		containsReason(reasons, "ml_voice_unavailable") ||
+		containsReason(reasons, "ml_liveness_unavailable") ||
+		containsReason(reasons, "ml_unavailable_or_unscored"):
 		implementation = "mixed"
 	}
 	return domain.DeepfakeResult{

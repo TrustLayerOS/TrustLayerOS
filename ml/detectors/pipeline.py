@@ -13,6 +13,7 @@ from .liveness import score_liveness
 from .liveness_onnx import LivenessONNX
 from .media import decode_audio, decode_image_b64, resample_mono, rgb_to_bgr
 from .runtime import provider_label
+from .face_embed import FaceEmbedONNX
 from .speaker_onnx import SpeakerONNX
 from .voice import score_voice
 from .voice_onnx import MISSING_CLONE_FLOOR, VoiceONNX
@@ -34,14 +35,17 @@ class MediaPipeline:
         self.liveness = _safe("liveness", LivenessONNX)
         self.voice = _safe("voice", VoiceONNX)
         self.speaker = _safe("speaker", SpeakerONNX)
+        self.face_embed = _safe("face_embed", FaceEmbedONNX)
         self.provider = provider_label()
         logger.info(
-            "media pipeline provider=%s face=%s deepfake=%s liveness=%s voice=%s",
+            "media pipeline provider=%s face=%s deepfake=%s liveness=%s voice=%s speaker=%s face_embed=%s",
             self.provider,
             self.face.backend,
             self.deepfake.ready,
             self.liveness.ready,
             self.voice.ready,
+            getattr(self.speaker, "ready", False),
+            getattr(self.face_embed, "ready", False),
         )
 
     def status(self) -> dict[str, Any]:
@@ -54,6 +58,8 @@ class MediaPipeline:
                 "deepfake": self.deepfake.ready,
                 "liveness": self.liveness.ready,
                 "voice": self.voice.ready,
+                "speaker": bool(getattr(self.speaker, "ready", False)),
+                "face_embed": bool(getattr(self.face_embed, "ready", False)),
             },
         }
 
