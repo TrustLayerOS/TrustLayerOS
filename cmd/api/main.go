@@ -152,6 +152,8 @@ func main() {
 	webhookHandler := handlers.NewWebhookHandler(webhookSvc)
 	policyHandler := handlers.NewPolicyHandler(pool)
 	authHandler := handlers.NewAuthHandler(apiKeySvc, jwtSvc, pool).WithAudit(auditLogger)
+	projectHandler := handlers.NewProjectHandler(pool)
+	pageViewHandler := handlers.NewPageViewHandler(pool)
 	accountHandler := handlers.NewAccountHandler(userSvc, mailer, cfg.DashboardURL, logger)
 	orgHandler := handlers.NewOrgHandler(userSvc, mailer, cfg.DashboardURL, logger)
 	streamHandler := handlers.NewStreamHandler(sessionSvc, eventsSvc, evaluator)
@@ -169,12 +171,14 @@ func main() {
 		WebhookHandler:    webhookHandler,
 		PolicyHandler:     policyHandler,
 		AuthHandler:       authHandler,
+		ProjectHandler:    projectHandler,
 		AccountHandler:    accountHandler,
 		OrgHandler:        orgHandler,
 		StreamHandler:     streamHandler,
 		AlertHandler:      alertHandler,
 		ComplianceHandler: complianceHandler,
 		AnalyticsHandler:  analyticsHandler,
+		PageViewHandler:   pageViewHandler,
 		ModelsHandler:     modelsHandler,
 		PlatformHandler:   platformHandler,
 		UserSvc:           userSvc,

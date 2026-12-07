@@ -29,10 +29,10 @@ export function PlatformSidebar() {
   const pathname = usePathname();
 
   return (
-    <aside className="hidden md:flex w-[240px] shrink-0 flex-col h-full border-r border-border bg-[var(--sidebar)]">
-      <div className="px-4 py-5 border-b border-border">
+    <aside className="app-sidebar hidden md:flex w-[248px] shrink-0 flex-col h-full border-r">
+      <div className="sidebar-brand px-4 py-5 border-b">
         <Link href="/platform" className="flex items-center gap-2.5 min-w-0">
-          <div className="flex h-7 w-7 items-center justify-center rounded-md bg-accent text-accent-foreground">
+          <div className="sidebar-logo flex h-8 w-8 items-center justify-center rounded-xl">
             <Shield className="h-3.5 w-3.5" />
           </div>
           <div className="min-w-0">
@@ -41,7 +41,7 @@ export function PlatformSidebar() {
           </div>
         </Link>
       </div>
-      <nav className="flex-1 overflow-y-auto px-2 py-4">
+      <nav className="flex-1 overflow-y-auto px-2.5 py-5">
         <ul className="space-y-0.5">
           {nav.map(({ href, label, icon: Icon }) => {
             const active = href === "/platform" ? pathname === "/platform" : pathname.startsWith(href);

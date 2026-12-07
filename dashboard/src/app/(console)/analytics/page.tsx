@@ -8,8 +8,9 @@ import {
 } from "recharts";
 import { StatCard } from "@/components/ui/StatCard";
 import { EmptyState } from "@/components/ui/EmptyState";
+import Link from "next/link";
 import { TrendingUp, Users, ShieldAlert, CheckCircle, BarChart3 } from "lucide-react";
-import { getAnalyticsOverview } from "@/lib/api";
+import { getAnalyticsOverview, getPageViewAnalytics } from "@/lib/api";
 import { chartTooltip, useChartTheme } from "@/lib/chartTheme";
 
 function formatDelta(n: number, suffix = ""): string {
@@ -24,12 +25,22 @@ function titleCase(s: string): string {
     .replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-export default function AnalyticsPage() {
+export default function AnalyticsPage({
+  searchParams,
+}: {
+  searchParams?: { project_id?: string };
+}) {
+  const projectId = searchParams?.project_id;
   const chart = useChartTheme();
   const tip = chartTooltip(chart);
   const { data, error, isLoading } = useSWR(
-    "analytics-overview",
-    () => getAnalyticsOverview(7),
+    `analytics-overview:${projectId ?? "all"}`,
+    () => getAnalyticsOverview(7, projectId),
+    { refreshInterval: 30000 }
+  );
+  const { data: pageViews, error: pageViewsError } = useSWR(
+    `pageviews:${projectId ?? "all"}`,
+    () => getPageViewAnalytics(7, projectId),
     { refreshInterval: 30000 }
   );
 
@@ -45,13 +56,21 @@ export default function AnalyticsPage() {
     recommendation: titleCase(r.recommendation),
   }));
   const hasSessions = (summary?.total_sessions ?? 0) > 0;
+  const hasScoredSessions = (summary?.scored_sessions ?? 0) > 0;
 
   return (
     <div className="space-y-6 max-w-7xl">
       <div>
         <h1 className="text-xl font-semibold text-foreground">Analytics</h1>
         <p className="text-sm text-muted mt-0.5">
-          Trust patterns, risk trends, and platform intelligence · last{" "}
+          {projectId ? (
+            <>
+              Project-scoped view ·{" "}
+              <Link href="/analytics" className="underline hover:text-foreground">Clear project filter</Link>
+              {" · "}
+            </>
+          ) : null}
+          Trust and risk scores are from evaluated sessions; page views are reported separately · last{" "}
           {data?.period_days ?? 7} days
         </p>
       </div>
@@ -62,11 +81,11 @@ export default function AnalyticsPage() {
         </p>
       )}
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
         <StatCard
-          label="Avg Trust Score"
-          value={isLoading ? "…" : String(Math.round(summary?.avg_trust ?? 0))}
-          delta={`${formatDelta(summary?.avg_trust_delta ?? 0, " pts")} vs prior period`}
+          label="Mean Trust Score"
+          value={isLoading ? "…" : hasScoredSessions ? `${Math.round(summary?.avg_trust ?? 0)} / 100` : "—"}
+          delta={hasScoredSessions ? `${formatDelta(summary?.avg_trust_delta ?? 0, " pts")} vs prior period` : "No scored sessions"}
           positive={(summary?.avg_trust_delta ?? 0) >= 0}
           icon={TrendingUp}
           iconColor="text-foreground"
@@ -95,7 +114,22 @@ export default function AnalyticsPage() {
           icon={CheckCircle}
           iconColor="text-foreground"
         />
+        <StatCard
+          label="Page Views (7 days)"
+          value={pageViewsError ? "unavailable" : pageViews ? pageViews.page_views.toLocaleString() : "…"}
+          delta="Separate from trust sessions"
+          icon={BarChart3}
+          iconColor="text-foreground"
+        />
       </div>
+      {pageViewsError && (
+        <p role="alert" className="text-sm text-danger">
+          Page-view analytics could not be loaded: {pageViewsError instanceof Error ? pageViewsError.message : "request failed"}
+        </p>
+      )}
+      <p className="text-xs text-muted -mt-4">
+        Mean trust is the average 0–100 score of scored sessions in the selected project and period. It does not represent the percentage of site visitors who are human.
+      </p>
 
       {!isLoading && !hasSessions ? (
         <EmptyState

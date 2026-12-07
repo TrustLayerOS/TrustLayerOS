@@ -20,6 +20,7 @@ type Overview struct {
 
 type Summary struct {
 	AvgTrust           float64 `json:"avg_trust"`
+	ScoredSessions     int64   `json:"scored_sessions"`
 	AvgTrustDelta      float64 `json:"avg_trust_delta"`
 	AvgRisk            float64 `json:"avg_risk"`
 	VerifiedUsers      int64   `json:"verified_users"`
@@ -66,6 +67,11 @@ func NewQueryService(db *pgxpool.Pool) *QueryService {
 
 // GetOverview aggregates trust/risk/session analytics for an organization.
 func (s *QueryService) GetOverview(ctx context.Context, orgID string, days int) (*Overview, error) {
+	return s.GetProjectOverview(ctx, orgID, "", days)
+}
+
+// GetProjectOverview aggregates analytics for an organization or one of its projects.
+func (s *QueryService) GetProjectOverview(ctx context.Context, orgID, projectID string, days int) (*Overview, error) {
 	if days <= 0 || days > 90 {
 		days = 7
 	}
@@ -74,27 +80,27 @@ func (s *QueryService) GetOverview(ctx context.Context, orgID string, days int) 
 	periodStart := now.AddDate(0, 0, -days)
 	prevStart := periodStart.AddDate(0, 0, -days)
 
-	summary, err := s.summary(ctx, orgID, periodStart, prevStart, now)
+	summary, err := s.summary(ctx, orgID, projectID, periodStart, prevStart, now)
 	if err != nil {
 		return nil, err
 	}
 
-	trend, err := s.trend(ctx, orgID, periodStart, days)
+	trend, err := s.trend(ctx, orgID, projectID, periodStart, days)
 	if err != nil {
 		return nil, err
 	}
 
-	modules, err := s.modules(ctx, orgID, periodStart)
+	modules, err := s.modules(ctx, orgID, projectID, periodStart)
 	if err != nil {
 		return nil, err
 	}
 
-	signals, err := s.topSignals(ctx, orgID, periodStart)
+	signals, err := s.topSignals(ctx, orgID, projectID, periodStart)
 	if err != nil {
 		return nil, err
 	}
 
-	recs, err := s.recommendations(ctx, orgID, periodStart)
+	recs, err := s.recommendations(ctx, orgID, projectID, periodStart)
 	if err != nil {
 		return nil, err
 	}
@@ -109,23 +115,25 @@ func (s *QueryService) GetOverview(ctx context.Context, orgID string, days int) 
 	}, nil
 }
 
-func (s *QueryService) summary(ctx context.Context, orgID string, start, prevStart, end time.Time) (*Summary, error) {
+func (s *QueryService) summary(ctx context.Context, orgID, projectID string, start, prevStart, end time.Time) (*Summary, error) {
 	var cur struct {
-		total, completed, verified, highRisk int64
-		avgTrust, avgRisk                    *float64
+		total, completed, scored, verified, highRisk int64
+		avgTrust, avgRisk                             *float64
 	}
 	err := s.db.QueryRow(ctx, `
 		SELECT
 			COUNT(*),
 			COUNT(*) FILTER (WHERE status = 'completed'),
+			COUNT(*) FILTER (WHERE trust_score IS NOT NULL),
 			COUNT(*) FILTER (WHERE trust_score IS NOT NULL AND trust_score >= 70),
 			COUNT(*) FILTER (WHERE risk_score IS NOT NULL AND risk_score >= 70),
 			AVG(trust_score),
 			AVG(risk_score)
 		FROM sessions
-		WHERE organization_id = $1 AND created_at >= $2 AND created_at < $3`,
-		orgID, start, end,
-	).Scan(&cur.total, &cur.completed, &cur.verified, &cur.highRisk, &cur.avgTrust, &cur.avgRisk)
+		WHERE organization_id = $1 AND created_at >= $2 AND created_at < $3
+		  AND ($4 = '' OR project_id = $4)`,
+		orgID, start, end, projectID,
+	).Scan(&cur.total, &cur.completed, &cur.scored, &cur.verified, &cur.highRisk, &cur.avgTrust, &cur.avgRisk)
 	if err != nil {
 		return nil, fmt.Errorf("summary current: %w", err)
 	}
@@ -133,21 +141,26 @@ func (s *QueryService) summary(ctx context.Context, orgID string, start, prevSta
 	var prevAvgTrust *float64
 	_ = s.db.QueryRow(ctx, `
 		SELECT AVG(trust_score) FROM sessions
-		WHERE organization_id = $1 AND created_at >= $2 AND created_at < $3`,
-		orgID, prevStart, start,
+		WHERE organization_id = $1 AND created_at >= $2 AND created_at < $3
+		  AND ($4 = '' OR project_id = $4)`,
+		orgID, prevStart, start, projectID,
 	).Scan(&prevAvgTrust)
 
 	var riskEvents, prevRiskEvents int64
 	// alerts table may be missing if 003 wasn't applied — ignore errors
 	_ = s.db.QueryRow(ctx, `
-		SELECT COUNT(*) FROM alerts
-		WHERE organization_id = $1 AND created_at >= $2 AND created_at < $3`,
-		orgID, start, end,
+		SELECT COUNT(*) FROM alerts a
+		LEFT JOIN sessions s ON s.id = a.session_id
+		WHERE a.organization_id = $1 AND a.created_at >= $2 AND a.created_at < $3
+		  AND ($4 = '' OR s.project_id = $4)`,
+		orgID, start, end, projectID,
 	).Scan(&riskEvents)
 	_ = s.db.QueryRow(ctx, `
-		SELECT COUNT(*) FROM alerts
-		WHERE organization_id = $1 AND created_at >= $2 AND created_at < $3`,
-		orgID, prevStart, start,
+		SELECT COUNT(*) FROM alerts a
+		LEFT JOIN sessions s ON s.id = a.session_id
+		WHERE a.organization_id = $1 AND a.created_at >= $2 AND a.created_at < $3
+		  AND ($4 = '' OR s.project_id = $4)`,
+		orgID, prevStart, start, projectID,
 	).Scan(&prevRiskEvents)
 
 	// Fall back to high-risk sessions as "risk events" when no alerts
@@ -156,8 +169,9 @@ func (s *QueryService) summary(ctx context.Context, orgID string, start, prevSta
 		_ = s.db.QueryRow(ctx, `
 			SELECT COUNT(*) FILTER (WHERE risk_score IS NOT NULL AND risk_score >= 70)
 			FROM sessions
-			WHERE organization_id = $1 AND created_at >= $2 AND created_at < $3`,
-			orgID, prevStart, start,
+			WHERE organization_id = $1 AND created_at >= $2 AND created_at < $3
+			  AND ($4 = '' OR project_id = $4)`,
+			orgID, prevStart, start, projectID,
 		).Scan(&prevRiskEvents)
 	}
 
@@ -189,6 +203,7 @@ func (s *QueryService) summary(ctx context.Context, orgID string, start, prevSta
 
 	return &Summary{
 		AvgTrust:           round1(avgTrust),
+		ScoredSessions:     cur.scored,
 		AvgTrustDelta:      round1(delta),
 		AvgRisk:            round1(avgRisk),
 		VerifiedUsers:      cur.verified,
@@ -201,7 +216,7 @@ func (s *QueryService) summary(ctx context.Context, orgID string, start, prevSta
 	}, nil
 }
 
-func (s *QueryService) trend(ctx context.Context, orgID string, start time.Time, days int) ([]TrendPoint, error) {
+func (s *QueryService) trend(ctx context.Context, orgID, projectID string, start time.Time, days int) ([]TrendPoint, error) {
 	rows, err := s.db.Query(ctx, `
 		SELECT date_trunc('day', created_at AT TIME ZONE 'UTC')::date AS day,
 		       COUNT(*)::bigint,
@@ -209,9 +224,10 @@ func (s *QueryService) trend(ctx context.Context, orgID string, start time.Time,
 		       COALESCE(AVG(risk_score), 0)
 		FROM sessions
 		WHERE organization_id = $1 AND created_at >= $2
+		  AND ($3 = '' OR project_id = $3)
 		GROUP BY 1
 		ORDER BY 1`,
-		orgID, start,
+		orgID, start, projectID,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("trend: %w", err)
@@ -256,7 +272,7 @@ func (s *QueryService) trend(ctx context.Context, orgID string, start time.Time,
 	return out, nil
 }
 
-func (s *QueryService) modules(ctx context.Context, orgID string, start time.Time) ([]ModuleStat, error) {
+func (s *QueryService) modules(ctx context.Context, orgID, projectID string, start time.Time) ([]ModuleStat, error) {
 	rows, err := s.db.Query(ctx, `
 		SELECT LOWER(m) AS module,
 		       COUNT(*)::bigint AS total,
@@ -264,10 +280,11 @@ func (s *QueryService) modules(ctx context.Context, orgID string, start time.Tim
 		FROM sessions s
 		CROSS JOIN LATERAL unnest(s.modules) AS m
 		WHERE s.organization_id = $1 AND s.created_at >= $2
+		  AND ($3 = '' OR s.project_id = $3)
 		GROUP BY 1
 		ORDER BY flagged DESC, total DESC
 		LIMIT 12`,
-		orgID, start,
+		orgID, start, projectID,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("modules: %w", err)
@@ -288,15 +305,16 @@ func (s *QueryService) modules(ctx context.Context, orgID string, start time.Tim
 	return out, rows.Err()
 }
 
-func (s *QueryService) recommendations(ctx context.Context, orgID string, start time.Time) ([]RecommendationStat, error) {
+func (s *QueryService) recommendations(ctx context.Context, orgID, projectID string, start time.Time) ([]RecommendationStat, error) {
 	rows, err := s.db.Query(ctx, `
 		SELECT COALESCE(NULLIF(metadata->>'recommendation', ''), 'unevaluated') AS recommendation,
 		       COUNT(*)::bigint
 		FROM sessions
 		WHERE organization_id = $1 AND created_at >= $2
+		  AND ($3 = '' OR project_id = $3)
 		GROUP BY 1
 		ORDER BY 2 DESC`,
-		orgID, start,
+		orgID, start, projectID,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("recommendations: %w", err)
@@ -317,16 +335,17 @@ func (s *QueryService) recommendations(ctx context.Context, orgID string, start 
 	return out, rows.Err()
 }
 
-func (s *QueryService) topSignals(ctx context.Context, orgID string, start time.Time) ([]SignalStat, error) {
+func (s *QueryService) topSignals(ctx context.Context, orgID, projectID string, start time.Time) ([]SignalStat, error) {
 	rows, err := s.db.Query(ctx, `
 		SELECT e.type, COUNT(*)::bigint
 		FROM events e
 		JOIN sessions s ON s.id = e.session_id
 		WHERE s.organization_id = $1 AND e.created_at >= $2
+		  AND ($3 = '' OR s.project_id = $3)
 		GROUP BY e.type
 		ORDER BY COUNT(*) DESC
 		LIMIT 10`,
-		orgID, start,
+		orgID, start, projectID,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("signals: %w", err)

@@ -27,7 +27,12 @@ func (h *AnalyticsHandler) Overview(c *gin.Context) {
 		}
 	}
 
-	overview, err := h.query.GetOverview(c.Request.Context(), middleware.GetOrgID(c), days)
+	overview, err := h.query.GetProjectOverview(
+		c.Request.Context(),
+		middleware.GetOrgID(c),
+		c.Query("project_id"),
+		days,
+	)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"error":   "analytics_failed",

@@ -10,6 +10,7 @@ import (
 
 const (
 	ContextOrgID         = "org_id"
+	ContextProjectID     = "project_id"
 	ContextKeyType       = "key_type"
 	ContextUserID        = "user_id"
 	ContextRole          = "role"
@@ -41,7 +42,7 @@ func Auth(apiKeySvc *auth.APIKeyService, jwtSvc *auth.JWTService) gin.HandlerFun
 
 		// Try API key first
 		if strings.HasPrefix(token, "tl_") {
-			orgID, keyType, err := apiKeySvc.ValidateKey(c.Request.Context(), token)
+			orgID, keyType, projectID, err := apiKeySvc.ValidateKeyWithProject(c.Request.Context(), token)
 			if err != nil {
 				c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{
 					"error":   "invalid_api_key",
@@ -50,6 +51,7 @@ func Auth(apiKeySvc *auth.APIKeyService, jwtSvc *auth.JWTService) gin.HandlerFun
 				return
 			}
 			c.Set(ContextOrgID, orgID)
+			c.Set(ContextProjectID, projectID)
 			c.Set(ContextKeyType, keyType)
 			c.Set(ContextRole, "") // API keys are not role-scoped; use RequireSecretKey
 			c.Next()
@@ -167,6 +169,31 @@ func GetOrgID(c *gin.Context) string {
 	orgID, _ := c.Get(ContextOrgID)
 	s, _ := orgID.(string)
 	return s
+}
+
+func GetProjectID(c *gin.Context) string {
+	projectID, _ := c.Get(ContextProjectID)
+	s, _ := projectID.(string)
+	return s
+}
+
+func GetKeyType(c *gin.Context) string {
+	keyType, _ := c.Get(ContextKeyType)
+	s, _ := keyType.(string)
+	return s
+}
+
+// SessionScopeAllowed keeps user sessions organization-scoped and API-key
+// sessions bound to the project associated with that key.
+func SessionScopeAllowed(c *gin.Context, organizationID, projectID string) bool {
+	if orgID := GetOrgID(c); orgID != "" && orgID != organizationID {
+		return false
+	}
+	if GetKeyType(c) == "jwt" {
+		return true
+	}
+	keyProjectID := GetProjectID(c)
+	return keyProjectID == "" || keyProjectID == projectID
 }
 
 // GetUserID extracts user ID from gin context.

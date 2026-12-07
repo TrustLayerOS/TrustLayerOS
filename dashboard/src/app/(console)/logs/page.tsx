@@ -2,15 +2,15 @@
 
 import { useState } from "react";
 import useSWR from "swr";
-import { ScrollText, RefreshCw } from "lucide-react";
+import { Activity, RefreshCw, ScrollText } from "lucide-react";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { formatDate } from "@/lib/utils";
 import { listOperationalLogs } from "@/lib/api";
 
 function statusClass(status: number) {
-  if (status >= 500) return "text-red-400";
-  if (status >= 400) return "text-amber-400";
-  return "text-emerald-400";
+  if (status >= 500) return "text-danger";
+  if (status >= 400) return "text-warning";
+  return "text-success";
 }
 
 export default function LogsPage() {
@@ -23,18 +23,34 @@ export default function LogsPage() {
   );
 
   return (
-    <div className="space-y-5 max-w-5xl">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-semibold text-foreground">Logs</h1>
-          <p className="text-sm text-muted mt-0.5">
-            HTTP request logs for this organization. Trust events are on Signals. Console actions are on Audit logs.
-          </p>
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-4">
+          <div className="page-heading-icon">
+            <ScrollText className="h-5 w-5" />
+          </div>
+          <div>
+            <h1 className="console-page-title">HTTP request logs</h1>
+            <p className="text-sm text-muted mt-1">
+              Inspect API activity, response health, and request outcomes.
+            </p>
+          </div>
         </div>
-        <button onClick={() => mutate()} className="btn-ghost flex items-center gap-1.5">
-          <RefreshCw className="w-3.5 h-3.5" />
+        <div className="flex items-center gap-3">
+          <span className="badge badge-gray">
+            <Activity className="h-3.5 w-3.5" />
+            {(data?.count ?? 0).toLocaleString()} requests
+          </span>
+          <button
+            type="button"
+            onClick={() => mutate()}
+            aria-label="Refresh request logs"
+            className="btn-secondary"
+          >
+          <RefreshCw className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`} />
           Refresh
-        </button>
+          </button>
+        </div>
       </div>
 
       <div className="card overflow-hidden">

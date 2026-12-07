@@ -38,11 +38,100 @@ async function request<T>(
   return res.json() as Promise<T>;
 }
 
+export interface ProjectData {
+  id: string;
+  organization_id: string;
+  name: string;
+  created_at: string;
+  archived_at?: string;
+  public_key_count: number;
+  session_count: number;
+  page_view_count: number;
+  last_used_at?: string;
+  last_session_at?: string;
+}
+
+export interface ProjectKeyData {
+  id: string;
+  project_id?: string;
+  name: string;
+  key_prefix: string;
+  key_type: "public" | "secret";
+  created_at: string;
+  last_used_at?: string;
+  revoked_at?: string;
+}
+
+export interface GeneratedKeyPair {
+  public_key: string;
+  secret_key: string;
+  project_id: string;
+  name: string;
+}
+
+export function listProjects() {
+  return request<{ projects: ProjectData[]; count: number }>(`${BASE}/projects`);
+}
+
+export function getProject(projectId: string) {
+  return request<ProjectData>(`${BASE}/projects/${encodeURIComponent(projectId)}`);
+}
+
+export function createProject(name: string) {
+  return request<ProjectData>(`${BASE}/projects`, {
+    method: "POST",
+    body: JSON.stringify({ name }),
+  });
+}
+
+export function renameProject(projectId: string, name: string) {
+  return request<ProjectData>(`${BASE}/projects/${encodeURIComponent(projectId)}`, {
+    method: "PUT",
+    body: JSON.stringify({ name }),
+  });
+}
+
+export function archiveProject(projectId: string) {
+  return request<{ archived: boolean; id: string }>(
+    `${BASE}/projects/${encodeURIComponent(projectId)}`,
+    { method: "DELETE" }
+  );
+}
+
+export function restoreProject(projectId: string) {
+  return request<{ restored: boolean; id: string }>(
+    `${BASE}/projects/${encodeURIComponent(projectId)}/restore`,
+    { method: "POST" }
+  );
+}
+
+export function listProjectKeys(projectId: string) {
+  const q = new URLSearchParams({ project_id: projectId });
+  return request<{ keys: ProjectKeyData[]; count: number }>(
+    `${BASE}/auth/keys?${q.toString()}`
+  );
+}
+
+export function generateProjectKeys(name: string, projectId: string) {
+  return request<GeneratedKeyPair>(`${BASE}/auth/keys`, {
+    method: "POST",
+    body: JSON.stringify({ name, project_id: projectId }),
+  });
+}
+
+export function revokeApiKey(keyId: string) {
+  return request<{ revoked: boolean; id: string }>(
+    `${BASE}/auth/keys/${encodeURIComponent(keyId)}`,
+    { method: "DELETE" }
+  );
+}
+
 // ─── Sessions ────────────────────────────────────────────────────────────────
 
 export interface SessionRow {
   id: string;
   organization_id: string;
+  project_id?: string;
   user_id?: string;
   type: string;
   status: string;
@@ -67,11 +156,13 @@ export interface SessionsResponse {
 
 export function listSessions(params?: {
   status?: string;
+  project_id?: string;
   limit?: number;
   offset?: number;
 }) {
   const q = new URLSearchParams();
   if (params?.status) q.set("status", params.status);
+  if (params?.project_id) q.set("project_id", params.project_id);
   if (params?.limit)  q.set("limit", String(params.limit));
   if (params?.offset) q.set("offset", String(params.offset));
   const qs = q.toString();
@@ -525,6 +616,7 @@ export function exportUserData(userId: string) {
 
 export interface AnalyticsSummary {
   avg_trust: number;
+  scored_sessions: number;
   avg_trust_delta: number;
   avg_risk: number;
   verified_users: number;
@@ -534,6 +626,20 @@ export interface AnalyticsSummary {
   high_risk_sessions: number;
   total_sessions: number;
   completed_sessions: number;
+}
+
+export interface PageViewAnalytics {
+  period_days: number;
+  page_views: number;
+  top_pages: Array<{ path: string; views: number }>;
+  daily: Array<{ date: string; views: number }>;
+  top_referrers: Array<{ origin: string; views: number }>;
+}
+
+export function getPageViewAnalytics(days = 30, projectId?: string) {
+  const q = new URLSearchParams({ days: String(days) });
+  if (projectId) q.set("project_id", projectId);
+  return request<PageViewAnalytics>(`${BASE}/analytics/pageviews?${q.toString()}`);
 }
 
 export interface AnalyticsTrendPoint {
@@ -569,8 +675,10 @@ export interface AnalyticsOverview {
   period_days: number;
 }
 
-export function getAnalyticsOverview(days = 7) {
-  return request<AnalyticsOverview>(`${BASE}/analytics/overview?days=${days}`);
+export function getAnalyticsOverview(days = 7, projectId?: string) {
+  const q = new URLSearchParams({ days: String(days) });
+  if (projectId) q.set("project_id", projectId);
+  return request<AnalyticsOverview>(`${BASE}/analytics/overview?${q.toString()}`);
 }
 
 // ─── ML Models ────────────────────────────────────────────────────────────────

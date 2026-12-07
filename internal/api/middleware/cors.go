@@ -30,7 +30,7 @@ func CORS(allowedOrigins []string) gin.HandlerFunc {
 				// reflect nothing — browsers will block.
 			}
 		}
-		c.Header("Access-Control-Allow-Headers", "Authorization, Content-Type, X-TrustLayer-Nonce")
+		c.Header("Access-Control-Allow-Headers", "Authorization, Content-Type, X-TrustLayer-SDK, X-TrustLayer-Nonce, X-TrustLayer-Biometric")
 		c.Header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
 		if c.Request.Method == http.MethodOptions {
 			c.AbortWithStatus(http.StatusNoContent)

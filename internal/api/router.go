@@ -20,12 +20,14 @@ type RouterDeps struct {
 	WebhookHandler    *handlers.WebhookHandler
 	PolicyHandler     *handlers.PolicyHandler
 	AuthHandler       *handlers.AuthHandler
+	ProjectHandler    *handlers.ProjectHandler
 	AccountHandler    *handlers.AccountHandler
 	OrgHandler        *handlers.OrgHandler
 	StreamHandler     *handlers.StreamHandler
 	AlertHandler      *handlers.AlertHandler
 	ComplianceHandler *handlers.ComplianceHandler
 	AnalyticsHandler  *handlers.AnalyticsHandler
+	PageViewHandler   *handlers.PageViewHandler
 	ModelsHandler     *handlers.ModelsHandler
 	PlatformHandler   *handlers.PlatformHandler
 	UserSvc           *auth.UserService
@@ -96,9 +98,26 @@ func SetupRouter(deps RouterDeps) *gin.Engine {
 		authRoutes.Use(middleware.RequireSecretKey())
 		authRoutes.Use(middleware.RequireAnyRole(auth.RolesIntegrations...))
 		{
+			authRoutes.GET("/keys", middleware.RequireAnyRole(auth.RolesAll...), deps.AuthHandler.ListKeys)
 			authRoutes.POST("/keys", deps.AuthHandler.GenerateKeys)
 			authRoutes.POST("/keys/rotate", deps.AuthHandler.RotateKeys)
+			authRoutes.DELETE("/keys/:id", deps.AuthHandler.RevokeKey)
 			authRoutes.POST("/token", deps.AuthHandler.IssueToken)
+		}
+
+		// ── Projects ──────────────────────────────────────────────────────
+		if deps.ProjectHandler != nil {
+			projects := v1.Group("/projects")
+			projects.Use(middleware.RequireUserJWT())
+			{
+				projects.GET("", middleware.RequireAnyRole(auth.RolesAll...), deps.ProjectHandler.List)
+				projects.GET("/:id", middleware.RequireAnyRole(auth.RolesAll...), deps.ProjectHandler.Get)
+				projects.POST("", middleware.RequireAnyRole(auth.RolesIntegrations...), deps.ProjectHandler.Create)
+				projects.PUT("/:id", middleware.RequireAnyRole(auth.RolesIntegrations...), deps.ProjectHandler.Update)
+				projects.DELETE("/:id", middleware.RequireAnyRole(auth.RolesIntegrations...), deps.ProjectHandler.Archive)
+				projects.POST("/:id/restore", middleware.RequireAnyRole(auth.RolesIntegrations...), deps.ProjectHandler.Restore)
+			}
+			v1.GET("/integration", deps.ProjectHandler.CurrentIntegration)
 		}
 
 		// ── Sessions ──────────────────────────────────────────────────────
@@ -120,6 +139,10 @@ func SetupRouter(deps RouterDeps) *gin.Engine {
 		v1.POST("/events/batch", middleware.ReplayGuard(deps.Replay), deps.EventHandler.IngestBatch)
 
 		v1.GET("/logs", middleware.RequireAnyRole(auth.RolesAll...), handlers.NewLogsHandler(deps.OpLogs).List)
+		if deps.PageViewHandler != nil {
+			v1.POST("/pageviews", deps.PageViewHandler.Track)
+			v1.GET("/analytics/pageviews", middleware.RequireAnyRole(auth.RolesAll...), deps.PageViewHandler.Analytics)
+		}
 
 		// ── Trust Intelligence ────────────────────────────────────────────
 		v1.GET("/trust/:session_id", middleware.RequireAnyRole(auth.RolesAll...), deps.TrustHandler.GetTrustScore)

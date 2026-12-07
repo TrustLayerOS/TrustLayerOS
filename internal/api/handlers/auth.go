@@ -1,11 +1,13 @@
 package handlers
 
 import (
+	"database/sql"
 	"net/http"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/trustlayer/trustlayeros/internal/api/middleware"
 	"github.com/trustlayer/trustlayeros/internal/auth"
@@ -69,15 +71,34 @@ func (h *AuthHandler) GenerateKeys(c *gin.Context) {
 	}
 
 	projectID := req.ProjectID
-	if projectID == "" {
-		// Create a default project if none specified
-		projectID = "proj_" + uuid.New().String()
-		_, err := h.db.Exec(c.Request.Context(),
-			"INSERT INTO projects (id, organization_id, name, created_at) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING",
-			projectID, orgID, req.Name, time.Now().UTC(),
-		)
+	if projectID != "" {
+		var exists bool
+		err := h.db.QueryRow(c.Request.Context(),
+			`SELECT EXISTS(SELECT 1 FROM projects WHERE id = $1 AND organization_id = $2 AND archived_at IS NULL)`,
+			projectID, orgID,
+		).Scan(&exists)
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "project_creation_failed", "message": err.Error()})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "project_lookup_failed", "message": err.Error()})
+			return
+		}
+		if !exists {
+			c.JSON(http.StatusNotFound, gin.H{"error": "project_not_found"})
+			return
+		}
+	} else {
+		err := h.db.QueryRow(c.Request.Context(),
+			`SELECT id FROM projects WHERE organization_id = $1 AND archived_at IS NULL ORDER BY created_at ASC LIMIT 1`,
+			orgID,
+		).Scan(&projectID)
+		if err == pgx.ErrNoRows {
+			projectID = "proj_" + uuid.NewString()
+			_, err = h.db.Exec(c.Request.Context(),
+				`INSERT INTO projects (id, organization_id, name, created_at) VALUES ($1, $2, 'Default Project', $3)`,
+				projectID, orgID, time.Now().UTC(),
+			)
+		}
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "project_lookup_failed", "message": err.Error()})
 			return
 		}
 	}
@@ -93,13 +114,119 @@ func (h *AuthHandler) GenerateKeys(c *gin.Context) {
 	h.auditKey(c, "api_key.created", projectID, req.Name)
 
 	c.JSON(http.StatusCreated, gin.H{
-		"public_key":  publicKey,
-		"secret_key":  secretKey,
-		"project_id":  projectID,
-		"name":        req.Name,
-		"warning":     "Store the secret_key securely. It will not be shown again.",
-		"created_at":  time.Now().UTC().Format(time.RFC3339),
+		"public_key": publicKey,
+		"secret_key": secretKey,
+		"project_id": projectID,
+		"name":       req.Name,
+		"warning":    "Store the secret_key securely. It will not be shown again.",
+		"created_at": time.Now().UTC().Format(time.RFC3339),
 	})
+}
+
+// ListKeys GET /v1/auth/keys
+// Returns safe key metadata; secret key material is never stored in recoverable form.
+func (h *AuthHandler) ListKeys(c *gin.Context) {
+	orgID := middleware.GetOrgID(c)
+	projectID := c.Query("project_id")
+	if projectID != "" {
+		var exists bool
+		if err := h.db.QueryRow(c.Request.Context(),
+			`SELECT EXISTS(SELECT 1 FROM projects WHERE id = $1 AND organization_id = $2)`,
+			projectID, orgID,
+		).Scan(&exists); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "project_lookup_failed", "message": err.Error()})
+			return
+		}
+		if !exists {
+			c.JSON(http.StatusNotFound, gin.H{"error": "project_not_found"})
+			return
+		}
+	}
+
+	rows, err := h.db.Query(c.Request.Context(), `
+		SELECT id, project_id, name, key_prefix, key_type, created_at, last_used_at, revoked_at
+		FROM api_keys
+		WHERE organization_id = $1 AND ($2 = '' OR project_id = $2)
+		ORDER BY created_at DESC`,
+		orgID, projectID,
+	)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "api_keys_failed", "message": err.Error()})
+		return
+	}
+	defer rows.Close()
+
+	type apiKeyRow struct {
+		ID         string     `json:"id"`
+		ProjectID  *string    `json:"project_id,omitempty"`
+		Name       string     `json:"name"`
+		KeyPrefix  string     `json:"key_prefix"`
+		KeyType    string     `json:"key_type"`
+		CreatedAt  time.Time  `json:"created_at"`
+		LastUsedAt *time.Time `json:"last_used_at,omitempty"`
+		RevokedAt  *time.Time `json:"revoked_at,omitempty"`
+	}
+
+	keys := make([]apiKeyRow, 0)
+	for rows.Next() {
+		var key apiKeyRow
+		var projectID sql.NullString
+		var lastUsedAt, revokedAt sql.NullTime
+		if err := rows.Scan(
+			&key.ID, &projectID, &key.Name, &key.KeyPrefix, &key.KeyType,
+			&key.CreatedAt, &lastUsedAt, &revokedAt,
+		); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "api_keys_failed", "message": err.Error()})
+			return
+		}
+		if projectID.Valid {
+			key.ProjectID = &projectID.String
+		}
+		if lastUsedAt.Valid {
+			key.LastUsedAt = &lastUsedAt.Time
+		}
+		if revokedAt.Valid {
+			key.RevokedAt = &revokedAt.Time
+		}
+		keys = append(keys, key)
+	}
+	if err := rows.Err(); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "api_keys_failed", "message": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"keys": keys, "count": len(keys)})
+}
+
+func (h *AuthHandler) RevokeKey(c *gin.Context) {
+	var projectID, name string
+	err := h.db.QueryRow(c.Request.Context(), `
+		UPDATE api_keys SET revoked_at = NOW()
+		WHERE id = $1 AND organization_id = $2 AND revoked_at IS NULL
+		RETURNING COALESCE(project_id, ''), name`,
+		c.Param("id"), middleware.GetOrgID(c),
+	).Scan(&projectID, &name)
+	if err == pgx.ErrNoRows {
+		var exists bool
+		if lookupErr := h.db.QueryRow(c.Request.Context(),
+			`SELECT EXISTS(SELECT 1 FROM api_keys WHERE id = $1 AND organization_id = $2)`,
+			c.Param("id"), middleware.GetOrgID(c),
+		).Scan(&exists); lookupErr != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "key_lookup_failed", "message": lookupErr.Error()})
+			return
+		}
+		if !exists {
+			c.JSON(http.StatusNotFound, gin.H{"error": "api_key_not_found"})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"revoked": true, "id": c.Param("id")})
+		return
+	}
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "key_revocation_failed", "message": err.Error()})
+		return
+	}
+	h.auditKey(c, "api_key.revoked", projectID, name)
+	c.JSON(http.StatusOK, gin.H{"revoked": true, "id": c.Param("id")})
 }
 
 // IssueToken POST /v1/auth/token

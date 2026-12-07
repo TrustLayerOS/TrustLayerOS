@@ -37,8 +37,16 @@ func (h *EventHandler) WithChallenges(ch *security.ChallengeIssuer) *EventHandle
 // ListSignals GET /v1/events. Org signal log without raw media.
 func (h *EventHandler) ListSignals(c *gin.Context) {
 	orgID := middleware.GetOrgID(c)
+	projectID := c.Query("project_id")
+	if middleware.GetKeyType(c) != "jwt" && middleware.GetProjectID(c) != "" {
+		if projectID != "" && projectID != middleware.GetProjectID(c) {
+			c.JSON(http.StatusForbidden, gin.H{"error": "project_key_mismatch"})
+			return
+		}
+		projectID = middleware.GetProjectID(c)
+	}
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "80"))
-	rows, err := h.eventsSvc.ListForOrg(c.Request.Context(), orgID, c.Query("type"), limit)
+	rows, err := h.eventsSvc.ListForOrg(c.Request.Context(), orgID, projectID, c.Query("type"), limit)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "events_failed", "message": err.Error()})
 		return
@@ -76,6 +84,7 @@ func (h *EventHandler) IngestEvent(c *gin.Context) {
 		ID:        "evt_" + uuid.New().String(),
 		SessionID: req.SessionID,
 		OrgID:     orgID,
+		ProjectID: middleware.GetProjectID(c),
 		Type:      domain.EventType(req.Type),
 		Timestamp: ts,
 		Data:      req.Data,
@@ -104,6 +113,8 @@ func (h *EventHandler) IngestEvent(c *gin.Context) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "session_not_found"})
 		case err == events.ErrSessionOrgMismatch:
 			c.JSON(http.StatusForbidden, gin.H{"error": "session_org_mismatch"})
+		case err == events.ErrSessionProjectMismatch:
+			c.JSON(http.StatusForbidden, gin.H{"error": "session_project_mismatch"})
 		case err == events.ErrChallengeRequired, err == events.ErrChallengeInvalid:
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		case strings.Contains(err.Error(), "consent_lookup_failed"):
@@ -342,6 +353,7 @@ func (h *EventHandler) IngestBatch(c *gin.Context) {
 			ID:        "evt_" + uuid.New().String(),
 			SessionID: e.SessionID,
 			OrgID:     orgID,
+			ProjectID: middleware.GetProjectID(c),
 			Type:      domain.EventType(e.Type),
 			Timestamp: ts,
 			Data:      e.Data,

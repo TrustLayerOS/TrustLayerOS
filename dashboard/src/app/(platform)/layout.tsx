@@ -17,7 +17,9 @@ export default function PlatformLayout({
           <PlatformSidebar />
           <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
             <TopBar />
-            <main className="flex-1 overflow-y-auto px-4 py-6 sm:px-6 md:px-8">{children}</main>
+            <main className="app-main flex-1 overflow-y-auto px-4 py-5 sm:px-6 xl:px-8 2xl:px-10">
+              {children}
+            </main>
           </div>
         </div>
       </PlatformGuard>

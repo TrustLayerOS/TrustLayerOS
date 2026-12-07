@@ -66,12 +66,21 @@ func (h *SessionHandler) ListSessions(c *gin.Context) {
 		}
 	}
 	statusFilter := c.Query("status")
+	projectID := c.Query("project_id")
+	if middleware.GetKeyType(c) != "jwt" && middleware.GetProjectID(c) != "" {
+		if projectID != "" && projectID != middleware.GetProjectID(c) {
+			c.JSON(http.StatusForbidden, gin.H{"error": "project_key_mismatch"})
+			return
+		}
+		projectID = middleware.GetProjectID(c)
+	}
 
-	baseQuery := `SELECT id, organization_id, user_id, type, status,
+	baseQuery := `SELECT id, organization_id, COALESCE(project_id, ''), user_id, type, status,
 	              risk_threshold, trust_score, risk_score, created_at, completed_at,
 	              modules, metadata->>'recommendation', metadata->>'top_reason'
-	              FROM sessions WHERE organization_id = $1`
-	args := []interface{}{orgID}
+	              FROM sessions
+	              WHERE organization_id = $1 AND ($2 = '' OR project_id = $2)`
+	args := []interface{}{orgID, projectID}
 
 	if statusFilter != "" {
 		args = append(args, statusFilter)
@@ -90,6 +99,7 @@ func (h *SessionHandler) ListSessions(c *gin.Context) {
 	type sessionRow struct {
 		ID             string     `json:"id"`
 		OrganizationID string     `json:"organization_id"`
+		ProjectID      string     `json:"project_id,omitempty"`
 		UserID         *string    `json:"user_id,omitempty"`
 		Type           string     `json:"type"`
 		Status         string     `json:"status"`
@@ -107,7 +117,7 @@ func (h *SessionHandler) ListSessions(c *gin.Context) {
 	for rows.Next() {
 		var s sessionRow
 		if err := rows.Scan(
-			&s.ID, &s.OrganizationID, &s.UserID, &s.Type, &s.Status,
+			&s.ID, &s.OrganizationID, &s.ProjectID, &s.UserID, &s.Type, &s.Status,
 			&s.RiskThreshold, &s.TrustScore, &s.RiskScore,
 			&s.CreatedAt, &s.CompletedAt,
 			&s.Modules, &s.Recommendation, &s.TopReason,
@@ -124,9 +134,15 @@ func (h *SessionHandler) ListSessions(c *gin.Context) {
 
 	filtered := len(sessions)
 	var active, botN, agentN, deepfakeN, scored, low, moderate, high, critical int
+	countQuery := `SELECT COUNT(*) FROM sessions
+		WHERE organization_id = $1 AND ($2 = '' OR project_id = $2)`
+	countParams := []interface{}{orgID, projectID}
+	if statusFilter != "" {
+		countQuery += " AND status = $3"
+		countParams = append(countParams, statusFilter)
+	}
 	_ = h.db.QueryRow(c.Request.Context(), `
-		SELECT COUNT(*) FROM sessions WHERE organization_id = $1`+statusClause(statusFilter),
-		countArgs(orgID, statusFilter)...,
+		`+countQuery, countParams...,
 	).Scan(&filtered)
 	_ = h.db.QueryRow(c.Request.Context(), `
 		SELECT
@@ -139,7 +155,9 @@ func (h *SessionHandler) ListSessions(c *gin.Context) {
 			COUNT(*) FILTER (WHERE risk_score >= 30 AND risk_score < 60),
 			COUNT(*) FILTER (WHERE risk_score >= 60 AND risk_score < 80),
 			COUNT(*) FILTER (WHERE risk_score >= 80)
-		FROM sessions WHERE organization_id = $1`, orgID,
+		FROM sessions
+		WHERE organization_id = $1 AND ($2 = '' OR project_id = $2)`,
+		orgID, projectID,
 	).Scan(&active, &botN, &agentN, &deepfakeN, &scored, &low, &moderate, &high, &critical)
 
 	c.JSON(http.StatusOK, gin.H{
@@ -161,26 +179,13 @@ func (h *SessionHandler) ListSessions(c *gin.Context) {
 	})
 }
 
-func statusClause(status string) string {
-	if status == "" {
-		return ""
-	}
-	return " AND status = $2"
-}
-
-func countArgs(orgID, status string) []any {
-	if status == "" {
-		return []any{orgID}
-	}
-	return []any{orgID, status}
-}
-
 // CreateSession POST /v1/sessions
 func (h *SessionHandler) CreateSession(c *gin.Context) {
 	orgID := middleware.GetOrgID(c)
 
 	var req struct {
 		Type          string                 `json:"type" binding:"required"`
+		ProjectID     string                 `json:"project_id"`
 		UserID        string                 `json:"user_id"`
 		Modules       []string               `json:"modules"`
 		RiskThreshold int                    `json:"risk_threshold"`
@@ -191,8 +196,29 @@ func (h *SessionHandler) CreateSession(c *gin.Context) {
 		return
 	}
 
+	projectID := middleware.GetProjectID(c)
+	if middleware.GetKeyType(c) == "jwt" && req.ProjectID != "" {
+		var exists bool
+		if err := h.db.QueryRow(c.Request.Context(),
+			`SELECT EXISTS(SELECT 1 FROM projects WHERE id = $1 AND organization_id = $2)`,
+			req.ProjectID, orgID,
+		).Scan(&exists); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "project_lookup_failed", "message": err.Error()})
+			return
+		}
+		if !exists {
+			c.JSON(http.StatusNotFound, gin.H{"error": "project_not_found"})
+			return
+		}
+		projectID = req.ProjectID
+	} else if req.ProjectID != "" && req.ProjectID != projectID {
+		c.JSON(http.StatusForbidden, gin.H{"error": "project_key_mismatch"})
+		return
+	}
+
 	sess, err := h.sessionSvc.Create(c.Request.Context(), session.CreateSessionInput{
 		OrganizationID: orgID,
+		ProjectID:      projectID,
 		UserID:         req.UserID,
 		Type:           domain.SessionType(req.Type),
 		Modules:        req.Modules,
@@ -209,7 +235,6 @@ func (h *SessionHandler) CreateSession(c *gin.Context) {
 
 // GetSession GET /v1/sessions/:id
 func (h *SessionHandler) GetSession(c *gin.Context) {
-	orgID := middleware.GetOrgID(c)
 	sessionID := c.Param("id")
 
 	sess, err := h.sessionSvc.Get(c.Request.Context(), sessionID)
@@ -217,7 +242,7 @@ func (h *SessionHandler) GetSession(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "session_not_found", "message": err.Error()})
 		return
 	}
-	if orgID != "" && sess.OrganizationID != orgID {
+	if !middleware.SessionScopeAllowed(c, sess.OrganizationID, sess.ProjectID) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "session_not_found"})
 		return
 	}
@@ -227,10 +252,9 @@ func (h *SessionHandler) GetSession(c *gin.Context) {
 
 // ListSessionEvents GET /v1/sessions/:id/events
 func (h *SessionHandler) ListSessionEvents(c *gin.Context) {
-	orgID := middleware.GetOrgID(c)
 	sessionID := c.Param("id")
 	sess, err := h.sessionSvc.Get(c.Request.Context(), sessionID)
-	if err != nil || (orgID != "" && sess.OrganizationID != orgID) {
+	if err != nil || !middleware.SessionScopeAllowed(c, sess.OrganizationID, sess.ProjectID) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "session_not_found"})
 		return
 	}
@@ -256,7 +280,6 @@ func (h *SessionHandler) ListSessionEvents(c *gin.Context) {
 
 // IssueLivenessChallenge POST /v1/sessions/:id/liveness/challenge
 func (h *SessionHandler) IssueLivenessChallenge(c *gin.Context) {
-	orgID := middleware.GetOrgID(c)
 	sessionID := c.Param("id")
 
 	sess, err := h.sessionSvc.Get(c.Request.Context(), sessionID)
@@ -264,7 +287,7 @@ func (h *SessionHandler) IssueLivenessChallenge(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "session_not_found"})
 		return
 	}
-	if orgID != "" && sess.OrganizationID != orgID {
+	if !middleware.SessionScopeAllowed(c, sess.OrganizationID, sess.ProjectID) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "session_not_found"})
 		return
 	}
@@ -293,7 +316,6 @@ func (h *SessionHandler) IssueLivenessChallenge(c *gin.Context) {
 
 // IssuePasskeyChallenge POST /v1/sessions/:id/passkey/challenge
 func (h *SessionHandler) IssuePasskeyChallenge(c *gin.Context) {
-	orgID := middleware.GetOrgID(c)
 	sessionID := c.Param("id")
 
 	sess, err := h.sessionSvc.Get(c.Request.Context(), sessionID)
@@ -301,7 +323,7 @@ func (h *SessionHandler) IssuePasskeyChallenge(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "session_not_found"})
 		return
 	}
-	if orgID != "" && sess.OrganizationID != orgID {
+	if !middleware.SessionScopeAllowed(c, sess.OrganizationID, sess.ProjectID) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "session_not_found"})
 		return
 	}
@@ -326,7 +348,6 @@ func (h *SessionHandler) IssuePasskeyChallenge(c *gin.Context) {
 
 // IssueBotChallenge POST /v1/sessions/:id/bot/challenge
 func (h *SessionHandler) IssueBotChallenge(c *gin.Context) {
-	orgID := middleware.GetOrgID(c)
 	sessionID := c.Param("id")
 
 	sess, err := h.sessionSvc.Get(c.Request.Context(), sessionID)
@@ -334,7 +355,7 @@ func (h *SessionHandler) IssueBotChallenge(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "session_not_found"})
 		return
 	}
-	if orgID != "" && sess.OrganizationID != orgID {
+	if !middleware.SessionScopeAllowed(c, sess.OrganizationID, sess.ProjectID) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "session_not_found"})
 		return
 	}
@@ -362,7 +383,6 @@ func (h *SessionHandler) IssueBotChallenge(c *gin.Context) {
 
 // ReviewSession POST /v1/sessions/:id/review
 func (h *SessionHandler) ReviewSession(c *gin.Context) {
-	orgID := middleware.GetOrgID(c)
 	sessionID := c.Param("id")
 	var req struct {
 		Label string `json:"label"`
@@ -377,7 +397,7 @@ func (h *SessionHandler) ReviewSession(c *gin.Context) {
 		return
 	}
 	sess, err := h.sessionSvc.Get(c.Request.Context(), sessionID)
-	if err != nil || (orgID != "" && sess.OrganizationID != orgID) {
+	if err != nil || !middleware.SessionScopeAllowed(c, sess.OrganizationID, sess.ProjectID) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "session_not_found"})
 		return
 	}
@@ -410,7 +430,7 @@ func (h *SessionHandler) CompleteSession(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "complete_failed", "message": err.Error()})
 		return
 	}
-	if orgID != "" && sess.OrganizationID != orgID {
+	if !middleware.SessionScopeAllowed(c, sess.OrganizationID, sess.ProjectID) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "session_not_found"})
 		return
 	}

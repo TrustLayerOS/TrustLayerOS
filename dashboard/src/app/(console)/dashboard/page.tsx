@@ -4,8 +4,10 @@ import useSWR from "swr";
 import {
   ShieldCheck,
   AlertTriangle,
+  Eye,
   Zap,
   Users,
+  LayoutDashboard,
 } from "lucide-react";
 import {
   AreaChart,
@@ -23,13 +25,14 @@ import { StatCard } from "@/components/ui/StatCard";
 import { Badge, severityVariant, statusVariant } from "@/components/ui/Badge";
 import { formatDate } from "@/lib/utils";
 import Link from "next/link";
-import { listSessions, listAlerts, getAnalyticsOverview } from "@/lib/api";
+import { listSessions, listAlerts, getAnalyticsOverview, getPageViewAnalytics } from "@/lib/api";
 import { chartTooltip, useChartTheme } from "@/lib/chartTheme";
 import { useVisiblePoll } from "@/lib/live";
 
 const fetcher = () => listSessions({ limit: 20 });
 const alertFetcher = () => listAlerts({ status: "open", limit: 10 });
 const analyticsFetcher = () => getAnalyticsOverview(7);
+const pageViewsFetcher = () => getPageViewAnalytics(7);
 
 export default function DashboardPage() {
   const chart = useChartTheme();
@@ -41,6 +44,9 @@ export default function DashboardPage() {
     refreshInterval: refresh,
   });
   const { data: analytics } = useSWR("analytics-overview", analyticsFetcher, {
+    refreshInterval: refresh,
+  });
+  const { data: pageViews, error: pageViewsError } = useSWR("pageviews-overview", pageViewsFetcher, {
     refreshInterval: refresh,
   });
 
@@ -68,17 +74,25 @@ export default function DashboardPage() {
   const tip = chartTooltip(chart);
 
   return (
-    <div className="space-y-6 max-w-7xl">
+    <div className="dashboard-page space-y-6">
       {/* Page header */}
-      <div>
-        <h1 className="text-xl font-semibold text-foreground">Trust Overview</h1>
-        <p className="text-sm text-muted mt-0.5">
-          Real-time trust health across your platform
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-4">
+          <div className="page-heading-icon">
+            <LayoutDashboard className="h-5 w-5" />
+          </div>
+          <div>
+            <h1 className="console-page-title">Trust overview</h1>
+            <p className="text-sm text-muted mt-1">
+              Real-time mean trust score across your platform
+            </p>
+          </div>
+        </div>
+        <span className="live-indicator">Live monitoring</span>
       </div>
 
       {/* Stat cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="stat-grid grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4">
         <StatCard
           label="Trust Health"
           value={avgTrust == null ? "not scored" : `${Math.round(avgTrust)}%`}
@@ -89,14 +103,14 @@ export default function DashboardPage() {
           }
           positive={trustDelta >= 0}
           icon={ShieldCheck}
-          iconColor="text-foreground"
+          iconColor="text-accent"
         />
         <StatCard
           label="Active Sessions"
           value={activeSessions}
           delta="Live"
           icon={Zap}
-          iconColor="text-foreground"
+          iconColor="text-success"
         />
         <StatCard
           label="Open Alerts"
@@ -104,19 +118,34 @@ export default function DashboardPage() {
           delta={openAlerts > 5 ? "Action required" : "Within normal range"}
           positive={openAlerts <= 5}
           icon={AlertTriangle}
-          iconColor="text-foreground"
+          iconColor="text-danger"
         />
         <StatCard
           label="Total Sessions"
           value={totalSessions.toLocaleString()}
           delta={`${sessions?.shields?.bot ?? 0} bot · ${sessions?.shields?.agent ?? 0} agent · ${sessions?.shields?.deepfake ?? 0} deepfake/voice`}
           icon={Users}
-          iconColor="text-foreground"
+          iconColor="text-warning"
+        />
+        <StatCard
+          label="Page Views (7 days)"
+          value={pageViewsError ? "unavailable" : pageViews ? pageViews.page_views.toLocaleString() : "…"}
+          delta="Across all projects"
+          icon={Eye}
+          iconColor="text-accent"
         />
       </div>
+      {pageViewsError && (
+        <p role="alert" className="text-sm text-danger">
+          Page-view analytics could not be loaded: {pageViewsError instanceof Error ? pageViewsError.message : "request failed"}
+        </p>
+      )}
+      <p className="text-xs text-muted -mt-4">
+        Mean trust is the average 0–100 trust score across scored sessions in the last 7 days. It is not a percentage of all visitors or a site-wide human score.
+      </p>
 
       {/* Charts row */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-5">
         {/* Trust/Risk trend */}
         <div className="card p-5 col-span-2">
           <div className="flex items-center justify-between mb-4">

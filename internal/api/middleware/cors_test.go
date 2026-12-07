@@ -3,6 +3,7 @@ package middleware
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -28,5 +29,19 @@ func TestCORSAllowlist(t *testing.T) {
 	r.ServeHTTP(w2, req2)
 	if got := w2.Header().Get("Access-Control-Allow-Origin"); got != "" {
 		t.Fatalf("evil origin should be blank, got %q", got)
+	}
+
+	req3 := httptest.NewRequest(http.MethodOptions, "/v1/integration", nil)
+	req3.Header.Set("Origin", "http://localhost:3000")
+	req3.Header.Set("Access-Control-Request-Headers", "authorization,content-type,x-trustlayer-sdk")
+	w3 := httptest.NewRecorder()
+	r.ServeHTTP(w3, req3)
+	if got := w3.Header().Get("Access-Control-Allow-Headers"); got == "" {
+		t.Fatal("CORS preflight did not advertise allowed headers")
+	}
+	for _, header := range []string{"X-TrustLayer-SDK", "X-TrustLayer-Nonce", "X-TrustLayer-Biometric"} {
+		if !strings.Contains(strings.ToLower(w3.Header().Get("Access-Control-Allow-Headers")), strings.ToLower(header)) {
+			t.Errorf("CORS preflight is missing SDK header %q", header)
+		}
 	}
 }

@@ -66,6 +66,7 @@ const (
 type Session struct {
 	ID             string                 `json:"id"`
 	OrganizationID string                 `json:"organization_id"`
+	ProjectID      string                 `json:"project_id,omitempty"`
 	UserID         string                 `json:"user_id,omitempty"`
 	Type           SessionType            `json:"type"`
 	Status         SessionStatus          `json:"status"`
@@ -117,6 +118,7 @@ type Event struct {
 	ID        string                 `json:"id"`
 	SessionID string                 `json:"session_id"`
 	OrgID     string                 `json:"org_id"`
+	ProjectID string                 `json:"project_id,omitempty"`
 	Type      EventType              `json:"type"`
 	Timestamp time.Time              `json:"timestamp"`
 	Data      map[string]interface{} `json:"data,omitempty"`

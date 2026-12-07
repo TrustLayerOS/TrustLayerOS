@@ -40,7 +40,7 @@ func (h *StreamHandler) StreamSession(c *gin.Context) {
 	ctx := c.Request.Context()
 
 	sess, err := h.sessionSvc.Get(ctx, sessionID)
-	if err != nil {
+	if err != nil || !middleware.SessionScopeAllowed(c, sess.OrganizationID, sess.ProjectID) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "session_not_found"})
 		return
 	}
@@ -71,6 +71,10 @@ func (h *StreamHandler) StreamSession(c *gin.Context) {
 				sendSSEEvent(c, flusher, "error", `{"error":"session_not_found"}`)
 				return
 			}
+			if !middleware.SessionScopeAllowed(c, sess.OrganizationID, sess.ProjectID) {
+				sendSSEEvent(c, flusher, "error", `{"error":"session_not_found"}`)
+				return
+			}
 			if sess.Status == domain.SessionStatusCompleted || sess.Status == domain.SessionStatusExpired {
 				sendSSEEvent(c, flusher, "complete", `{"status":"`+string(sess.Status)+`"}`)
 				return
@@ -86,18 +90,18 @@ func (h *StreamHandler) sendUpdate(c *gin.Context, flusher http.Flusher, orgID s
 	result := h.evaluator.Run(ctx, orgID, sess, evts, sess.Modules)
 
 	payload := map[string]interface{}{
-		"session_id":         sess.ID,
-		"human_probability":  result.HumanProbability,
-		"deepfake_risk":      result.DeepfakeRisk,
-		"integrity_score":    result.IntegrityScore,
-		"trust_score":        result.TrustScore.Score,
-		"risk_score":         result.RiskScore.Score,
-		"trust_level":        result.TrustScore.Level,
-		"risk_level":         result.RiskScore.Level,
-		"recommendation":     result.Recommendation,
-		"reasons":            result.Reasons,
-		"event_count":        len(evts),
-		"timestamp":          time.Now().UTC().Format(time.RFC3339),
+		"session_id":        sess.ID,
+		"human_probability": result.HumanProbability,
+		"deepfake_risk":     result.DeepfakeRisk,
+		"integrity_score":   result.IntegrityScore,
+		"trust_score":       result.TrustScore.Score,
+		"risk_score":        result.RiskScore.Score,
+		"trust_level":       result.TrustScore.Level,
+		"risk_level":        result.RiskScore.Level,
+		"recommendation":    result.Recommendation,
+		"reasons":           result.Reasons,
+		"event_count":       len(evts),
+		"timestamp":         time.Now().UTC().Format(time.RFC3339),
 	}
 
 	data, _ := json.Marshal(payload)

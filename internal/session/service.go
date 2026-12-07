@@ -21,6 +21,7 @@ func NewService(db *pgxpool.Pool) *Service {
 
 type CreateSessionInput struct {
 	OrganizationID string
+	ProjectID      string
 	UserID         string
 	Type           domain.SessionType
 	Modules        []string
@@ -41,6 +42,7 @@ func (s *Service) Create(ctx context.Context, input CreateSessionInput) (*domain
 	session := &domain.Session{
 		ID:             "sess_" + uuid.New().String(),
 		OrganizationID: input.OrganizationID,
+		ProjectID:      input.ProjectID,
 		UserID:         input.UserID,
 		Type:           input.Type,
 		Status:         domain.SessionStatusCreated,
@@ -54,10 +56,10 @@ func (s *Service) Create(ctx context.Context, input CreateSessionInput) (*domain
 
 	_, err := s.db.Exec(ctx, `
 		INSERT INTO sessions (
-			id, organization_id, user_id, type, status,
+			id, organization_id, project_id, user_id, type, status,
 			modules, risk_threshold, metadata, expires_at, created_at, updated_at
-		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-		session.ID, session.OrganizationID, session.UserID,
+		) VALUES ($1,$2,NULLIF($3,''),$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+		session.ID, session.OrganizationID, session.ProjectID, session.UserID,
 		string(session.Type), string(session.Status),
 		session.Modules, session.RiskThreshold,
 		session.Metadata, session.ExpiresAt,
@@ -79,7 +81,7 @@ func (s *Service) Create(ctx context.Context, input CreateSessionInput) (*domain
 // Get retrieves a session by ID.
 func (s *Service) Get(ctx context.Context, sessionID string) (*domain.Session, error) {
 	row := s.db.QueryRow(ctx, `
-		SELECT id, organization_id, user_id, type, status,
+		SELECT id, organization_id, COALESCE(project_id, ''), user_id, type, status,
 		       modules, risk_threshold, expires_at, created_at, updated_at, completed_at
 		FROM sessions WHERE id = $1`, sessionID)
 
@@ -87,7 +89,7 @@ func (s *Service) Get(ctx context.Context, sessionID string) (*domain.Session, e
 	var userID *string
 	var completedAt *time.Time
 	err := row.Scan(
-		&session.ID, &session.OrganizationID, &userID,
+		&session.ID, &session.OrganizationID, &session.ProjectID, &userID,
 		&session.Type, &session.Status,
 		&session.Modules, &session.RiskThreshold,
 		&session.ExpiresAt, &session.CreatedAt, &session.UpdatedAt, &completedAt,

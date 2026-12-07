@@ -15,6 +15,8 @@ services:
       - ./migrations/005_platform_admin.sql:/docker-entrypoint-initdb.d/005_platform_admin.sql
       - ./migrations/006_privacy_uniqueness.sql:/docker-entrypoint-initdb.d/006_privacy_uniqueness.sql
       - ./migrations/007_operational_logs.sql:/docker-entrypoint-initdb.d/007_operational_logs.sql
+      - ./migrations/008_project_sessions.sql:/docker-entrypoint-initdb.d/008_project_sessions.sql
+      - ./migrations/009_page_views.sql:/docker-entrypoint-initdb.d/009_page_views.sql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-trustlayer}"]
       interval: 5s
@@ -105,7 +107,7 @@ services:
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       DASHBOARD_URL: ${DASHBOARD_URL:-http://localhost:3000}
-      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000,http://localhost:8001,http://127.0.0.1:8001}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000},http://localhost:5500,http://127.0.0.1:5500,https://tejasvaij.com,https://www.tejasvaij.com
       TRUSTLAYER_PLATFORM_ADMINS: ${TRUSTLAYER_PLATFORM_ADMINS:-}
       DEMO_ORG_ID: ${DEMO_ORG_ID:-org_dev}
       DEMO_USER_EMAIL: ${DEMO_USER_EMAIL:-demo@trustlayer.local}

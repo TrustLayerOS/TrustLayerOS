@@ -8,7 +8,7 @@ interface EmptyStateProps {
 
 export function EmptyState({ icon: Icon, title, description }: EmptyStateProps) {
   return (
-    <div className="flex flex-col items-center justify-center py-16 text-center">
+    <div className="flex flex-col items-center justify-center py-12 text-center">
       <div className="mb-4 rounded-xl border border-border bg-surface-2 p-4">
         <Icon className="h-7 w-7 text-muted" />
       </div>

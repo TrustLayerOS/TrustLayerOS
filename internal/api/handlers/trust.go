@@ -52,7 +52,7 @@ func (h *TrustHandler) GetTrustScore(c *gin.Context) {
 	ctx := c.Request.Context()
 
 	sess, err := h.sessionSvc.Get(ctx, sessionID)
-	if err != nil {
+	if err != nil || !middleware.SessionScopeAllowed(c, sess.OrganizationID, sess.ProjectID) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "session_not_found"})
 		return
 	}
@@ -70,7 +70,7 @@ func (h *TrustHandler) GetRiskScore(c *gin.Context) {
 	ctx := c.Request.Context()
 
 	sess, err := h.sessionSvc.Get(ctx, sessionID)
-	if err != nil {
+	if err != nil || !middleware.SessionScopeAllowed(c, sess.OrganizationID, sess.ProjectID) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "session_not_found"})
 		return
 	}
@@ -97,7 +97,7 @@ func (h *TrustHandler) Evaluate(c *gin.Context) {
 	}
 
 	sess, err := h.sessionSvc.Get(ctx, req.SessionID)
-	if err != nil {
+	if err != nil || !middleware.SessionScopeAllowed(c, sess.OrganizationID, sess.ProjectID) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "session_not_found"})
 		return
 	}

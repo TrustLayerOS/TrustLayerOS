@@ -19,20 +19,21 @@ import (
 const streamName = "trustlayer:events"
 
 var (
-	ErrConsentRequired   = fmt.Errorf("consent_required")
-	ErrSessionNotFound   = fmt.Errorf("session_not_found")
-	ErrSessionOrgMismatch = fmt.Errorf("session_org_mismatch")
-	ErrChallengeRequired = fmt.Errorf("challenge_required")
-	ErrChallengeInvalid  = fmt.Errorf("challenge_invalid")
+	ErrConsentRequired        = fmt.Errorf("consent_required")
+	ErrSessionNotFound        = fmt.Errorf("session_not_found")
+	ErrSessionOrgMismatch     = fmt.Errorf("session_org_mismatch")
+	ErrSessionProjectMismatch = fmt.Errorf("session_project_mismatch")
+	ErrChallengeRequired      = fmt.Errorf("challenge_required")
+	ErrChallengeInvalid       = fmt.Errorf("challenge_invalid")
 )
 
 // Service handles event ingestion.
 type Service struct {
-	db        *pgxpool.Pool
-	redis     *redis.Client
-	logger    *zap.Logger
-	consent   *compliance.Service
-	enc       *security.Encryptor
+	db         *pgxpool.Pool
+	redis      *redis.Client
+	logger     *zap.Logger
+	consent    *compliance.Service
+	enc        *security.Encryptor
 	challenges *security.ChallengeIssuer
 }
 
@@ -156,21 +157,23 @@ type SignalRow struct {
 }
 
 // ListForOrg returns recent events for one organization. typeFilter is comma-separated.
-func (s *Service) ListForOrg(ctx context.Context, orgID, typeFilter string, limit int) ([]SignalRow, error) {
+func (s *Service) ListForOrg(ctx context.Context, orgID, projectID, typeFilter string, limit int) ([]SignalRow, error) {
 	if limit <= 0 || limit > 200 {
 		limit = 80
 	}
 	q := `
-		SELECT id, session_id, type, data, timestamp
-		FROM events WHERE org_id = $1`
-	args := []any{orgID}
+		SELECT e.id, e.session_id, e.type, e.data, e.timestamp
+		FROM events e
+		JOIN sessions s ON s.id = e.session_id
+		WHERE e.org_id = $1 AND ($2 = '' OR s.project_id = $2)`
+	args := []any{orgID, projectID}
 	if types := splitTypes(typeFilter); len(types) > 0 {
-		q += ` AND type = ANY($2)`
+		q += ` AND e.type = ANY($3)`
 		args = append(args, types)
-		q += ` ORDER BY timestamp DESC LIMIT $3`
+		q += ` ORDER BY e.timestamp DESC LIMIT $4`
 		args = append(args, limit)
 	} else {
-		q += ` ORDER BY timestamp DESC LIMIT $2`
+		q += ` ORDER BY e.timestamp DESC LIMIT $3`
 		args = append(args, limit)
 	}
 	rows, err := s.db.Query(ctx, q, args...)
@@ -240,7 +243,7 @@ func (s *Service) authorizeAndMinimize(ctx context.Context, event *domain.Event)
 		event.Data = map[string]interface{}{}
 	}
 
-	if err := s.assertSessionOrg(ctx, event.SessionID, event.OrgID); err != nil {
+	if err := s.assertSessionOrg(ctx, event.SessionID, event.OrgID, event.ProjectID); err != nil {
 		return err
 	}
 
@@ -305,17 +308,20 @@ func (s *Service) authorizeAndMinimize(ctx context.Context, event *domain.Event)
 	return nil
 }
 
-func (s *Service) assertSessionOrg(ctx context.Context, sessionID, orgID string) error {
+func (s *Service) assertSessionOrg(ctx context.Context, sessionID, orgID, projectID string) error {
 	if s.db == nil || sessionID == "" {
 		return nil
 	}
-	var owner string
-	err := s.db.QueryRow(ctx, `SELECT organization_id FROM sessions WHERE id = $1`, sessionID).Scan(&owner)
+	var owner, ownerProjectID string
+	err := s.db.QueryRow(ctx, `SELECT organization_id, COALESCE(project_id, '') FROM sessions WHERE id = $1`, sessionID).Scan(&owner, &ownerProjectID)
 	if err != nil {
 		return ErrSessionNotFound
 	}
 	if orgID != "" && owner != orgID {
 		return ErrSessionOrgMismatch
+	}
+	if projectID != "" && ownerProjectID != projectID {
+		return ErrSessionProjectMismatch
 	}
 	return nil
 }

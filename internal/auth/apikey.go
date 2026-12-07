@@ -82,8 +82,13 @@ func (s *APIKeyService) GenerateKeyPair(ctx context.Context, orgID, projectID, n
 
 // ValidateKey checks an API key and returns the organization ID if valid.
 func (s *APIKeyService) ValidateKey(ctx context.Context, key string) (orgID string, keyType string, err error) {
+	orgID, keyType, _, err = s.ValidateKeyWithProject(ctx, key)
+	return orgID, keyType, err
+}
+
+func (s *APIKeyService) ValidateKeyWithProject(ctx context.Context, key string) (orgID string, keyType string, projectID string, err error) {
 	if key == "" {
-		return "", "", fmt.Errorf("empty api key")
+		return "", "", "", fmt.Errorf("empty api key")
 	}
 
 	// Determine key type from prefix
@@ -94,7 +99,7 @@ func (s *APIKeyService) ValidateKey(ctx context.Context, key string) (orgID stri
 	case strings.HasPrefix(key, secretKeyPrefix):
 		expectedType = "secret"
 	default:
-		return "", "", fmt.Errorf("invalid key format")
+		return "", "", "", fmt.Errorf("invalid key format")
 	}
 
 	// Derive the prefix used for lookup (first 18 chars of the key)
@@ -105,19 +110,19 @@ func (s *APIKeyService) ValidateKey(ctx context.Context, key string) (orgID stri
 
 	// Fetch candidate keys with matching prefix and type
 	rows, err := s.db.Query(ctx, `
-		SELECT organization_id, key_hash, key_type
+		SELECT organization_id, key_hash, key_type, COALESCE(project_id, '')
 		FROM api_keys
 		WHERE key_prefix = $1 AND key_type = $2 AND revoked_at IS NULL`,
 		prefix, expectedType,
 	)
 	if err != nil {
-		return "", "", fmt.Errorf("querying api keys: %w", err)
+		return "", "", "", fmt.Errorf("querying api keys: %w", err)
 	}
 	defer rows.Close()
 
 	for rows.Next() {
-		var candidateOrgID, hash, kt string
-		if err := rows.Scan(&candidateOrgID, &hash, &kt); err != nil {
+		var candidateOrgID, hash, kt, candidateProjectID string
+		if err := rows.Scan(&candidateOrgID, &hash, &kt, &candidateProjectID); err != nil {
 			continue
 		}
 		if bcrypt.CompareHashAndPassword([]byte(hash), []byte(key)) == nil {
@@ -129,11 +134,11 @@ func (s *APIKeyService) ValidateKey(ctx context.Context, key string) (orgID stri
 					time.Now().UTC(), hash,
 				)
 			}()
-			return candidateOrgID, kt, nil
+			return candidateOrgID, kt, candidateProjectID, nil
 		}
 	}
 
-	return "", "", fmt.Errorf("invalid or revoked api key")
+	return "", "", "", fmt.Errorf("invalid or revoked api key")
 }
 
 const (

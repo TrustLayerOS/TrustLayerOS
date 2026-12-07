@@ -67,15 +67,23 @@ export default function PoliciesPage() {
   }
 
   return (
-    <div className="space-y-5 max-w-4xl">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-semibold text-foreground">Policies</h1>
-          <p className="text-sm text-muted mt-0.5">
-            Convert trust intelligence into automated actions
-          </p>
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-4">
+          <div className="page-heading-icon">
+            <ShieldCheck className="h-5 w-5" />
+          </div>
+          <div>
+            <h1 className="console-page-title">Trust policies</h1>
+            <p className="text-sm text-muted mt-1">
+              Turn trust signals into clear, consistent decisions.
+            </p>
+          </div>
         </div>
-        <button onClick={() => setShowCreate(true)} className="btn-primary flex items-center gap-1.5">
+        <button
+          onClick={() => setShowCreate(true)}
+          className="btn-primary"
+        >
           <Plus className="w-4 h-4" />
           New Policy
         </button>
@@ -170,7 +178,15 @@ export default function PoliciesPage() {
       )}
 
       {/* Policy list */}
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(320px,0.8fr)]">
       <div className="card divide-y divide-border overflow-hidden">
+        <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-border">
+          <div>
+            <h2 className="text-sm font-semibold text-foreground">Custom policies</h2>
+            <p className="mt-1 text-xs text-muted">Organization-specific decision rules</p>
+          </div>
+          <Badge variant="gray">{data?.policies.length ?? 0} rules</Badge>
+        </div>
         {isLoading ? (
           <div className="p-8 text-center text-muted text-sm">Loading…</div>
         ) : data?.policies.length === 0 ? (
@@ -233,22 +249,32 @@ export default function PoliciesPage() {
       </div>
 
       {/* Default system policies info */}
-      <div className="card p-4">
-        <p className="text-xs font-medium text-muted-foreground mb-3">System Default Policies (always active)</p>
+      <div className="card h-fit p-5">
+        <div className="mb-4 flex items-center gap-3">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-surface-2 text-accent">
+            <ShieldCheck className="h-4 w-4" />
+          </div>
+          <div>
+            <h2 className="text-sm font-semibold text-foreground">System guardrails</h2>
+            <p className="mt-0.5 text-xs text-muted">Always active · cannot be disabled</p>
+          </div>
+        </div>
         <div className="space-y-2 text-xs font-mono">
           {[
-            { rule: "risk_score ≥ 90", action: "BLOCK",  color: "text-red-400" },
-            { rule: "risk_score ≥ 70", action: "VERIFY", color: "text-amber-400" },
-            { rule: "trust_score < 40", action: "REVIEW", color: "text-amber-400" },
+            { rule: "risk_score ≥ 90", action: "BLOCK", color: "text-danger" },
+            { rule: "risk_score ≥ 70", action: "VERIFY", color: "text-warning" },
+            { rule: "trust_score < 40", action: "REVIEW", color: "text-warning" },
           ].map((p) => (
-            <div key={p.rule} className="flex gap-2 text-muted">
+            <div key={p.rule} className="flex items-center gap-3 rounded-xl border border-border bg-surface-2 px-3 py-3 text-muted">
+              <ShieldCheck className="h-4 w-4 shrink-0 text-accent" />
               <span>IF</span>
               <span className="text-foreground">{p.rule}</span>
-              <span>→</span>
+              <span className="ml-auto">→</span>
               <span className={p.color}>{p.action}</span>
             </div>
           ))}
         </div>
+      </div>
       </div>
     </div>
   );

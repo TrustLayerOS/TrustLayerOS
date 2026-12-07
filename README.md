@@ -139,11 +139,11 @@ Middleware chain (simplified): CORS → rate limit → API key or JWT → org sc
 
 | Store | Role |
 |---|---|
-| **PostgreSQL** | Orgs, users, API keys, sessions, events, policies, model registry, consent, retention, audit |
+| **PostgreSQL** | Orgs, users, API keys, sessions, page views, events, policies, model registry, consent, retention, audit |
 | **Redis** | Event streams for the worker, rate-limit / short-lived cache |
 | **ClickHouse** | Decision / event analytics for the console |
 
-Migrations live under `migrations/` (`001`–`006` Postgres; ClickHouse init via compose).
+Migrations live under `migrations/` (`001` and `003`–`009` Postgres; `002` is ClickHouse init via compose). Browser page views are stored separately from evaluated trust sessions and report only a site-relative path and referrer origin.
 
 ### Calibration & policy coupling
 
@@ -310,14 +310,16 @@ Base path: `/v1`. Probes (no auth): `GET /health`, `GET /ready`, `GET /status`.
 |---|---|
 | **Account** | `POST /account/signup`, `/login`; `GET /account/me`; invites |
 | **Org / RBAC** | `GET /org`, members, invites |
-| **Keys** | `POST /auth/keys`, `/keys/rotate`, `/token` (secret key) |
+| **Keys** | `GET\|POST /auth/keys`, `DELETE /auth/keys/:id`, `/keys/rotate`, `/token` (secret key) |
+| **Projects** | `GET\|POST /projects`, `GET\|PUT\|DELETE /projects/:id`, `POST /projects/:id/restore` (JWT; delete archives and revokes keys) |
+| **Page views** | `POST /pageviews` (project public key); `GET /analytics/pageviews` (dashboard JWT) |
 | **Sessions** | `GET\|POST /sessions`, `GET /sessions/:id`, `POST …/complete`, `POST …/liveness/challenge`, `GET …/stream` (SSE) |
 | **Events** | `POST /events`, `POST /events/batch` |
 | **Trust** | `GET /trust/:session_id`, `GET /risk/:session_id`, **`POST /evaluate`** |
 | **Webhooks** | CRUD + delivery history (secret key) |
 | **Policies** | CRUD (secret key) |
 | **Alerts** | list + resolve |
-| **Analytics** | `GET /analytics/overview` |
+| **Analytics** | `GET /analytics/overview`, `/analytics/pageviews` |
 | **Models** | `GET /models`, `/models/metrics/summary`, `/models/thresholds`; shadow & rollback |
 | **Compliance** | consent, export, delete, retention, audit |
 | **Platform HQ** | `/platform/*` (platform admin) |

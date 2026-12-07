@@ -1,9 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import useSWR from "swr";
 import { Key, RefreshCw, Eye, EyeOff, Copy, CheckCheck } from "lucide-react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { getAuthHeader, getApiKey, setApiKey as persistApiKey } from "@/lib/auth";
+import { listProjects } from "@/lib/api";
 
 export default function SettingsPage() {
   const { session } = useAuth();
@@ -17,6 +20,14 @@ export default function SettingsPage() {
     public_key: string;
     secret_key: string;
   } | null>(null);
+  const [projectId, setProjectId] = useState("");
+  const { data: projectData } = useSWR("projects", listProjects);
+
+  useEffect(() => {
+    if (!projectId && projectData?.projects[0]) {
+      setProjectId(projectData.projects[0].id);
+    }
+  }, [projectId, projectData?.projects]);
 
   function saveKey(k: string) {
     setApiKey(k);
@@ -24,7 +35,7 @@ export default function SettingsPage() {
   }
 
   async function generateKeys() {
-    if (!newKeyName) return;
+    if (!newKeyName || !projectId) return;
     setGenerating(true);
     setError("");
     try {
@@ -35,7 +46,7 @@ export default function SettingsPage() {
           "Content-Type": "application/json",
           ...(auth ? { Authorization: auth } : {}),
         },
-        body: JSON.stringify({ name: newKeyName }),
+        body: JSON.stringify({ name: newKeyName, project_id: projectId }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || "Failed to generate keys");
@@ -103,6 +114,23 @@ export default function SettingsPage() {
               {showKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
             </button>
           </div>
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+            <label htmlFor="api-key-project" className="text-xs text-muted">Project</label>
+            <select
+              id="api-key-project"
+              value={projectId}
+              onChange={(event) => setProjectId(event.target.value)}
+              className="input flex-1"
+              disabled={!projectData?.projects.length}
+            >
+              {projectData?.projects.map((project) => (
+                <option key={project.id} value={project.id}>{project.name}</option>
+              ))}
+            </select>
+            <Link href="/projects" className="text-xs text-muted hover:text-foreground">
+              Manage projects
+            </Link>
+          </div>
           <button
             onClick={() => copy(apiKey)}
             className="p-2 bg-surface-2 hover:bg-surface-hover rounded-lg text-muted-foreground transition-colors"
@@ -140,7 +168,7 @@ export default function SettingsPage() {
           />
           <button
             onClick={generateKeys}
-            disabled={!newKeyName || generating}
+            disabled={!newKeyName || !projectId || generating}
             className="btn-primary text-sm disabled:opacity-50"
           >
             {generating ? "Generating…" : "Generate"}
