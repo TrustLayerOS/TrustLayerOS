@@ -14,6 +14,7 @@ import (
 	"github.com/trustlayer/trustlayeros/internal/modules/deepfake"
 	"github.com/trustlayer/trustlayeros/internal/modules/fraud"
 	"github.com/trustlayer/trustlayeros/internal/modules/interview"
+	"github.com/trustlayer/trustlayeros/internal/modules/marketplace"
 	"github.com/trustlayer/trustlayeros/internal/modules/spam"
 )
 
@@ -40,6 +41,7 @@ type Bundle struct {
 	Anomaly          *domain.AnomalyResult
 	Spam             *domain.SpamResult
 	Agent            *domain.AgentResult
+	Marketplace      *domain.MarketplaceResult
 	HumanProbability float64
 	DeepfakeRisk     float64
 	IntegrityScore   float64
@@ -52,6 +54,7 @@ type Bundle struct {
 	RanAnomaly       bool
 	RanSpam          bool
 	RanAgent         bool
+	RanMarketplace   bool
 }
 
 // ResolveNames maps historical session module names onto real packages.
@@ -92,7 +95,7 @@ func canonicalModule(name string) string {
 	case "agent":
 		return "agent"
 	case "marketplace":
-		return ""
+		return "marketplace"
 	default:
 		return ""
 	}
@@ -100,6 +103,17 @@ func canonicalModule(name string) string {
 
 // Run executes the requested modules. requested may be empty — session defaults / aliases are used.
 func (r *Runner) Run(ctx context.Context, session *domain.Session, events []*domain.Event, requested []string) Bundle {
+	return r.RunWithReputation(ctx, session, events, requested, nil)
+}
+
+// RunWithReputation passes the session owner's reputation to modules that use it.
+func (r *Runner) RunWithReputation(
+	ctx context.Context,
+	session *domain.Session,
+	events []*domain.Event,
+	requested []string,
+	reputation *domain.ReputationRecord,
+) Bundle {
 	names := requested
 	if len(names) == 0 && session != nil {
 		names = session.Modules
@@ -144,6 +158,10 @@ func (r *Runner) Run(ctx context.Context, session *domain.Session, events []*dom
 			res := agent.EvaluateContext(ctx, session, events, nil)
 			b.Agent = &res
 			b.RanAgent = true
+		case "marketplace":
+			res := marketplace.Evaluate(session, events, reputation, marketplaceRole(session))
+			b.Marketplace = &res
+			b.RanMarketplace = true
 		}
 	}
 
@@ -151,11 +169,37 @@ func (r *Runner) Run(ctx context.Context, session *domain.Session, events []*dom
 	return b
 }
 
+func marketplaceRole(session *domain.Session) marketplace.ParticipantRole {
+	if session == nil || session.Metadata == nil {
+		return marketplace.RoleBuyer
+	}
+	value, ok := session.Metadata["marketplace_role"]
+	if !ok {
+		return marketplace.RoleBuyer
+	}
+	role, ok := value.(string)
+	if !ok {
+		return marketplace.RoleUnknown
+	}
+	switch strings.ToLower(strings.TrimSpace(role)) {
+	case string(marketplace.RoleBuyer):
+		return marketplace.RoleBuyer
+	case string(marketplace.RoleSeller):
+		return marketplace.RoleSeller
+	default:
+		return marketplace.RoleUnknown
+	}
+}
+
 // deriveHuman combines bot inverse, interview identity, and (1 − deepfake).
 // Missing modules fail closed (unknown ≠ authentic).
 func deriveHuman(b Bundle, events []*domain.Event) (human, confidence float64, reasons []string) {
 	if len(events) == 0 {
-		return 0.25, 0.15, []string{"insufficient_signals"}
+		reasons := []string{"insufficient_signals"}
+		if b.Marketplace != nil {
+			reasons = append(reasons, b.Marketplace.RiskFactors...)
+		}
+		return 0.25, 0.15, reasons
 	}
 
 	// Optimistic priors removed: absent bot/deepfake evidence is uncertain.
@@ -174,6 +218,9 @@ func deriveHuman(b Bundle, events []*domain.Event) (human, confidence float64, r
 	}
 	if b.Agent != nil {
 		reasons = append(reasons, b.Agent.Signals...)
+	}
+	if b.Marketplace != nil {
+		reasons = append(reasons, b.Marketplace.RiskFactors...)
 	}
 	if b.Anomaly != nil {
 		reasons = append(reasons, b.Anomaly.Deviations...)

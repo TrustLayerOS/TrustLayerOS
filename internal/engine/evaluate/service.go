@@ -84,7 +84,7 @@ func (s *Service) Run(
 
 	var bundle modules.Bundle
 	if s.Modules != nil {
-		bundle = s.Modules.Run(ctx, sess, events, requested)
+		bundle = s.Modules.RunWithReputation(ctx, sess, events, requested, rep)
 	}
 
 	// Org-scoped soft uniqueness: never global / iris personhood.
@@ -135,6 +135,7 @@ func (s *Service) Run(
 	}
 
 	decision, _ := s.Policy.Evaluate(ctx, orgID, trustScore, riskScore, signals)
+	decision = applyMarketplaceDecision(decision, bundle.Marketplace)
 	s.recordPolicyAlert(ctx, orgID, sess, decision, bundle, riskScore)
 
 	result := BuildResult(sess, trustScore, riskScore, decision, bundle)
@@ -270,16 +271,57 @@ func BuildResult(
 		Explanation:      explanation,
 		PolicyActions:    []domain.PolicyAction{decision.Action},
 		Modules: domain.EvaluationModules{
-			Interview: bundle.Interview,
-			Deepfake:  bundle.Deepfake,
-			Bot:       bundle.Bot,
-			Fraud:     bundle.Fraud,
-			Anomaly:   bundle.Anomaly,
-			Spam:      bundle.Spam,
-			Agent:     bundle.Agent,
+			Interview:   bundle.Interview,
+			Deepfake:    bundle.Deepfake,
+			Bot:         bundle.Bot,
+			Fraud:       bundle.Fraud,
+			Anomaly:     bundle.Anomaly,
+			Spam:        bundle.Spam,
+			Agent:       bundle.Agent,
+			Marketplace: bundle.Marketplace,
 		},
 		FieldProvenance: prov,
 		CreatedAt:       time.Now().UTC(),
+	}
+}
+
+func applyMarketplaceDecision(decision domain.PolicyDecision, result *domain.MarketplaceResult) domain.PolicyDecision {
+	if result == nil {
+		return decision
+	}
+	var action domain.PolicyAction
+	switch result.Recommendation {
+	case "block":
+		action = domain.PolicyActionBlock
+	case "review":
+		action = domain.PolicyActionReview
+	case "monitor":
+		action = domain.PolicyActionAlert
+	default:
+		return decision
+	}
+	if policyActionPriority(action) <= policyActionPriority(decision.Action) {
+		return decision
+	}
+	decision.Action = action
+	decision.PolicyID = "marketplace_module"
+	decision.PolicyName = "Marketplace module"
+	decision.Triggered = true
+	return decision
+}
+
+func policyActionPriority(action domain.PolicyAction) int {
+	switch action {
+	case domain.PolicyActionBlock:
+		return 4
+	case domain.PolicyActionReview:
+		return 3
+	case domain.PolicyActionVerify:
+		return 2
+	case domain.PolicyActionAlert:
+		return 1
+	default:
+		return 0
 	}
 }
 
@@ -304,6 +346,9 @@ func (s *Service) recordPolicyAlert(ctx context.Context, orgID string, sess *dom
 		shield = "deepfake"
 	case bundle.Agent != nil && len(bundle.Agent.PermissionViolations) > 0:
 		shield = "agent"
+	case bundle.Marketplace != nil && (bundle.Marketplace.Recommendation == "block" ||
+		bundle.Marketplace.Recommendation == "review" || bundle.Marketplace.Recommendation == "monitor"):
+		shield = "marketplace"
 	}
 	title := "policy " + string(decision.Action)
 	if len(bundle.Reasons) > 0 {

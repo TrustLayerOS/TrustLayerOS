@@ -225,13 +225,14 @@ type FieldProvenance struct {
 
 // EvaluationModules is the typed module block returned by POST /v1/evaluate.
 type EvaluationModules struct {
-	Interview *InterviewIntegrityResult `json:"interview,omitempty"`
-	Deepfake  *DeepfakeResult           `json:"deepfake,omitempty"`
-	Bot       *BotResult                `json:"bot,omitempty"`
-	Fraud     *FraudResult              `json:"fraud,omitempty"`
-	Anomaly   *AnomalyResult            `json:"anomaly,omitempty"`
-	Spam      *SpamResult               `json:"spam,omitempty"`
-	Agent     *AgentResult              `json:"agent,omitempty"`
+	Interview   *InterviewIntegrityResult `json:"interview,omitempty"`
+	Deepfake    *DeepfakeResult           `json:"deepfake,omitempty"`
+	Bot         *BotResult                `json:"bot,omitempty"`
+	Fraud       *FraudResult              `json:"fraud,omitempty"`
+	Anomaly     *AnomalyResult            `json:"anomaly,omitempty"`
+	Spam        *SpamResult               `json:"spam,omitempty"`
+	Agent       *AgentResult              `json:"agent,omitempty"`
+	Marketplace *MarketplaceResult        `json:"marketplace,omitempty"`
 }
 
 // PolicySignals are optional wedge scores the policy engine can key off.
@@ -424,4 +425,15 @@ type AgentResult struct {
 	PermissionViolations []string `json:"permission_violations"`
 	Recommendation       string   `json:"recommendation"`
 	Signals              []string `json:"signals"`
+}
+
+// MarketplaceResult reports a marketplace-specific recommendation and its signals.
+type MarketplaceResult struct {
+	Implementation   string   `json:"implementation,omitempty"`
+	TrustScore       float64  `json:"trust_score"`
+	Role             string   `json:"role"`
+	Recommendation   string   `json:"recommendation"`
+	RiskFactors      []string `json:"risk_factors"`
+	FraudProbability float64  `json:"fraud_probability"`
+	ReviewIntegrity  float64  `json:"review_integrity"`
 }

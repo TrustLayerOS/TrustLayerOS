@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/trustlayer/trustlayeros/internal/domain"
 	"go.uber.org/zap"
@@ -25,9 +27,15 @@ const (
 
 // Service handles webhook registration and delivery.
 type Service struct {
-	db         *pgxpool.Pool
+	db         webhookDB
 	httpClient *http.Client
 	logger     *zap.Logger
+}
+
+type webhookDB interface {
+	Exec(context.Context, string, ...interface{}) (pgconn.CommandTag, error)
+	Query(context.Context, string, ...interface{}) (pgx.Rows, error)
+	QueryRow(context.Context, string, ...interface{}) pgx.Row
 }
 
 func NewService(db *pgxpool.Pool, logger *zap.Logger) *Service {
@@ -71,15 +79,24 @@ func (s *Service) Register(ctx context.Context, orgID, url string, events []stri
 	return endpoint, nil
 }
 
-// List returns all active webhooks for an organization.
+// List returns an organization's webhooks without exposing signing secrets.
 func (s *Service) List(ctx context.Context, orgID string) ([]*domain.WebhookEndpoint, error) {
-	rows, err := s.db.Query(ctx, `
+	return s.listEndpoints(ctx, orgID, false)
+}
+
+func (s *Service) listEndpoints(ctx context.Context, orgID string, includeSecrets bool) ([]*domain.WebhookEndpoint, error) {
+	query := `
 		SELECT id, organization_id, url, events, active, created_at
-		FROM webhooks WHERE organization_id = $1`,
-		orgID,
-	)
+		FROM webhooks WHERE organization_id = $1`
+	if includeSecrets {
+		query = `
+			SELECT id, organization_id, url, events, secret, active, created_at
+			FROM webhooks WHERE organization_id = $1`
+	}
+
+	rows, err := s.db.Query(ctx, query, orgID)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("querying webhooks: %w", err)
 	}
 	defer rows.Close()
 
@@ -87,13 +104,21 @@ func (s *Service) List(ctx context.Context, orgID string) ([]*domain.WebhookEndp
 	for rows.Next() {
 		ep := &domain.WebhookEndpoint{}
 		var eventsJSON []byte
-		if err := rows.Scan(&ep.ID, &ep.OrganizationID, &ep.URL, &eventsJSON, &ep.Active, &ep.CreatedAt); err != nil {
-			continue
+		if includeSecrets {
+			err = rows.Scan(&ep.ID, &ep.OrganizationID, &ep.URL, &eventsJSON, &ep.Secret, &ep.Active, &ep.CreatedAt)
+		} else {
+			err = rows.Scan(&ep.ID, &ep.OrganizationID, &ep.URL, &eventsJSON, &ep.Active, &ep.CreatedAt)
 		}
-		_ = json.Unmarshal(eventsJSON, &ep.Events)
-		// Never return the secret in list responses
-		ep.Secret = ""
+		if err != nil {
+			return nil, fmt.Errorf("scanning webhook: %w", err)
+		}
+		if err := json.Unmarshal(eventsJSON, &ep.Events); err != nil {
+			return nil, fmt.Errorf("decoding events for webhook %s: %w", ep.ID, err)
+		}
 		endpoints = append(endpoints, ep)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating webhooks: %w", err)
 	}
 	return endpoints, nil
 }
@@ -115,7 +140,10 @@ func (s *Service) ListDeliveries(ctx context.Context, orgID, webhookID string, l
 		"SELECT COUNT(*) FROM webhooks WHERE id = $1 AND organization_id = $2",
 		webhookID, orgID,
 	).Scan(&count)
-	if err != nil || count == 0 {
+	if err != nil {
+		return nil, fmt.Errorf("checking webhook ownership: %w", err)
+	}
+	if count == 0 {
 		return nil, fmt.Errorf("webhook not found")
 	}
 
@@ -141,19 +169,24 @@ func (s *Service) ListDeliveries(ctx context.Context, orgID, webhookID string, l
 			&payloadJSON, &d.Status, &d.Attempts,
 			&d.LastAttempt, &d.CreatedAt,
 		); err != nil {
-			continue
+			return nil, fmt.Errorf("scanning webhook delivery: %w", err)
 		}
 		if len(payloadJSON) > 0 {
-			_ = json.Unmarshal(payloadJSON, &d.Payload)
+			if err := json.Unmarshal(payloadJSON, &d.Payload); err != nil {
+				return nil, fmt.Errorf("decoding payload for webhook delivery %s: %w", d.ID, err)
+			}
 		}
 		deliveries = append(deliveries, d)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating webhook deliveries: %w", err)
 	}
 	return deliveries, nil
 }
 
 // Dispatch sends a webhook event to all matching endpoints for an org.
 func (s *Service) Dispatch(ctx context.Context, orgID, eventType string, payload map[string]interface{}) {
-	endpoints, err := s.List(ctx, orgID)
+	endpoints, err := s.listEndpoints(ctx, orgID, true)
 	if err != nil {
 		s.logger.Error("listing webhooks for dispatch", zap.Error(err))
 		return
@@ -183,10 +216,12 @@ func (s *Service) shouldDeliver(ep *domain.WebhookEndpoint, eventType string) bo
 }
 
 func (s *Service) deliverWithRetry(ep *domain.WebhookEndpoint, eventType string, payload map[string]interface{}) {
-	ctx := context.Background()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
 
+	deliveryID := "whdel_" + uuid.New().String()
 	deliveryPayload := map[string]interface{}{
-		"id":        "whdel_" + uuid.New().String(),
+		"id":        deliveryID,
 		"type":      eventType,
 		"timestamp": time.Now().UTC().Format(time.RFC3339),
 		"data":      payload,
@@ -198,10 +233,49 @@ func (s *Service) deliverWithRetry(ep *domain.WebhookEndpoint, eventType string,
 		return
 	}
 
+	createdAt := time.Now().UTC()
+	_, err = s.db.Exec(ctx, `
+		INSERT INTO webhook_deliveries (id, webhook_id, event_type, payload, status, attempts, created_at)
+		VALUES ($1, $2, $3, $4, 'pending', 0, $5)`,
+		deliveryID, ep.ID, eventType, body, createdAt,
+	)
+	if err != nil {
+		s.logger.Error("recording webhook delivery",
+			zap.String("delivery", deliveryID),
+			zap.String("endpoint", ep.ID),
+			zap.Error(err),
+		)
+		return
+	}
+
 	for attempt := 1; attempt <= maxRetries; attempt++ {
+		attemptedAt := time.Now().UTC()
+		if _, updateErr := s.db.Exec(ctx, `
+			UPDATE webhook_deliveries
+			SET attempts = $1, last_attempt = $2
+			WHERE id = $3`,
+			attempt, attemptedAt, deliveryID,
+		); updateErr != nil {
+			s.logger.Error("recording webhook delivery attempt",
+				zap.String("delivery", deliveryID),
+				zap.Int("attempt", attempt),
+				zap.Error(updateErr),
+			)
+		}
+
 		err = s.deliver(ctx, ep, body)
 		if err == nil {
+			if _, updateErr := s.db.Exec(ctx, `
+				UPDATE webhook_deliveries SET status = 'delivered' WHERE id = $1`,
+				deliveryID,
+			); updateErr != nil {
+				s.logger.Error("recording successful webhook delivery",
+					zap.String("delivery", deliveryID),
+					zap.Error(updateErr),
+				)
+			}
 			s.logger.Info("webhook delivered",
+				zap.String("delivery", deliveryID),
 				zap.String("endpoint", ep.ID),
 				zap.String("event", eventType),
 				zap.Int("attempt", attempt),
@@ -222,7 +296,17 @@ func (s *Service) deliverWithRetry(ep *domain.WebhookEndpoint, eventType string,
 		}
 	}
 
+	if _, updateErr := s.db.Exec(ctx, `
+		UPDATE webhook_deliveries SET status = 'failed' WHERE id = $1`,
+		deliveryID,
+	); updateErr != nil {
+		s.logger.Error("recording failed webhook delivery",
+			zap.String("delivery", deliveryID),
+			zap.Error(updateErr),
+		)
+	}
 	s.logger.Error("webhook delivery permanently failed",
+		zap.String("delivery", deliveryID),
 		zap.String("endpoint", ep.ID),
 		zap.String("event", eventType),
 	)

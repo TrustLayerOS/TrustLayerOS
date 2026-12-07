@@ -10,19 +10,12 @@ import (
 type ParticipantRole string
 
 const (
-	RoleSeller ParticipantRole = "seller"
-	RoleBuyer  ParticipantRole = "buyer"
+	RoleSeller  ParticipantRole = "seller"
+	RoleBuyer   ParticipantRole = "buyer"
+	RoleUnknown ParticipantRole = "unknown"
 )
 
-// MarketplaceResult is the trust output for a marketplace participant.
-type MarketplaceResult struct {
-	TrustScore      float64         `json:"trust_score"`
-	Role            ParticipantRole `json:"role"`
-	Recommendation  string          `json:"recommendation"` // verified | monitor | review | block
-	RiskFactors     []string        `json:"risk_factors"`
-	FraudProbability float64        `json:"fraud_probability"`
-	ReviewIntegrity float64         `json:"review_integrity"` // 0-100; only meaningful for sellers
-}
+type MarketplaceResult = domain.MarketplaceResult
 
 // Evaluate assesses a marketplace participant's trustworthiness.
 func Evaluate(
@@ -31,6 +24,14 @@ func Evaluate(
 	reputation *domain.ReputationRecord,
 	role ParticipantRole,
 ) MarketplaceResult {
+	if role != RoleBuyer && role != RoleSeller {
+		return MarketplaceResult{
+			Implementation: "heuristic",
+			Role:           string(RoleUnknown),
+			Recommendation: "review",
+			RiskFactors:    []string{"marketplace_role_invalid"},
+		}
+	}
 
 	baseScore := 70.0 // neutral starting point
 	fraudScore := 10.0
@@ -58,7 +59,7 @@ func Evaluate(
 
 			// Review manipulation signal
 			if role == RoleSeller {
-				if _, ok := ev.Data["review_manipulation"].(bool); ok {
+				if isTrueSignal(ev.Data, "review_manipulation") {
 					reviewIntegrity = math.Max(0, reviewIntegrity-30)
 					riskFactors = append(riskFactors, "review_manipulation_detected")
 				}
@@ -66,20 +67,20 @@ func Evaluate(
 
 		case domain.EventTypeCustom:
 			// Fake review signal
-			if _, ok := ev.Data["fake_review"].(bool); ok {
+			if isTrueSignal(ev.Data, "fake_review") {
 				reviewIntegrity = math.Max(0, reviewIntegrity-25)
 				fraudScore = math.Min(100, fraudScore+20)
 				riskFactors = append(riskFactors, "fake_review_detected")
 			}
 
 			// Payment fraud signal
-			if _, ok := ev.Data["payment_fraud"].(bool); ok {
+			if isTrueSignal(ev.Data, "payment_fraud") {
 				fraudScore = math.Min(100, fraudScore+35)
 				riskFactors = append(riskFactors, "payment_fraud_signal")
 			}
 
 			// Coordinated campaign signal (multiple accounts, same device cluster)
-			if _, ok := ev.Data["coordinated_activity"].(bool); ok {
+			if isTrueSignal(ev.Data, "coordinated_activity") {
 				fraudScore = math.Min(100, fraudScore+30)
 				riskFactors = append(riskFactors, "coordinated_fraud_network")
 			}
@@ -102,13 +103,19 @@ func Evaluate(
 	recommendation := classifyMarketplaceRecommendation(trustScore, fraudScore, role)
 
 	return MarketplaceResult{
+		Implementation:   "heuristic",
 		TrustScore:       math.Round(trustScore*10) / 10,
-		Role:             role,
+		Role:             string(role),
 		Recommendation:   recommendation,
 		RiskFactors:      riskFactors,
 		FraudProbability: math.Round((fraudScore/100)*1000) / 1000,
 		ReviewIntegrity:  math.Round(reviewIntegrity*10) / 10,
 	}
+}
+
+func isTrueSignal(data map[string]interface{}, key string) bool {
+	value, ok := data[key].(bool)
+	return ok && value
 }
 
 func classifyMarketplaceRecommendation(trust, fraud float64, role ParticipantRole) string {

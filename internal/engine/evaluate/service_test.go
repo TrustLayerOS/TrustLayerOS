@@ -36,3 +36,47 @@ func TestBuildResultSurfacesHumanProbability(t *testing.T) {
 		t.Fatalf("rec %v", out.Recommendation)
 	}
 }
+
+func TestBuildResultIncludesMarketplaceModule(t *testing.T) {
+	sess := &domain.Session{ID: "sess_marketplace"}
+	bundle := modules.Bundle{Marketplace: &domain.MarketplaceResult{
+		Implementation: "heuristic",
+		Role:           "seller",
+		Recommendation: "verified_seller",
+	}}
+	out := BuildResult(sess, domain.TrustScore{}, domain.RiskScore{}, domain.PolicyDecision{
+		Action: domain.PolicyActionAllow,
+	}, bundle)
+	if out.Modules.Marketplace == nil || out.Modules.Marketplace.Role != "seller" {
+		t.Fatalf("expected marketplace result in evaluation response, got %+v", out.Modules.Marketplace)
+	}
+}
+
+func TestMarketplaceDecisionOnlyEscalates(t *testing.T) {
+	marketplaceResult := &domain.MarketplaceResult{Recommendation: "review"}
+	decision := applyMarketplaceDecision(domain.PolicyDecision{Action: domain.PolicyActionAllow}, marketplaceResult)
+	if decision.Action != domain.PolicyActionReview || !decision.Triggered {
+		t.Fatalf("marketplace review should escalate allow, got %+v", decision)
+	}
+
+	decision = applyMarketplaceDecision(domain.PolicyDecision{Action: domain.PolicyActionBlock}, &domain.MarketplaceResult{
+		Recommendation: "monitor",
+	})
+	if decision.Action != domain.PolicyActionBlock {
+		t.Fatalf("marketplace monitor must not weaken a block, got %+v", decision)
+	}
+
+	decision = applyMarketplaceDecision(domain.PolicyDecision{Action: domain.PolicyActionAllow}, &domain.MarketplaceResult{
+		Recommendation: "monitor",
+	})
+	if decision.Action != domain.PolicyActionAlert {
+		t.Fatalf("marketplace monitor should map to an alert action, got %+v", decision)
+	}
+
+	decision = applyMarketplaceDecision(domain.PolicyDecision{Action: domain.PolicyActionAllow}, &domain.MarketplaceResult{
+		Recommendation: "verified_seller",
+	})
+	if decision.Action != domain.PolicyActionAllow {
+		t.Fatalf("verified marketplace result should not change policy action, got %+v", decision)
+	}
+}

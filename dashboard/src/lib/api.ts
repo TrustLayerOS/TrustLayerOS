@@ -452,7 +452,14 @@ export function deletePolicy(id: string) {
 
 export function updatePolicy(
   id: string,
-  body: Partial<{ name: string; enabled: boolean; action: string }>
+  body: Partial<{
+    name: string;
+    conditions: PolicyCondition[];
+    condition_logic: string;
+    enabled: boolean;
+    action: string;
+    priority: number;
+  }>
 ) {
   return request<{ updated: boolean }>(`${BASE}/policies/${id}`, {
     method: "PUT",

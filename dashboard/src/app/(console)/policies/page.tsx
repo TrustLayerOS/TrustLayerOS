@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import useSWR from "swr";
-import { ShieldCheck, Plus, Trash2, ToggleLeft, ToggleRight } from "lucide-react";
+import { ShieldCheck, Plus, Pencil, Trash2, ToggleLeft, ToggleRight } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { formatDate } from "@/lib/utils";
@@ -23,47 +23,111 @@ const ACTION_COLORS: Record<string, string> = {
 const CONDITION_FIELDS = [
   "trust_score", "risk_score", "identity_risk",
   "device_risk", "behavior_risk", "content_risk",
-  "bot_probability", "voice_clone_risk", "deepfake_probability", "agent_behavior_risk",
+  "bot_probability", "fraud_probability", "spam_probability", "anomaly_score",
+  "voice_clone_risk", "deepfake_probability", "agent_behavior_risk",
 ];
 const ACTIONS = ["allow", "monitor", "verify", "review", "block", "alert"];
+
+function emptyPolicyForm() {
+  return {
+    name: "",
+    conditions: [{ field: "risk_score", operator: "gte", value: 80 }],
+    condition_logic: "AND",
+    action: "block",
+    priority: 500,
+  };
+}
 
 export default function PoliciesPage() {
   const { data, isLoading, mutate } = useSWR("policies", listPolicies);
   const [showCreate, setShowCreate] = useState(false);
-  const [form, setForm] = useState({
-    name: "",
-    field: "risk_score",
-    operator: "gte",
-    value: 80,
-    action: "block",
-    priority: 500,
-  });
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [actionError, setActionError] = useState("");
+  const [form, setForm] = useState(emptyPolicyForm);
 
-  async function handleCreate() {
-    if (!form.name) return;
-    const conditions: PolicyCondition[] = [
-      { field: form.field, operator: form.operator, value: form.value },
-    ];
-    await createPolicy({
-      name: form.name,
-      conditions,
-      action: form.action,
-      priority: form.priority,
-    });
-    await mutate();
+  function closeForm() {
     setShowCreate(false);
-    setForm({ name: "", field: "risk_score", operator: "gte", value: 80, action: "block", priority: 500 });
+    setEditingId(null);
+    setForm(emptyPolicyForm());
+  }
+
+  function startCreate() {
+    setEditingId(null);
+    setForm(emptyPolicyForm());
+    setActionError("");
+    setShowCreate(true);
+  }
+
+  function startEdit(policy: PolicyData) {
+    setEditingId(policy.id);
+    setForm({
+      name: policy.name,
+      conditions: policy.conditions.length > 0
+        ? policy.conditions.map((condition) => ({ ...condition }))
+        : emptyPolicyForm().conditions,
+      condition_logic: policy.condition_logic || "AND",
+      action: policy.action,
+      priority: policy.priority,
+    });
+    setActionError("");
+    setShowCreate(true);
+  }
+
+  function updateCondition(index: number, patch: Partial<PolicyCondition>) {
+    setForm((current) => ({
+      ...current,
+      conditions: current.conditions.map((condition, i) =>
+        i === index ? { ...condition, ...patch } : condition
+      ),
+    }));
+  }
+
+  async function handleSave() {
+    if (!form.name.trim() || form.conditions.length === 0) return;
+    setSaving(true);
+    setActionError("");
+    try {
+      const body = {
+        name: form.name.trim(),
+        conditions: form.conditions,
+        condition_logic: form.condition_logic,
+        action: form.action,
+        priority: form.priority,
+      };
+      if (editingId) {
+        await updatePolicy(editingId, body);
+      } else {
+        await createPolicy(body);
+      }
+      await mutate();
+      closeForm();
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : "Policy save failed");
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function handleDelete(id: string) {
     if (!confirm("Delete this policy?")) return;
-    await deletePolicy(id);
-    await mutate();
+    setActionError("");
+    try {
+      await deletePolicy(id);
+      await mutate();
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : "Policy deletion failed");
+    }
   }
 
   async function handleToggle(pol: PolicyData) {
-    await updatePolicy(pol.id, { enabled: !pol.enabled });
-    await mutate();
+    setActionError("");
+    try {
+      await updatePolicy(pol.id, { enabled: !pol.enabled });
+      await mutate();
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : "Policy update failed");
+    }
   }
 
   return (
@@ -81,7 +145,7 @@ export default function PoliciesPage() {
           </div>
         </div>
         <button
-          onClick={() => setShowCreate(true)}
+          onClick={startCreate}
           className="btn-primary"
         >
           <Plus className="w-4 h-4" />
@@ -89,10 +153,18 @@ export default function PoliciesPage() {
         </button>
       </div>
 
+      {actionError && (
+        <p role="alert" className="text-sm text-danger rounded-md border border-border bg-surface-2 px-3 py-2">
+          {actionError}
+        </p>
+      )}
+
       {/* Create form */}
       {showCreate && (
         <div className="card p-5 space-y-4 border-brand-500/30">
-          <h2 className="text-sm font-medium text-foreground">Create Policy</h2>
+          <h2 className="text-sm font-medium text-foreground">
+            {editingId ? "Edit Policy" : "Create Policy"}
+          </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="text-xs text-muted mb-1 block">Policy name *</label>
@@ -114,36 +186,71 @@ export default function PoliciesPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-3">
-            <div>
-              <label className="text-xs text-muted mb-1 block">IF field</label>
-              <select
-                value={form.field}
-                onChange={(e) => setForm({ ...form, field: e.target.value })}
-                className="input"
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <label className="text-xs text-muted">IF conditions</label>
+              <button
+                type="button"
+                onClick={() => setForm((current) => ({
+                  ...current,
+                  conditions: [...current.conditions, { field: "risk_score", operator: "gte", value: 80 }],
+                }))}
+                className="btn-ghost text-xs"
               >
-                {CONDITION_FIELDS.map((f) => <option key={f} value={f}>{f}</option>)}
-              </select>
+                <Plus className="w-3.5 h-3.5" />
+                Add condition
+              </button>
             </div>
-            <div>
-              <label className="text-xs text-muted mb-1 block">Operator</label>
+            {form.conditions.map((condition, index) => (
+              <div key={index} className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto] gap-3">
+                <select
+                  aria-label={`Condition ${index + 1} field`}
+                  value={condition.field}
+                  onChange={(event) => updateCondition(index, { field: event.target.value })}
+                  className="input"
+                >
+                  {CONDITION_FIELDS.map((field) => <option key={field} value={field}>{field}</option>)}
+                </select>
+                <select
+                  aria-label={`Condition ${index + 1} operator`}
+                  value={condition.operator}
+                  onChange={(event) => updateCondition(index, { operator: event.target.value })}
+                  className="input"
+                >
+                  {["gte", "gt", "lte", "lt", "eq"].map((operator) => <option key={operator} value={operator}>{operator}</option>)}
+                </select>
+                <input
+                  aria-label={`Condition ${index + 1} value`}
+                  type="number"
+                  value={condition.value}
+                  onChange={(event) => updateCondition(index, { value: Number(event.target.value) })}
+                  className="input"
+                />
+                <button
+                  type="button"
+                  aria-label={`Remove condition ${index + 1}`}
+                  onClick={() => setForm((current) => ({
+                    ...current,
+                    conditions: current.conditions.filter((_, i) => i !== index),
+                  }))}
+                  disabled={form.conditions.length <= 1}
+                  className="btn-ghost text-muted hover:text-red-400 disabled:opacity-40"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            ))}
+            <label className="flex items-center gap-2 text-xs text-muted">
+              Match
               <select
-                value={form.operator}
-                onChange={(e) => setForm({ ...form, operator: e.target.value })}
-                className="input"
+                value={form.condition_logic}
+                onChange={(event) => setForm({ ...form, condition_logic: event.target.value })}
+                className="input w-auto"
               >
-                {["gte", "gt", "lte", "lt", "eq"].map((o) => <option key={o} value={o}>{o}</option>)}
+                <option value="AND">all conditions (AND)</option>
+                <option value="OR">any condition (OR)</option>
               </select>
-            </div>
-            <div>
-              <label className="text-xs text-muted mb-1 block">Value</label>
-              <input
-                type="number"
-                value={form.value}
-                onChange={(e) => setForm({ ...form, value: Number(e.target.value) })}
-                className="input"
-              />
-            </div>
+            </label>
           </div>
 
           <div>
@@ -163,16 +270,27 @@ export default function PoliciesPage() {
 
           {/* Preview */}
           <div className="bg-surface-2 rounded-lg p-3 text-xs font-mono text-muted-foreground">
-            IF&nbsp;<span className="text-brand-300">{form.field}</span>&nbsp;
-            <span className="text-muted">{form.operator}</span>&nbsp;
-            <span className="text-amber-300">{form.value}</span>
-            &nbsp;→&nbsp;
-            <span className="text-emerald-300">{form.action.toUpperCase()}</span>
+            IF&nbsp;
+            {form.conditions.map((condition, index) => (
+              <span key={index}>
+                {index > 0 && <span className="text-muted"> {form.condition_logic} </span>}
+                <span className="text-brand-300">{condition.field}</span>{" "}
+                <span className="text-muted">{condition.operator}</span>{" "}
+                <span className="text-amber-300">{condition.value}</span>
+              </span>
+            ))}
+            &nbsp;→&nbsp;<span className="text-emerald-300">{form.action.toUpperCase()}</span>
           </div>
 
           <div className="flex gap-2">
-            <button onClick={handleCreate} className="btn-primary text-sm">Save Policy</button>
-            <button onClick={() => setShowCreate(false)} className="btn-ghost text-sm">Cancel</button>
+            <button
+              onClick={handleSave}
+              disabled={saving || !form.name.trim() || form.conditions.length === 0}
+              className="btn-primary text-sm disabled:opacity-50"
+            >
+              {saving ? "Saving…" : editingId ? "Update Policy" : "Save Policy"}
+            </button>
+            <button onClick={closeForm} className="btn-ghost text-sm" disabled={saving}>Cancel</button>
           </div>
         </div>
       )}
@@ -226,6 +344,13 @@ export default function PoliciesPage() {
                 </p>
               </div>
               <div className="flex items-center gap-2 shrink-0">
+                <button
+                  onClick={() => startEdit(pol)}
+                  className="text-muted hover:text-foreground transition-colors"
+                  title="Edit policy"
+                >
+                  <Pencil className="w-4 h-4" />
+                </button>
                 <button
                   onClick={() => handleToggle(pol)}
                   className="text-muted hover:text-foreground transition-colors"

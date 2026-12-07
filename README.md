@@ -177,7 +177,7 @@ Shields live under `internal/modules/` and are orchestrated by `internal/engine/
 | **Interview** | `modules/interview` | Integrity, AI-assist, window switching | Rule / event heuristics |
 | **Spam** | `modules/spam` | Spammy interaction patterns | Heuristic |
 | **Agent** | `modules/agent` | Agent behavior / authz risk | Heuristic |
-| **Marketplace** | `modules/marketplace` | Participant trust (package present) | **Not wired** into the evaluate runner yet |
+| **Marketplace** | `modules/marketplace` | Buyer / seller risk, fraud signals, seller review integrity, and an opt-in recommendation | Heuristic module; included in evaluation and can escalate its recommendation to monitor / review / block |
 
 ### Engine packages
 
@@ -203,6 +203,10 @@ Every evaluate response can include `field_provenance` so reviewers do not need 
 | `recommendation` | **rule** (policy) |
 | `modules.bot` / `fraud` / `anomaly` | **calibrated_tabular** (or heuristic fallback) |
 | `trust_score` / `risk_score` | **rule** |
+
+### Marketplace evaluations
+
+Request the opt-in `marketplace` module in session creation or `POST /v1/evaluate`. Set session metadata `marketplace_role` to `buyer` or `seller`; if omitted it defaults to `buyer`, while an invalid value produces a `review` recommendation. The response includes `modules.marketplace` with its role, heuristic implementation label, trust score, risk factors, fraud probability, and recommendation. Marketplace `monitor`, `review`, and `block` outcomes can escalate the top-level recommendation but never weaken a stricter policy decision. These are rule-based signals, not a trained fraud model.
 
 ---
 
@@ -316,7 +320,7 @@ Base path: `/v1`. Probes (no auth): `GET /health`, `GET /ready`, `GET /status`.
 | **Sessions** | `GET\|POST /sessions`, `GET /sessions/:id`, `POST …/complete`, `POST …/liveness/challenge`, `GET …/stream` (SSE) |
 | **Events** | `POST /events`, `POST /events/batch` |
 | **Trust** | `GET /trust/:session_id`, `GET /risk/:session_id`, **`POST /evaluate`** |
-| **Webhooks** | CRUD + delivery history (secret key) |
+| **Webhooks** | Register, list, delete, and inspect persisted delivery status / attempts (secret key) |
 | **Policies** | CRUD (secret key) |
 | **Alerts** | list + resolve |
 | **Analytics** | `GET /analytics/overview`, `/analytics/pageviews` |
@@ -337,6 +341,7 @@ Full field-level notes for evaluate: see docs in the TrustLayerDocs repo (`06-AP
 | `integrity_score` | Interview integrity (higher = better) |
 | `recommendation` | `allow` \| `monitor` \| `verify` \| `review` \| `block` |
 | `modules.*` | Per-shield detail blocks |
+| `modules.marketplace` | Optional buyer / seller heuristic recommendation; escalates but does not weaken policy decisions |
 | `field_provenance` | Source label per field (onnx / rule / calibrated_tabular / blend) |
 | `shadow_scores` | Present only when a registry version is in **shadow** |
 

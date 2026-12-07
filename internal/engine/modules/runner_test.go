@@ -7,18 +7,52 @@ import (
 
 	"github.com/trustlayer/trustlayeros/internal/domain"
 	"github.com/trustlayer/trustlayeros/internal/modules/interview"
+	"github.com/trustlayer/trustlayeros/internal/modules/marketplace"
 )
 
 func TestResolveNamesAliases(t *testing.T) {
-	got := ResolveNames([]string{"identity", "ai_detection", "behavior", "bot_detection", "deepfake"})
-	want := map[string]bool{"interview": true, "bot": true, "deepfake": true}
-	if len(got) != 3 {
-		t.Fatalf("expected 3 canonical modules, got %v", got)
+	got := ResolveNames([]string{"identity", "ai_detection", "behavior", "bot_detection", "deepfake", "marketplace"})
+	want := map[string]bool{"interview": true, "bot": true, "deepfake": true, "marketplace": true}
+	if len(got) != 4 {
+		t.Fatalf("expected 4 canonical modules, got %v", got)
 	}
+
 	for _, n := range got {
 		if !want[n] {
 			t.Fatalf("unexpected module %s in %v", n, got)
 		}
+	}
+}
+
+func TestMarketplaceModuleUsesRoleSignalsAndReputation(t *testing.T) {
+	session := &domain.Session{
+		Type:     domain.SessionTypeTransaction,
+		Metadata: map[string]interface{}{"marketplace_role": "seller"},
+	}
+	events := []*domain.Event{
+		{Type: domain.EventTypeCustom, Data: map[string]interface{}{"fake_review": true}},
+	}
+	runner := NewRunner("")
+	bundle := runner.RunWithReputation(context.Background(), session, events, []string{"marketplace"}, &domain.ReputationRecord{Score: 10})
+
+	if !bundle.RanMarketplace || bundle.Marketplace == nil {
+		t.Fatalf("expected marketplace result, got %+v", bundle)
+	}
+	if bundle.Marketplace.Role != string(marketplace.RoleSeller) {
+		t.Fatalf("expected seller role, got %q", bundle.Marketplace.Role)
+	}
+	if bundle.Marketplace.Recommendation != "review" {
+		t.Fatalf("expected low-reputation seller review, got %q", bundle.Marketplace.Recommendation)
+	}
+	if bundle.Marketplace.ReviewIntegrity >= 85 {
+		t.Fatalf("fake-review signal should lower review integrity, got %.1f", bundle.Marketplace.ReviewIntegrity)
+	}
+
+	invalidRole := runner.Run(context.Background(), &domain.Session{
+		Metadata: map[string]interface{}{"marketplace_role": "merchant"},
+	}, events, []string{"marketplace"})
+	if invalidRole.Marketplace == nil || invalidRole.Marketplace.Recommendation != "review" {
+		t.Fatalf("invalid role must fail closed to review, got %+v", invalidRole.Marketplace)
 	}
 }
 

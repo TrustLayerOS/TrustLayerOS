@@ -7,9 +7,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/trustlayer/trustlayeros/internal/api/middleware"
 	"github.com/trustlayer/trustlayeros/internal/domain"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // PolicyHandler manages custom policy CRUD.
@@ -26,11 +26,11 @@ func (h *PolicyHandler) Create(c *gin.Context) {
 	orgID := middleware.GetOrgID(c)
 
 	var req struct {
-		Name           string                     `json:"name" binding:"required"`
-		Conditions     []domain.PolicyCondition   `json:"conditions" binding:"required"`
-		ConditionLogic string                     `json:"condition_logic"`
-		Action         string                     `json:"action" binding:"required"`
-		Priority       int                        `json:"priority"`
+		Name           string                   `json:"name" binding:"required"`
+		Conditions     []domain.PolicyCondition `json:"conditions" binding:"required"`
+		ConditionLogic string                   `json:"condition_logic"`
+		Action         string                   `json:"action" binding:"required"`
+		Priority       int                      `json:"priority"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request", "message": err.Error()})
@@ -158,31 +158,37 @@ func (h *PolicyHandler) Update(c *gin.Context) {
 		return
 	}
 
-	// Build dynamic update
-	condJSON, _ := json.Marshal(req.Conditions)
-
-	enabled := true
-	if req.Enabled != nil {
-		enabled = *req.Enabled
+	var condJSON interface{}
+	if req.Conditions != nil {
+		if len(req.Conditions) == 0 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request", "message": "conditions must not be empty"})
+			return
+		}
+		encoded, err := json.Marshal(req.Conditions)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request", "message": "conditions could not be encoded"})
+			return
+		}
+		condJSON = string(encoded)
 	}
 
-	logic := req.ConditionLogic
-	if logic == "" {
-		logic = "AND"
+	var enabled interface{}
+	if req.Enabled != nil {
+		enabled = *req.Enabled
 	}
 
 	_, err := h.db.Exec(c.Request.Context(), `
 		UPDATE policies
 		SET name = COALESCE(NULLIF($1,''), name),
-		    conditions = CASE WHEN $2::text != '[]' THEN $2::jsonb ELSE conditions END,
-		    condition_logic = $3,
+		    conditions = COALESCE($2::jsonb, conditions),
+		    condition_logic = CASE WHEN $3 != '' THEN $3 ELSE condition_logic END,
 		    action = CASE WHEN $4 != '' THEN $4 ELSE action END,
 		    priority = CASE WHEN $5 > 0 THEN $5 ELSE priority END,
-		    enabled = $6,
+		    enabled = COALESCE($6, enabled),
 		    version = $7,
 		    updated_at = $8
 		WHERE id = $9 AND organization_id = $10`,
-		req.Name, string(condJSON), logic, req.Action,
+		req.Name, condJSON, req.ConditionLogic, req.Action,
 		req.Priority, enabled, currentVersion+1, now,
 		policyID, orgID,
 	)
