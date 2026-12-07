@@ -49,8 +49,6 @@ func humanMoved(events []*domain.Event) bool {
 			if variance, ok := ev.Data["cadence_variance"].(float64); ok && variance >= 0.08 {
 				return true
 			}
-		case domain.EventTypePasskeyVerified:
-			return true
 		}
 	}
 	return false

@@ -4,10 +4,11 @@ import { proxyUpstream } from "@/lib/upstream";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-type Ctx = { params: { path: string[] } };
+type Ctx = { params: Promise<{ path: string[] }> };
 
-function forward(req: NextRequest, ctx: Ctx) {
-  return proxyUpstream(req, "TRUSTLAYER_API_URL", "http://localhost:8080", "/v1", ctx.params.path);
+async function forward(req: NextRequest, ctx: Ctx) {
+  const { path } = await ctx.params;
+  return proxyUpstream(req, "TRUSTLAYER_API_URL", "http://localhost:8080", "/v1", path);
 }
 
 export const GET = forward;

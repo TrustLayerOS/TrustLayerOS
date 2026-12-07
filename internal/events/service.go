@@ -25,6 +25,7 @@ var (
 	ErrSessionProjectMismatch = fmt.Errorf("session_project_mismatch")
 	ErrChallengeRequired      = fmt.Errorf("challenge_required")
 	ErrChallengeInvalid       = fmt.Errorf("challenge_invalid")
+	ErrPasskeyUnsupported     = fmt.Errorf("passkey_verification_unsupported")
 )
 
 // Service handles event ingestion.

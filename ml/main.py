@@ -17,6 +17,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from config import (
+    legacy_heuristic_path_allowed,
+    legacy_heuristics_enabled,
+    validate_internal_token,
+)
 from detectors.pipeline import get_pipeline
 from routers import inference
 
@@ -31,8 +36,9 @@ ENABLE_DEMO_FLAG = os.environ.get("TRUSTLAYER_ENABLE_DEMO", "").strip().lower() 
     "true",
     "yes",
 )
-
-
+ENABLE_LEGACY_HEURISTICS = legacy_heuristics_enabled(
+    os.environ.get("TRUSTLAYER_ENABLE_LEGACY_HEURISTICS", "")
+)
 def demo_enabled() -> bool:
     """Public /demo is for local demos only — never in production."""
     if ENVIRONMENT == "production":
@@ -59,9 +65,8 @@ def cors_origins() -> list[str]:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    validate_internal_token(ENVIRONMENT, ML_INTERNAL_TOKEN)
     logger.info("TrustLayer ML service starting up (env=%s demo=%s)", ENVIRONMENT, demo_enabled())
-    if ENVIRONMENT == "production" and not ML_INTERNAL_TOKEN:
-        logger.warning("TRUSTLAYER_ML_TOKEN is empty in production — ML endpoints are open to the network")
     pipe = get_pipeline()
     logger.info("media models: %s", pipe.status())
     yield
@@ -96,6 +101,11 @@ async def require_internal_token(request, call_next):
         if not demo_enabled():
             return JSONResponse({"error": "demo_disabled", "message": "Media demo is disabled outside development"}, status_code=404)
         return await call_next(request)
+    if not legacy_heuristic_path_allowed(path, ENABLE_LEGACY_HEURISTICS):
+        return JSONResponse(
+            {"error": "legacy_scoring_disabled", "message": "Use the canonical TrustLayerOS scoring API."},
+            status_code=404,
+        )
     if ML_INTERNAL_TOKEN:
         auth = request.headers.get("x-trustlayer-ml-token") or ""
         if auth != ML_INTERNAL_TOKEN:

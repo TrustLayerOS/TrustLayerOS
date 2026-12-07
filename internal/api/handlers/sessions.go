@@ -324,22 +324,9 @@ func (h *SessionHandler) IssuePasskeyChallenge(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "session_not_found"})
 		return
 	}
-	if h.challenges == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "challenge_unavailable"})
-		return
-	}
-
-	ch, err := h.challenges.IssuePasskey(c.Request.Context(), sessionID)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "challenge_issue_failed", "message": err.Error()})
-		return
-	}
-
-	c.JSON(http.StatusOK, gin.H{
-		"session_id":   sessionID,
-		"challenge_id": ch.ChallengeID,
-		"challenge":    ch.Nonce,
-		"ttl_seconds":  120,
+	c.JSON(http.StatusNotImplemented, gin.H{
+		"error":   "passkey_verification_unsupported",
+		"message": "Passkey challenges are disabled until server-side WebAuthn verification is implemented.",
 	})
 }
 

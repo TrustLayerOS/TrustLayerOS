@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 
@@ -34,6 +35,10 @@ func (h *WebhookHandler) Register(c *gin.Context) {
 
 	endpoint, err := h.webhookSvc.Register(c.Request.Context(), orgID, req.URL, req.Events)
 	if err != nil {
+		if errors.Is(err, webhook.ErrInvalidWebhookURL) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_webhook_url", "message": err.Error()})
+			return
+		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "registration_failed", "message": err.Error()})
 		return
 	}

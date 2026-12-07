@@ -40,16 +40,17 @@ type webhookDB interface {
 
 func NewService(db *pgxpool.Pool, logger *zap.Logger) *Service {
 	return &Service{
-		db: db,
-		httpClient: &http.Client{
-			Timeout: 10 * time.Second,
-		},
-		logger: logger,
+		db:         db,
+		httpClient: newWebhookHTTPClient(),
+		logger:     logger,
 	}
 }
 
 // Register creates a new webhook endpoint for an organization.
 func (s *Service) Register(ctx context.Context, orgID, url string, events []string) (*domain.WebhookEndpoint, error) {
+	if err := validateWebhookURL(url); err != nil {
+		return nil, err
+	}
 	secret, err := generateSecret()
 	if err != nil {
 		return nil, fmt.Errorf("generating webhook secret: %w", err)
@@ -313,6 +314,9 @@ func (s *Service) deliverWithRetry(ep *domain.WebhookEndpoint, eventType string,
 }
 
 func (s *Service) deliver(ctx context.Context, ep *domain.WebhookEndpoint, body []byte) error {
+	if err := validateWebhookURL(ep.URL); err != nil {
+		return fmt.Errorf("validating webhook destination: %w", err)
+	}
 	timestamp := fmt.Sprintf("%d", time.Now().Unix())
 	sig := computeSignature(ep.Secret, timestamp, body)
 

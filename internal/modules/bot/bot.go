@@ -28,7 +28,6 @@ func EvaluateContext(ctx context.Context, session *domain.Session, events []*dom
 		res = evaluateHeuristic(session, events)
 	}
 	res = applySequence(res, events)
-	res = applyPasskey(res, events)
 	return applyFloors(ctx, res, session, events)
 }
 
@@ -226,29 +225,6 @@ func applyFloors(ctx context.Context, res domain.BotResult, session *domain.Sess
 	res.HumanProbability = round3(1 - p)
 	res.IsBot = res.BotProbability >= calibration.Get().BotIsBot
 	return res
-}
-
-func applyPasskey(res domain.BotResult, events []*domain.Event) domain.BotResult {
-	if !passkeyBound(events) {
-		return res
-	}
-	res.BotProbability = round3(res.BotProbability * 0.55)
-	res.HumanProbability = round3(1 - res.BotProbability)
-	res.IsBot = res.BotProbability >= calibration.Get().BotIsBot
-	res.Signals = append(res.Signals, "passkey_present")
-	return res
-}
-
-func passkeyBound(events []*domain.Event) bool {
-	for _, ev := range events {
-		if ev.Type != domain.EventTypePasskeyVerified || ev.Data == nil {
-			continue
-		}
-		if bound, _ := ev.Data["challenge_bound"].(bool); bound {
-			return true
-		}
-	}
-	return false
 }
 
 func round3(v float64) float64 {

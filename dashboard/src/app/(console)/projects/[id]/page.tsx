@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
+import { useParams } from "next/navigation";
 import useSWR, { useSWRConfig } from "swr";
 import { Activity, Eye, KeyRound, ShieldCheck } from "lucide-react";
 import { Badge, statusVariant } from "@/components/ui/Badge";
@@ -35,8 +36,8 @@ function connectionLabel(lastUsedAt?: string) {
     : "Inactive";
 }
 
-export default function ProjectDetailPage({ params }: { params: { id: string } }) {
-  const projectId = params.id;
+export default function ProjectDetailPage() {
+  const { id: projectId } = useParams<{ id: string }>();
   const { organizationId, setProjectId } = useProjectScope();
   const { mutate } = useSWRConfig();
   const projectsKey = ["projects", organizationId];

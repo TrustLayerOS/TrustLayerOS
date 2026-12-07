@@ -204,6 +204,11 @@ Every evaluate response can include `field_provenance` so reviewers do not need 
 | `modules.bot` / `fraud` / `anomaly` | **calibrated_tabular** (or heuristic fallback) |
 | `trust_score` / `risk_score` | **rule** |
 
+The Go modules are the canonical bot, fraud, and anomaly scorers. Legacy
+Python heuristic routes (`/ml/bot`, `/ml/fraud`, `/ml/anomaly`, and
+`/ml/evaluate`) are disabled unless `TRUSTLAYER_ENABLE_LEGACY_HEURISTICS=true`
+is explicitly set; do not use them for production decisions.
+
 ### Marketplace evaluations
 
 Request the opt-in `marketplace` module in session creation or `POST /v1/evaluate`. Set session metadata `marketplace_role` to `buyer` or `seller`; if omitted it defaults to `buyer`, while an invalid value produces a `review` recommendation. The response includes `modules.marketplace` with its role, heuristic implementation label, trust score, risk factors, fraud probability, and recommendation. Marketplace `monitor`, `review`, and `block` outcomes can escalate the top-level recommendation but never weaken a stricter policy decision. These are rule-based signals, not a trained fraud model.
@@ -285,12 +290,20 @@ powershell -ExecutionPolicy Bypass -File ml\run_demo.ps1
 ```bash
 docker compose up postgres redis clickhouse -d
 cp .env.example .env
-# apply migrations 001, 003–006 against DATABASE_URL
+# Apply PostgreSQL migrations in numeric order (002 is ClickHouse-only).
+for migration in migrations/{001,003,004,005,006,007,008,009,010}_*.sql; do
+  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
+done
 go run ./cmd/api
 go run ./cmd/worker
 cd ml && python -m uvicorn main:app --host 127.0.0.1 --port 8001
 cd dashboard && npm ci && npm run dev
 ```
+
+Compose runs these SQL files automatically only when PostgreSQL initializes a
+new data volume. For an existing volume, apply each newly added migration
+explicitly after recreating the PostgreSQL container so the migration files
+are mounted.
 
 ### Smoke evaluate
 
@@ -375,7 +388,7 @@ Next.js 14 app in `dashboard/` (port **3000**).
 
 | Surface | Purpose |
 |---|---|
-| Marketing | Positioning, `/competitors` matrix |
+| Marketing | Positioning and product information |
 | Auth | Signup / login / invite accept |
 | Tenant console | Sessions, analytics, alerts, policies, webhooks, **Models**, compliance, team |
 | Platform HQ | Cross-tenant ops (platform admin only) |
@@ -485,12 +498,16 @@ GitHub Actions (`.github/workflows/ci.yml`): Go tests + `govulncheck`, ML contra
 | Deepfake / liveness / voice | **OSS ONNX** — thresholds calibrated; weights are not a proprietary trained CNN |
 | Interview integrity | **Rule heuristics** |
 | Spam / agent | **Heuristic** |
-| Marketplace module | **Not in runner** |
+| Marketplace module | **Built** — included in the evaluation runner; heuristic, not a trained fraud model |
 | Soft uniqueness | **Org-scoped optional** — not Worldcoin-style personhood |
 | Public / paid release | See TrustLayerDocs `10-Roadmap/public_release.md` |
 
 **Claim:** continuous multi-signal session authenticity API.  
 **Do not claim:** unique personhood, KYC replacement, CAPTCHA replacement, or bank-scale fraud until real labeled data and measured hosted SLOs say so.
+
+Hosted billing, plan entitlements, usage quotas, and overage enforcement are
+not implemented in these repositories. A hosted commercial deployment needs
+an external owner for those controls before enabling paid self-serve plans.
 
 ---
 

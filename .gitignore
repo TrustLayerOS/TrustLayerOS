@@ -39,3 +39,4 @@ ml/data/
 ml/models/*.onnx
 ml/models/*.part
 ml/.venv/
+*.py[cod]

@@ -49,6 +49,16 @@ func TestPersonCompletingTheSamePageIsNotBlocked(t *testing.T) {
 	}
 }
 
+func TestUnverifiedPasskeyIsNotHumanMovement(t *testing.T) {
+	events := []*domain.Event{
+		{Type: domain.EventTypeCustom, Data: map[string]interface{}{"page": "/checkout", "action": "payment"}},
+		{Type: domain.EventTypePasskeyVerified, Data: map[string]interface{}{"challenge_bound": true}},
+	}
+	if humanMoved(events) {
+		t.Fatal("unverified passkey event must not count as human movement")
+	}
+}
+
 func TestSwarmJoinsAgentSessionsOnTheSameFlow(t *testing.T) {
 	ResetSwarm()
 	var last domain.AgentResult

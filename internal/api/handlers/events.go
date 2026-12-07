@@ -92,6 +92,13 @@ func (h *EventHandler) IngestEvent(c *gin.Context) {
 
 	events.StripClientAuthScores(event.Data)
 	if err := h.bindChallenge(c, event); err != nil {
+		if err == events.ErrPasskeyUnsupported {
+			c.JSON(http.StatusNotImplemented, gin.H{
+				"error":   err.Error(),
+				"message": "Passkey events are disabled until server-side WebAuthn verification is implemented.",
+			})
+			return
+		}
 		status := http.StatusBadRequest
 		if err == events.ErrChallengeInvalid {
 			status = http.StatusConflict
@@ -173,24 +180,8 @@ func (h *EventHandler) bindChallenge(c *gin.Context, event *domain.Event) error 
 	return nil
 }
 
-func (h *EventHandler) bindPasskey(c *gin.Context, event *domain.Event) error {
-	if h.challenges == nil {
-		return events.ErrChallengeRequired
-	}
-	if event.Data == nil {
-		event.Data = map[string]interface{}{}
-	}
-	cid, _ := event.Data["challenge_id"].(string)
-	if cid == "" {
-		return events.ErrChallengeRequired
-	}
-	ch, err := h.challenges.Consume(c.Request.Context(), event.SessionID, cid)
-	if err != nil || ch.Action != "passkey" {
-		return events.ErrChallengeInvalid
-	}
-	event.Data["challenge_bound"] = true
-	event.Data["server_scored"] = true
-	return nil
+func (h *EventHandler) bindPasskey(_ *gin.Context, _ *domain.Event) error {
+	return events.ErrPasskeyUnsupported
 }
 
 func (h *EventHandler) bindBotChallenge(c *gin.Context, event *domain.Event) error {

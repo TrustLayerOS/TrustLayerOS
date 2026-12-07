@@ -4,8 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
-	"net/http/httptest"
+	"net/netip"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +16,18 @@ import (
 	"github.com/trustlayer/trustlayeros/internal/domain"
 	"go.uber.org/zap"
 )
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (fn roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
+	return fn(req)
+}
+
+type fixedWebhookResolver []netip.Addr
+
+func (r fixedWebhookResolver) LookupNetIP(context.Context, string, string) ([]netip.Addr, error) {
+	return r, nil
+}
 
 type webhookExecCall struct {
 	query string
@@ -88,26 +101,30 @@ func (r *webhookTestRows) Conn() *pgx.Conn                { return nil }
 func TestDeliverWithRetryPersistsDeliveryHistory(t *testing.T) {
 	store := &webhookTestDB{}
 	var received map[string]interface{}
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			t.Errorf("expected POST, got %s", r.Method)
+	client := &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if req.Method != http.MethodPost {
+			t.Errorf("expected POST, got %s", req.Method)
 		}
-		if err := json.NewDecoder(r.Body).Decode(&received); err != nil {
+		if err := json.NewDecoder(req.Body).Decode(&received); err != nil {
 			t.Errorf("decode webhook payload: %v", err)
 		}
-		w.WriteHeader(http.StatusNoContent)
-	}))
-	defer server.Close()
+		return &http.Response{
+			StatusCode: http.StatusNoContent,
+			Body:       io.NopCloser(strings.NewReader("")),
+			Header:     make(http.Header),
+			Request:    req,
+		}, nil
+	})}
 
 	endpoint := &domain.WebhookEndpoint{
 		ID:     "wh_test",
-		URL:    server.URL,
+		URL:    "https://hooks.example.test/events",
 		Secret: "test-secret",
 		Active: true,
 	}
 	service := &Service{
 		db:         store,
-		httpClient: server.Client(),
+		httpClient: client,
 		logger:     zap.NewNop(),
 	}
 	service.deliverWithRetry(endpoint, "session.completed", map[string]interface{}{
@@ -144,6 +161,85 @@ func TestDeliverWithRetryPersistsDeliveryHistory(t *testing.T) {
 	}
 	if received["id"] != deliveryID || received["type"] != "session.completed" {
 		t.Fatalf("HTTP payload and delivery history must share identity/type, got %#v", received)
+	}
+}
+
+func TestWebhookURLRejectsUnsafeTargets(t *testing.T) {
+	unsafeURLs := []string{
+		"http://localhost/hook",
+		"http://127.0.0.1/hook",
+		"https://127.0.0.1/hook",
+		"http://10.0.0.1/hook",
+		"http://100.64.0.1/hook",
+		"http://[::1]/hook",
+		"http://[fd00::1]/hook",
+		"http://8.8.8.8/hook",
+		"ftp://hooks.example.test/events",
+		"https://user:password@hooks.example.test/events",
+		"https://hooks.example.test/events#fragment",
+	}
+	for _, endpointURL := range unsafeURLs {
+		t.Run(endpointURL, func(t *testing.T) {
+			if err := validateWebhookURL(endpointURL); err == nil {
+				t.Fatalf("expected unsafe URL to be rejected: %s", endpointURL)
+			}
+		})
+	}
+
+	if err := validateWebhookURL("https://hooks.example.test/events"); err != nil {
+		t.Fatalf("valid public HTTPS endpoint rejected: %v", err)
+	}
+}
+
+func TestRegisterRejectsUnsafeWebhookBeforePersistence(t *testing.T) {
+	store := &webhookTestDB{}
+	service := &Service{db: store}
+	_, err := service.Register(context.Background(), "org_test", "https://127.0.0.1/hook", nil)
+	if !errors.Is(err, ErrInvalidWebhookURL) {
+		t.Fatalf("expected invalid webhook URL error, got %v", err)
+	}
+	if len(store.execCalls) != 0 {
+		t.Fatal("invalid webhook URL must not be persisted")
+	}
+}
+
+func TestWebhookDNSRejectsAnyNonPublicAnswer(t *testing.T) {
+	_, err := resolvePublicWebhookHost(
+		context.Background(),
+		"hooks.example.test",
+		fixedWebhookResolver{
+			netip.MustParseAddr("203.0.113.5"),
+			netip.MustParseAddr("127.0.0.1"),
+		},
+	)
+	if err == nil {
+		t.Fatal("expected mixed public/private DNS answers to be rejected")
+	}
+}
+
+func TestWebhookClientDoesNotFollowRedirects(t *testing.T) {
+	requests := 0
+	client := newWebhookHTTPClient()
+	client.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		requests++
+		return &http.Response{
+			StatusCode: http.StatusFound,
+			Header:     http.Header{"Location": []string{"http://127.0.0.1/admin"}},
+			Body:       io.NopCloser(strings.NewReader("")),
+			Request:    req,
+		}, nil
+	})
+	req, err := http.NewRequest(http.MethodPost, "https://hooks.example.test/events", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatalf("redirect response should be returned without following: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusFound || requests != 1 {
+		t.Fatalf("expected one un-followed redirect response, got status %d after %d requests", resp.StatusCode, requests)
 	}
 }
 

@@ -1,9 +1,4 @@
-"""
-ML inference endpoints.
-
-Deepfake / liveness / voice use ONNX models when present, else forensics.
-Fraud / bot / anomaly remain heuristic until Phase 7.
-"""
+"""Media inference and explicitly gated legacy heuristic endpoints."""
 
 from typing import Optional
 
@@ -61,6 +56,7 @@ class FraudResponse(BaseModel):
     fraud_probability: float
     risk_factors: list[str]
     confidence: float
+    implementation: str = "legacy-heuristic"
 
 
 class BotRequest(BaseModel):
@@ -84,6 +80,7 @@ class BotResponse(BaseModel):
     is_bot: bool
     confidence: float
     signals: list[str]
+    implementation: str = "legacy-heuristic"
 
 
 class AnomalyRequest(BaseModel):
@@ -105,6 +102,7 @@ class AnomalyResponse(BaseModel):
     is_anomaly: bool
     deviations: list[str]
     confidence: float
+    implementation: str = "legacy-heuristic"
 
 
 class LivenessRequest(BaseModel):
@@ -294,7 +292,7 @@ class SessionEvaluateRequest(AnalyzeRequest):
     scene: str = ""
 
 
-@router.post("/evaluate")
+@router.post("/evaluate", deprecated=True)
 async def session_evaluate(req: SessionEvaluateRequest) -> dict:
     """Laptop stand-in for POST /v1/evaluate when the Go API is not running."""
     analyzed = await analyze_media(req)
@@ -357,7 +355,7 @@ async def session_evaluate(req: SessionEvaluateRequest) -> dict:
     }
 
 
-@router.post("/fraud", response_model=FraudResponse)
+@router.post("/fraud", response_model=FraudResponse, deprecated=True)
 async def detect_fraud(req: FraudRequest) -> FraudResponse:
     """Detect fraud probability from session signals."""
     prob, factors = _model_fraud(req.signals)
@@ -370,7 +368,7 @@ async def detect_fraud(req: FraudRequest) -> FraudResponse:
     )
 
 
-@router.post("/bot", response_model=BotResponse)
+@router.post("/bot", response_model=BotResponse, deprecated=True)
 async def detect_bot(req: BotRequest) -> BotResponse:
     """Detect whether the session is driven by a bot."""
     bot_prob, signals = _model_bot(req.behavior_signals)
@@ -386,7 +384,7 @@ async def detect_bot(req: BotRequest) -> BotResponse:
     )
 
 
-@router.post("/anomaly", response_model=AnomalyResponse)
+@router.post("/anomaly", response_model=AnomalyResponse, deprecated=True)
 async def detect_anomaly(req: AnomalyRequest) -> AnomalyResponse:
     """Detect behavioral anomalies compared to baseline."""
     score, deviations = _model_anomaly(req.current_behavior, req.baseline or {})

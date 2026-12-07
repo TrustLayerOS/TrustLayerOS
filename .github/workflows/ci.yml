@@ -28,7 +28,7 @@ jobs:
           python-version: "3.12"
       - run: pip install numpy pytest
         working-directory: ml
-      - run: python -m pytest tests/test_evaluate_contract.py -q
+      - run: python -m pytest tests/test_config.py tests/test_evaluate_contract.py -q
         working-directory: ml
       - name: Track A eval budgets (hold-out)
         run: |
@@ -38,7 +38,7 @@ jobs:
       - name: pip-audit
         run: |
           pip install pip-audit
-          pip-audit -r requirements.txt || true
+          pip-audit -r requirements.txt
         working-directory: ml
 
   dashboard:
@@ -52,8 +52,23 @@ jobs:
         with:
           node-version: "20"
       - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run build
       - name: npm audit
-        run: npm audit --audit-level=high || true
+        run: npm audit --audit-level=high
+
+  compose-migrations:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Initialize PostgreSQL from Compose migrations
+        run: docker compose up -d postgres
+      - name: Verify project-scoped operational logs migration
+        run: docker compose exec -T postgres psql -U postgres -d trustlayer -v ON_ERROR_STOP=1 -c "SELECT project_id FROM operational_logs LIMIT 0"
+      - name: Stop Compose database
+        if: always()
+        run: docker compose down --volumes
 
   docker:
     runs-on: ubuntu-latest
