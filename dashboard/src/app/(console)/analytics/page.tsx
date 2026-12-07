@@ -8,10 +8,10 @@ import {
 } from "recharts";
 import { StatCard } from "@/components/ui/StatCard";
 import { EmptyState } from "@/components/ui/EmptyState";
-import Link from "next/link";
 import { TrendingUp, Users, ShieldAlert, CheckCircle, BarChart3 } from "lucide-react";
 import { getAnalyticsOverview, getPageViewAnalytics } from "@/lib/api";
 import { chartTooltip, useChartTheme } from "@/lib/chartTheme";
+import { useProjectScope } from "@/components/project/ProjectScope";
 
 function formatDelta(n: number, suffix = ""): string {
   if (!Number.isFinite(n) || n === 0) return `No change${suffix}`;
@@ -25,22 +25,18 @@ function titleCase(s: string): string {
     .replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-export default function AnalyticsPage({
-  searchParams,
-}: {
-  searchParams?: { project_id?: string };
-}) {
-  const projectId = searchParams?.project_id;
+export default function AnalyticsPage() {
+  const { organizationId, projectId, ready } = useProjectScope();
   const chart = useChartTheme();
   const tip = chartTooltip(chart);
   const { data, error, isLoading } = useSWR(
-    `analytics-overview:${projectId ?? "all"}`,
-    () => getAnalyticsOverview(7, projectId),
+    ready ? ["analytics-overview", organizationId ?? "key-bound", projectId ?? "all"] : null,
+    () => getAnalyticsOverview(7, projectId ?? undefined),
     { refreshInterval: 30000 }
   );
   const { data: pageViews, error: pageViewsError } = useSWR(
-    `pageviews:${projectId ?? "all"}`,
-    () => getPageViewAnalytics(7, projectId),
+    ready ? ["pageviews", organizationId ?? "key-bound", projectId ?? "all"] : null,
+    () => getPageViewAnalytics(7, projectId ?? undefined),
     { refreshInterval: 30000 }
   );
 
@@ -65,11 +61,9 @@ export default function AnalyticsPage({
         <p className="text-sm text-muted mt-0.5">
           {projectId ? (
             <>
-              Project-scoped view ·{" "}
-              <Link href="/analytics" className="underline hover:text-foreground">Clear project filter</Link>
-              {" · "}
+              Showing the selected project · change scope from the top bar ·{" "}
             </>
-          ) : null}
+          ) : "Organization-wide, across all projects · "}
           Trust and risk scores are from evaluated sessions; page views are reported separately · last{" "}
           {data?.period_days ?? 7} days
         </p>

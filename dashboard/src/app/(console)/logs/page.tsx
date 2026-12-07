@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import useSWR from "swr";
 import { Activity, RefreshCw, ScrollText } from "lucide-react";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { formatDate } from "@/lib/utils";
-import { listOperationalLogs } from "@/lib/api";
+import { listOperationalLogs, listProjects } from "@/lib/api";
+import { useProjectScope } from "@/components/project/ProjectScope";
 
 function statusClass(status: number) {
   if (status >= 500) return "text-danger";
@@ -14,13 +15,31 @@ function statusClass(status: number) {
 }
 
 export default function LogsPage() {
+  const { organizationId, projectId, ready, canSelect } = useProjectScope();
   const [page, setPage] = useState(0);
   const PAGE_SIZE = 50;
-  const { data, isLoading, mutate } = useSWR(
-    ["oplogs", page],
-    () => listOperationalLogs({ limit: PAGE_SIZE, offset: page * PAGE_SIZE }),
+  useEffect(() => setPage(0), [organizationId, projectId]);
+  const { data: projectList } = useSWR(
+    ready && organizationId ? ["projects", organizationId] : null,
+    listProjects
+  );
+  const { data, error, isLoading, mutate } = useSWR(
+    ready ? ["oplogs", organizationId ?? "key-bound", projectId ?? "all", page] : null,
+    () => listOperationalLogs({
+      limit: PAGE_SIZE,
+      offset: page * PAGE_SIZE,
+      project_id: projectId ?? undefined,
+    }),
     { refreshInterval: 15000 }
   );
+  const projectNames = new Map(
+    (projectList?.projects ?? []).map((project) => [project.id, project.name])
+  );
+  const showProjectColumn = canSelect && !projectId;
+  const columnCount = showProjectColumn ? 5 : 4;
+  const scopeName = projectId
+    ? projectNames.get(projectId) ?? "Selected project"
+    : canSelect ? "All projects" : "API-key project";
 
   return (
     <div className="space-y-6">
@@ -32,7 +51,7 @@ export default function LogsPage() {
           <div>
             <h1 className="console-page-title">HTTP request logs</h1>
             <p className="text-sm text-muted mt-1">
-              Inspect API activity, response health, and request outcomes.
+              {scopeName} · inspect API activity, response health, and request outcomes.
             </p>
           </div>
         </div>
@@ -53,12 +72,23 @@ export default function LogsPage() {
         </div>
       </div>
 
+      {error && (
+        <p role="alert" className="rounded-md border border-border bg-surface-2 px-3 py-2 text-sm text-danger">
+          Unable to load request logs: {error instanceof Error ? error.message : "request failed"}
+        </p>
+      )}
+      {projectId && (
+        <p className="text-xs text-muted">
+          Older organization-level logs without project attribution are available under All projects.
+        </p>
+      )}
+
       <div className="card overflow-hidden">
         <div className="overflow-x-auto">
           <table className="data-table">
             <thead>
               <tr className="border-b border-border">
-                {["Time", "Route", "Status", "Reason"].map((h) => (
+                {["Time", ...(showProjectColumn ? ["Project"] : []), "Route", "Status", "Reason"].map((h) => (
                   <th key={h} className="px-4 py-3 text-left text-xs font-medium text-muted uppercase tracking-wider">
                     {h}
                   </th>
@@ -69,7 +99,7 @@ export default function LogsPage() {
               {isLoading ? (
                 Array.from({ length: 8 }).map((_, i) => (
                   <tr key={i}>
-                    {Array.from({ length: 4 }).map((_, j) => (
+                    {Array.from({ length: columnCount }).map((_, j) => (
                       <td key={j} className="px-4 py-3">
                         <div className="h-3 bg-surface-2 rounded animate-pulse" />
                       </td>
@@ -78,11 +108,13 @@ export default function LogsPage() {
                 ))
               ) : (data?.logs.length ?? 0) === 0 ? (
                 <tr>
-                  <td colSpan={4}>
+                  <td colSpan={columnCount}>
                     <EmptyState
                       icon={ScrollText}
                       title="No request logs"
-                      description="Ingest and evaluate calls show up here with the status and a short reason."
+                      description={projectId
+                        ? "Project API requests appear here after project attribution is enabled. Older unscoped logs remain under All projects."
+                        : "Ingest and evaluate calls show up here with the status and a short reason."}
                     />
                   </td>
                 </tr>
@@ -90,6 +122,13 @@ export default function LogsPage() {
                 data?.logs.map((entry) => (
                   <tr key={entry.id} className="hover:bg-surface-2/20 transition-colors">
                     <td className="px-4 py-3 text-xs text-muted whitespace-nowrap">{formatDate(entry.created_at)}</td>
+                    {showProjectColumn && (
+                      <td className="px-4 py-3 text-xs text-muted">
+                        {entry.project_id
+                          ? projectNames.get(entry.project_id) ?? entry.project_id
+                          : "Organization"}
+                      </td>
+                    )}
                     <td className="px-4 py-3 font-mono text-xs">
                       {entry.method} {entry.route}
                     </td>

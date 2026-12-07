@@ -66,13 +66,10 @@ func (h *SessionHandler) ListSessions(c *gin.Context) {
 		}
 	}
 	statusFilter := c.Query("status")
-	projectID := c.Query("project_id")
-	if middleware.GetKeyType(c) != "jwt" && middleware.GetProjectID(c) != "" {
-		if projectID != "" && projectID != middleware.GetProjectID(c) {
-			c.JSON(http.StatusForbidden, gin.H{"error": "project_key_mismatch"})
-			return
-		}
-		projectID = middleware.GetProjectID(c)
+	projectID, allowed := middleware.ResolveProjectScope(c, c.Query("project_id"))
+	if !allowed {
+		c.JSON(http.StatusForbidden, gin.H{"error": "project_key_mismatch"})
+		return
 	}
 
 	baseQuery := `SELECT id, organization_id, COALESCE(project_id, ''), user_id, type, status,

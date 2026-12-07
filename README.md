@@ -380,6 +380,10 @@ Next.js 14 app in `dashboard/` (port **3000**).
 | Tenant console | Sessions, analytics, alerts, policies, webhooks, **Models**, compliance, team |
 | Platform HQ | Cross-tenant ops (platform admin only) |
 
+The tenant console defaults to **All projects**. Its activity-scope selector persists per organization and filters the dashboard, sessions, alerts, signals, analytics, and HTTP request logs. Project pages bring together project-specific keys, sessions, analytics, request logs, and a server-side SDK quick start. Policies, webhooks, and organization administration remain organization-wide.
+
+Operational logs are attributed to a project when the request uses a project key or a validated project filter. Older logs without project attribution remain visible under **All projects**.
+
 Models page shows calibration badges, threshold table, and shadow / rollback actions. No model can appear as **production** without a calibration note and minimum sample count.
 
 ---

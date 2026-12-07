@@ -6,8 +6,9 @@ import useSWR from "swr";
 import { Activity } from "lucide-react";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { formatDate } from "@/lib/utils";
-import { listSignals } from "@/lib/api";
+import { listProjects, listSignals } from "@/lib/api";
 import { useVisiblePoll } from "@/lib/live";
+import { useProjectScope } from "@/components/project/ProjectScope";
 
 const FILTERS = [
   { id: "", label: "All" },
@@ -18,9 +19,22 @@ const FILTERS = [
 ];
 
 export default function SignalsPage() {
+  const { organizationId, projectId, ready, canSelect } = useProjectScope();
   const [type, setType] = useState("");
   const refresh = useVisiblePoll(4000);
-  const { data, isLoading, error } = useSWR(["signals", type], () => listSignals(type || undefined), {
+  const { data: projectList } = useSWR(
+    organizationId ? ["projects", organizationId] : null,
+    listProjects
+  );
+  const showProjectColumn = canSelect && !projectId;
+  const columns = ["When", "Session", ...(showProjectColumn ? ["Project"] : []), "Type", "Summary"];
+  const projectNames = new Map(
+    (projectList?.projects ?? []).map((project) => [project.id, project.name])
+  );
+  const { data, isLoading, error } = useSWR(
+    ready ? ["signals", organizationId ?? "key-bound", projectId ?? (canSelect ? "all" : "key-bound"), type] : null,
+    () => listSignals(type || undefined, projectId ?? undefined),
+    {
     refreshInterval: refresh,
   });
 
@@ -29,7 +43,7 @@ export default function SignalsPage() {
       <div>
         <h1 className="text-xl font-semibold text-foreground">Signals</h1>
         <p className="text-sm text-muted mt-0.5">
-          Trust events posted by your applications. Audio and images are not stored.
+          Trust events · {projectId ? "selected project" : canSelect ? "all projects" : "API-key project"}. Audio and images are not stored.
         </p>
       </div>
       <div className="flex flex-wrap gap-1.5">
@@ -52,16 +66,13 @@ export default function SignalsPage() {
           <table className="data-table">
             <thead>
               <tr>
-                <th>When</th>
-                <th>Session</th>
-                <th>Type</th>
-                <th>Summary</th>
+                {columns.map((column) => <th key={column}>{column}</th>)}
               </tr>
             </thead>
             <tbody>
               {Array.from({ length: 6 }).map((_, i) => (
                 <tr key={i}>
-                  {Array.from({ length: 4 }).map((_, j) => (
+                  {Array.from({ length: columns.length }).map((_, j) => (
                     <td key={j}><div className="h-3 w-24 animate-pulse rounded bg-surface-2" /></td>
                   ))}
                 </tr>
@@ -82,10 +93,7 @@ export default function SignalsPage() {
           <table className="data-table">
             <thead>
               <tr className="text-left text-xs text-muted border-b border-border">
-                <th className="p-3 font-medium">When</th>
-                <th className="p-3 font-medium">Session</th>
-                <th className="p-3 font-medium">Type</th>
-                <th className="p-3 font-medium">Summary</th>
+                {columns.map((column) => <th key={column} className="p-3 font-medium">{column}</th>)}
               </tr>
             </thead>
             <tbody>
@@ -97,6 +105,13 @@ export default function SignalsPage() {
                       {ev.session_id}
                     </Link>
                   </td>
+                  {showProjectColumn && (
+                    <td className="p-3 text-xs text-muted">
+                      {ev.project_id
+                        ? projectNames.get(ev.project_id) ?? ev.project_id
+                        : "Unassigned"}
+                    </td>
+                  )}
                   <td className="p-3 font-mono text-xs">{ev.type}</td>
                   <td className="p-3 text-xs text-muted">{ev.summary}</td>
                 </tr>

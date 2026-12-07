@@ -2,9 +2,11 @@
 
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import useSWR, { useSWRConfig } from "swr";
 import { FolderOpen, Plus, Activity } from "lucide-react";
 import { createProject, listProjects } from "@/lib/api";
+import { useProjectScope } from "@/components/project/ProjectScope";
 
 function connectionLabel(lastUsedAt?: string) {
   if (!lastUsedAt) return "Waiting for first API request";
@@ -19,8 +21,11 @@ function formatTime(value?: string) {
 }
 
 export default function ProjectsPage() {
+  const router = useRouter();
+  const { organizationId } = useProjectScope();
   const { mutate } = useSWRConfig();
-  const { data, error, isLoading } = useSWR("projects", listProjects, {
+  const projectsKey = organizationId ? ["projects", organizationId] : null;
+  const { data, error, isLoading } = useSWR(projectsKey, listProjects, {
     refreshInterval: 15000,
   });
   const [name, setName] = useState("");
@@ -35,9 +40,10 @@ export default function ProjectsPage() {
     setCreating(true);
     setCreateError("");
     try {
-      await createProject(trimmedName);
+      const project = await createProject(trimmedName);
       setName("");
-      await mutate("projects");
+      await mutate(projectsKey);
+      router.push(`/projects/${encodeURIComponent(project.id)}`);
     } catch (err) {
       setCreateError(err instanceof Error ? err.message : "Project creation failed");
     } finally {

@@ -25,35 +25,78 @@ import { StatCard } from "@/components/ui/StatCard";
 import { Badge, severityVariant, statusVariant } from "@/components/ui/Badge";
 import { formatDate } from "@/lib/utils";
 import Link from "next/link";
-import { listSessions, listAlerts, getAnalyticsOverview, getPageViewAnalytics } from "@/lib/api";
+import {
+  getAnalyticsOverview,
+  getPageViewAnalytics,
+  listAlerts,
+  listProjects,
+  listSessions,
+} from "@/lib/api";
 import { chartTooltip, useChartTheme } from "@/lib/chartTheme";
 import { useVisiblePoll } from "@/lib/live";
-
-const fetcher = () => listSessions({ limit: 20 });
-const alertFetcher = () => listAlerts({ status: "open", limit: 10 });
-const analyticsFetcher = () => getAnalyticsOverview(7);
-const pageViewsFetcher = () => getPageViewAnalytics(7);
+import { useProjectScope } from "@/components/project/ProjectScope";
 
 export default function DashboardPage() {
   const chart = useChartTheme();
   const refresh = useVisiblePoll(2000);
-  const { data: sessions, isLoading: sessLoading } = useSWR("sessions", fetcher, {
-    refreshInterval: refresh,
-  });
-  const { data: alerts } = useSWR("alerts-open", alertFetcher, {
-    refreshInterval: refresh,
-  });
-  const { data: analytics } = useSWR("analytics-overview", analyticsFetcher, {
-    refreshInterval: refresh,
-  });
-  const { data: pageViews, error: pageViewsError } = useSWR("pageviews-overview", pageViewsFetcher, {
-    refreshInterval: refresh,
-  });
+  const { organizationId, projectId, ready, canSelect } = useProjectScope();
+  const scopeKey = projectId ?? (canSelect ? "all" : "key-bound");
+  const { data: projectList, error: projectListError } = useSWR(
+    ready && organizationId ? ["projects", organizationId] : null,
+    listProjects,
+    { refreshInterval: 60000 }
+  );
+  const { data: sessions, error: sessionsError, isLoading: sessLoading } = useSWR(
+    ready ? ["sessions", organizationId ?? "key-bound", scopeKey] : null,
+    () => listSessions({ limit: 20, project_id: projectId ?? undefined }),
+    {
+      refreshInterval: refresh,
+    }
+  );
+  const { data: alerts, error: alertsError } = useSWR(
+    ready ? ["alerts-open", organizationId ?? "key-bound", scopeKey] : null,
+    () => listAlerts({ status: "open", limit: 10, project_id: projectId ?? undefined }),
+    {
+      refreshInterval: refresh,
+    }
+  );
+  const { data: analytics, error: analyticsError } = useSWR(
+    ready ? ["analytics-overview", organizationId ?? "key-bound", scopeKey] : null,
+    () => getAnalyticsOverview(7, projectId ?? undefined),
+    {
+      refreshInterval: refresh,
+    }
+  );
+  const { data: pageViews, error: pageViewsError } = useSWR(
+    ready ? ["pageviews-overview", organizationId ?? "key-bound", scopeKey] : null,
+    () => getPageViewAnalytics(7, projectId ?? undefined),
+    {
+      refreshInterval: refresh,
+    }
+  );
 
+  const projects = projectList?.projects ?? [];
+  const activeProjects = projects.filter((project) => !project.archived_at);
+  const projectNames = new Map(projects.map((project) => [project.id, project.name]));
+  const selectedProject = projects.find((project) => project.id === projectId);
+  const onboardingProject = (selectedProject && !selectedProject.archived_at ? selectedProject : undefined) ??
+    activeProjects.find((project) => project.session_count === 0) ??
+    activeProjects[0];
+  const showOnboarding = Boolean(
+    ready &&
+    projectList &&
+    !sessionsError &&
+    (activeProjects.length === 0 ||
+      (selectedProject ? !selectedProject.archived_at && selectedProject.session_count === 0 :
+        (sessions?.count ?? 0) === 0))
+  );
+  const scopeName = selectedProject?.name ?? (
+    projectId ? "Selected project" : canSelect ? "All projects" : "API-key project"
+  );
   const totalSessions = sessions?.count ?? 0;
   const activeSessions = sessions?.active ?? 0;
   const scoredCount = sessions?.scored ?? 0;
-  const avgTrust = scoredCount > 0 ? (analytics?.summary.avg_trust ?? 0) : null;
+  const avgTrust = scoredCount > 0 && analytics ? analytics.summary.avg_trust : null;
   const openAlerts = alerts?.count ?? 0;
 
   const trustTrend = (analytics?.trend ?? []).map((p) => ({
@@ -84,12 +127,66 @@ export default function DashboardPage() {
           <div>
             <h1 className="console-page-title">Trust overview</h1>
             <p className="text-sm text-muted mt-1">
-              Real-time mean trust score across your platform
+              {projectId
+                ? `Live activity for ${scopeName}`
+                : canSelect
+                  ? "Live organization-wide activity across all projects"
+                  : "Live activity for the project bound to this API key"}
             </p>
           </div>
         </div>
         <span className="live-indicator">Live monitoring</span>
       </div>
+
+      {showOnboarding && (
+        <section className="card overflow-hidden border-accent/30">
+          <div className="grid gap-5 p-5 md:grid-cols-[1fr_auto] md:items-center md:p-6">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-accent">
+                {activeProjects.length === 0 ? "Start here" : "Project setup"}
+              </p>
+              <h2 className="mt-1 text-lg font-semibold text-foreground">
+                {activeProjects.length === 0
+                  ? "Create your first project"
+                  : `Connect ${onboardingProject?.name ?? "your project"}`}
+              </h2>
+              <p className="mt-1 max-w-2xl text-sm text-muted">
+                Keep activity separated by project, create project-scoped keys, then confirm the first session from this dashboard.
+              </p>
+              <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-xs">
+                <span className={activeProjects.length ? "text-success" : "text-muted"}>
+                  {activeProjects.length ? "✓ Project workspace" : "1. Create project"}
+                </span>
+                <span className={onboardingProject?.public_key_count ? "text-success" : "text-muted"}>
+                  {onboardingProject?.public_key_count ? "✓" : "2."} Generate project keys
+                </span>
+                <span className={onboardingProject?.session_count ? "text-success" : "text-muted"}>
+                  {onboardingProject?.session_count ? "✓" : "3."} Receive the first session
+                </span>
+              </div>
+            </div>
+            <Link
+              href={onboardingProject
+                ? `/projects/${encodeURIComponent(onboardingProject.id)}`
+                : "/projects"}
+              className="btn-primary shrink-0"
+            >
+              {onboardingProject ? "Continue setup" : "Create a project"}
+            </Link>
+          </div>
+        </section>
+      )}
+
+      {(projectListError || sessionsError || alertsError || analyticsError) && (
+        <p role="alert" className="rounded-md border border-border bg-surface-2 px-3 py-2 text-sm text-danger">
+          Some dashboard data is unavailable: {[
+            projectListError && "projects",
+            sessionsError && "sessions",
+            alertsError && "alerts",
+            analyticsError && "analytics",
+          ].filter(Boolean).join(", ")}. Refresh to retry.
+        </p>
+      )}
 
       {/* Stat cards */}
       <div className="stat-grid grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4">
@@ -107,14 +204,14 @@ export default function DashboardPage() {
         />
         <StatCard
           label="Active Sessions"
-          value={activeSessions}
+          value={sessionsError ? "unavailable" : activeSessions}
           delta="Live"
           icon={Zap}
           iconColor="text-success"
         />
         <StatCard
           label="Open Alerts"
-          value={openAlerts}
+          value={alertsError ? "unavailable" : openAlerts}
           delta={openAlerts > 5 ? "Action required" : "Within normal range"}
           positive={openAlerts <= 5}
           icon={AlertTriangle}
@@ -130,7 +227,7 @@ export default function DashboardPage() {
         <StatCard
           label="Page Views (7 days)"
           value={pageViewsError ? "unavailable" : pageViews ? pageViews.page_views.toLocaleString() : "…"}
-          delta="Across all projects"
+          delta={projectId ? "Selected project" : canSelect ? "Across all projects" : "API-key project"}
           icon={Eye}
           iconColor="text-accent"
         />
@@ -257,6 +354,9 @@ export default function DashboardPage() {
                   <p className="text-[11px] text-muted">
                     {sess.recommendation ?? "not scored"}
                     {sess.top_reason ? ` · ${sess.top_reason}` : ""}
+                    {!projectId && sess.project_id
+                      ? ` · ${projectNames.get(sess.project_id) ?? sess.project_id}`
+                      : ""}
                   </p>
                 </div>
                 <span className="text-[11px] text-muted shrink-0">

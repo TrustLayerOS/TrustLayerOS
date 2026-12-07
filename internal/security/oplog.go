@@ -17,6 +17,7 @@ import (
 type OpEntry struct {
 	ID             string    `json:"id"`
 	OrganizationID string    `json:"organization_id"`
+	ProjectID      string    `json:"project_id,omitempty"`
 	Method         string    `json:"method"`
 	Route          string    `json:"route"`
 	Status         int       `json:"status"`
@@ -49,45 +50,63 @@ func (o *OpLogger) Write(ctx context.Context, entry OpEntry) {
 		entry.CreatedAt = time.Now().UTC()
 	}
 	_, err := o.db.Exec(ctx, `
-		INSERT INTO operational_logs (id, organization_id, method, route, status, reason, created_at)
-		VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-		entry.ID, entry.OrganizationID, entry.Method, entry.Route, entry.Status, entry.Reason, entry.CreatedAt,
+		INSERT INTO operational_logs (id, organization_id, project_id, method, route, status, reason, created_at)
+		VALUES (
+			$1, $2,
+			CASE WHEN EXISTS (
+				SELECT 1 FROM projects WHERE id = $3 AND organization_id = $2
+			) THEN NULLIF($3, '') ELSE NULL END,
+			$4, $5, $6, $7, $8
+		)`,
+		entry.ID, entry.OrganizationID, entry.ProjectID, entry.Method, entry.Route,
+		entry.Status, entry.Reason, entry.CreatedAt,
 	)
 	if err != nil && o.logger != nil {
 		o.logger.Error("failed to write operational log", zap.Error(err))
 	}
 }
 
-// List returns recent operational logs for one org, newest first.
-func (o *OpLogger) List(ctx context.Context, orgID string, limit, offset int) ([]*OpEntry, error) {
+// List returns recent operational logs for one org or project, newest first.
+func (o *OpLogger) List(ctx context.Context, orgID, projectID string, limit, offset int) ([]*OpEntry, int, error) {
 	if limit <= 0 || limit > 200 {
 		limit = 50
 	}
 	if offset < 0 {
 		offset = 0
 	}
+	var total int
+	if err := o.db.QueryRow(ctx, `
+		SELECT COUNT(*) FROM operational_logs
+		WHERE organization_id = $1 AND ($2 = '' OR project_id = $2)`,
+		orgID, projectID,
+	).Scan(&total); err != nil {
+		return nil, 0, err
+	}
 	rows, err := o.db.Query(ctx, `
-		SELECT id, organization_id, method, route, status, reason, created_at
+		SELECT id, organization_id, COALESCE(project_id, ''), method, route, status, reason, created_at
 		FROM operational_logs
-		WHERE organization_id = $1
+		WHERE organization_id = $1 AND ($2 = '' OR project_id = $2)
 		ORDER BY created_at DESC
-		LIMIT $2 OFFSET $3`,
-		orgID, limit, offset,
+		LIMIT $3 OFFSET $4`,
+		orgID, projectID, limit, offset,
 	)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	defer rows.Close()
 
-	var out []*OpEntry
+	out := make([]*OpEntry, 0, limit)
 	for rows.Next() {
 		e := &OpEntry{}
-		if err := rows.Scan(&e.ID, &e.OrganizationID, &e.Method, &e.Route, &e.Status, &e.Reason, &e.CreatedAt); err != nil {
-			continue
+		if err := rows.Scan(&e.ID, &e.OrganizationID, &e.ProjectID, &e.Method, &e.Route, &e.Status, &e.Reason, &e.CreatedAt); err != nil {
+			return nil, 0, err
 		}
 		out = append(out, e)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
+	return out, total, nil
 }
 
 // ReasonFor maps an HTTP status to a short label. It never echoes a body.

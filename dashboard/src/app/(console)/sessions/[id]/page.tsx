@@ -17,21 +17,24 @@ import {
   type EvaluationData,
   type SignalEvent,
 } from "@/lib/api";
+import { useProjectScope } from "@/components/project/ProjectScope";
 
 export default function SessionDetailPage() {
   const params = useParams<{ id: string }>();
   const id = decodeURIComponent(params.id);
+  const { organizationId } = useProjectScope();
+  const scopeKey = organizationId ?? "key-bound";
 
-  const { data: session } = useSWR(["session", id], () => getSession(id));
+  const { data: session } = useSWR(["session", scopeKey, id], () => getSession(id));
   const modules = modulesForSession(session?.type, session?.modules);
   const live = session?.status === "active";
   const { data: ev, isLoading, error } = useSWR(
-    ["evaluate", id, modules.join(",")],
+    ["evaluate", scopeKey, id, modules.join(",")],
     () => evaluate(id, modules),
     { refreshInterval: live ? 4000 : 0 }
   );
   const { data: timeline } = useSWR(
-    ["session-events", id],
+    ["session-events", scopeKey, id],
     () => listSessionEvents(id),
     { refreshInterval: live ? 4000 : 0 }
   );

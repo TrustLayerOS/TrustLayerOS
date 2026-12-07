@@ -150,6 +150,7 @@ func (s *Service) GetBySession(ctx context.Context, sessionID string) ([]*domain
 type SignalRow struct {
 	ID        string                 `json:"id"`
 	SessionID string                 `json:"session_id"`
+	ProjectID string                 `json:"project_id,omitempty"`
 	Type      string                 `json:"type"`
 	Timestamp string                 `json:"timestamp"`
 	Summary   string                 `json:"summary"`
@@ -162,7 +163,7 @@ func (s *Service) ListForOrg(ctx context.Context, orgID, projectID, typeFilter s
 		limit = 80
 	}
 	q := `
-		SELECT e.id, e.session_id, e.type, e.data, e.timestamp
+		SELECT e.id, e.session_id, COALESCE(s.project_id, ''), e.type, e.data, e.timestamp
 		FROM events e
 		JOIN sessions s ON s.id = e.session_id
 		WHERE e.org_id = $1 AND ($2 = '' OR s.project_id = $2)`
@@ -183,10 +184,10 @@ func (s *Service) ListForOrg(ctx context.Context, orgID, projectID, typeFilter s
 	defer rows.Close()
 	var out []SignalRow
 	for rows.Next() {
-		var id, sessionID, typ string
+		var id, sessionID, projectID, typ string
 		var raw []byte
 		var stamp time.Time
-		if err := rows.Scan(&id, &sessionID, &typ, &raw, &stamp); err != nil {
+		if err := rows.Scan(&id, &sessionID, &projectID, &typ, &raw, &stamp); err != nil {
 			return nil, err
 		}
 		data := map[string]interface{}{}
@@ -197,6 +198,7 @@ func (s *Service) ListForOrg(ctx context.Context, orgID, projectID, typeFilter s
 		out = append(out, SignalRow{
 			ID:        id,
 			SessionID: sessionID,
+			ProjectID: projectID,
 			Type:      typ,
 			Timestamp: stamp.UTC().Format(time.RFC3339),
 			Summary:   Summarize(typ, data),

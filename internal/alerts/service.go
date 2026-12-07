@@ -17,6 +17,7 @@ import (
 type Alert struct {
 	ID             string    `json:"id"`
 	OrganizationID string    `json:"organization_id"`
+	ProjectID      string    `json:"project_id,omitempty"`
 	SessionID      string    `json:"session_id,omitempty"`
 	UserID         string    `json:"user_id,omitempty"`
 	Severity       string    `json:"severity"` // critical | high | medium | low
@@ -108,22 +109,24 @@ func (s *Service) EvaluateAndCreate(ctx context.Context, orgID, sessionID, userI
 	}
 }
 
-// List returns paginated alerts for an organization.
-func (s *Service) List(ctx context.Context, orgID string, status string, limit, offset int) ([]*Alert, error) {
+// List returns paginated alerts for an organization or one of its projects.
+func (s *Service) List(ctx context.Context, orgID, projectID, status string, limit, offset int) ([]*Alert, error) {
 	if limit == 0 {
 		limit = 50
 	}
 
-	query := `SELECT id, organization_id, session_id, user_id, severity, type, title,
-	          description, risk_score, status, created_at, updated_at
-	          FROM alerts WHERE organization_id = $1`
-	args := []interface{}{orgID}
+	query := `SELECT a.id, a.organization_id, COALESCE(s.project_id, ''), a.session_id, a.user_id,
+	          a.severity, a.type, a.title, a.description, a.risk_score, a.status, a.created_at, a.updated_at
+	          FROM alerts a
+	          LEFT JOIN sessions s ON s.id = a.session_id AND s.organization_id = a.organization_id
+	          WHERE a.organization_id = $1 AND ($2 = '' OR s.project_id = $2)`
+	args := []interface{}{orgID, projectID}
 
 	if status != "" {
-		query += fmt.Sprintf(" AND status = $%d", len(args)+1)
+		query += fmt.Sprintf(" AND a.status = $%d", len(args)+1)
 		args = append(args, status)
 	}
-	query += fmt.Sprintf(" ORDER BY created_at DESC LIMIT $%d OFFSET $%d", len(args)+1, len(args)+2)
+	query += fmt.Sprintf(" ORDER BY a.created_at DESC LIMIT $%d OFFSET $%d", len(args)+1, len(args)+2)
 	args = append(args, limit, offset)
 
 	rows, err := s.db.Query(ctx, query, args...)
@@ -136,14 +139,16 @@ func (s *Service) List(ctx context.Context, orgID string, status string, limit, 
 	for rows.Next() {
 		a := &Alert{}
 		var sessionID, userID, desc *string
+		var projectID string
 		var riskScore *float64
 		if err := rows.Scan(
-			&a.ID, &a.OrganizationID, &sessionID, &userID,
+			&a.ID, &a.OrganizationID, &projectID, &sessionID, &userID,
 			&a.Severity, &a.Type, &a.Title, &desc, &riskScore,
 			&a.Status, &a.CreatedAt, &a.UpdatedAt,
 		); err != nil {
 			continue
 		}
+		a.ProjectID = projectID
 		if sessionID != nil {
 			a.SessionID = *sessionID
 		}

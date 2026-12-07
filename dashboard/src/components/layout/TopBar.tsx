@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
+import { ProjectScopeSelector } from "@/components/project/ProjectScopeSelector";
 import { consoleNav } from "@/components/layout/Sidebar";
 import { platformNav } from "@/components/platform/PlatformSidebar";
 import { cn } from "@/lib/utils";
@@ -73,6 +74,9 @@ export function TopBar() {
       </div>
 
       <div className="flex items-center gap-2">
+        {!isHQ && session && (
+          <ProjectScopeSelector className="hidden sm:block" />
+        )}
         <ThemeToggle />
 
         {!isHQ && (
@@ -131,6 +135,14 @@ export function TopBar() {
             className="absolute left-3 right-3 top-[calc(100%-2px)] z-30 max-h-[75vh] overflow-y-auto rounded-2xl border border-border bg-surface p-3 shadow-2xl md:hidden"
           >
             <div className="space-y-4">
+              {!isHQ && session && (
+                <div className="space-y-1 px-2">
+                  <label className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted">
+                    Activity scope
+                  </label>
+                  <ProjectScopeSelector className="!w-full" />
+                </div>
+              )}
               {isHQ ? (
             <>
               <div className="space-y-1">

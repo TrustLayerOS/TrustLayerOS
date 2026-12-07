@@ -28,17 +28,22 @@ export const consoleNav = [
     items: [
       { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
       { href: "/projects", label: "Projects", icon: Building2 },
+    ],
+  },
+  {
+    group: "Project activity",
+    items: [
       { href: "/sessions", label: "Sessions", icon: Zap },
       { href: "/scenes", label: "Scenes", icon: Crosshair },
       { href: "/analytics", label: "Analytics", icon: BarChart3 },
+      { href: "/alerts", label: "Alerts", icon: AlertTriangle },
+      { href: "/logs", label: "HTTP logs", icon: ScrollText },
+      { href: "/signals", label: "Signals", icon: Activity },
     ],
   },
   {
     group: "Security",
     items: [
-      { href: "/alerts", label: "Alerts", icon: AlertTriangle },
-      { href: "/logs", label: "HTTP logs", icon: ScrollText },
-      { href: "/signals", label: "Signals", icon: Activity },
       { href: "/policies", label: "Policies", icon: Shield },
     ],
   },

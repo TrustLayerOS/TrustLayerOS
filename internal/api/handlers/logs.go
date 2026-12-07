@@ -27,7 +27,12 @@ func (h *LogsHandler) List(c *gin.Context) {
 	orgID := middleware.GetOrgID(c)
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "50"))
 	offset, _ := strconv.Atoi(c.DefaultQuery("offset", "0"))
-	rows, err := h.logs.List(c.Request.Context(), orgID, limit, offset)
+	projectID, allowed := middleware.ResolveProjectScope(c, c.Query("project_id"))
+	if !allowed {
+		c.JSON(http.StatusForbidden, gin.H{"error": "project_key_mismatch"})
+		return
+	}
+	rows, total, err := h.logs.List(c.Request.Context(), orgID, projectID, limit, offset)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "query_failed"})
 		return
@@ -35,5 +40,5 @@ func (h *LogsHandler) List(c *gin.Context) {
 	if rows == nil {
 		rows = []*security.OpEntry{}
 	}
-	c.JSON(http.StatusOK, gin.H{"logs": rows, "count": len(rows)})
+	c.JSON(http.StatusOK, gin.H{"logs": rows, "count": total})
 }

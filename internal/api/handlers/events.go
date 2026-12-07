@@ -37,13 +37,10 @@ func (h *EventHandler) WithChallenges(ch *security.ChallengeIssuer) *EventHandle
 // ListSignals GET /v1/events. Org signal log without raw media.
 func (h *EventHandler) ListSignals(c *gin.Context) {
 	orgID := middleware.GetOrgID(c)
-	projectID := c.Query("project_id")
-	if middleware.GetKeyType(c) != "jwt" && middleware.GetProjectID(c) != "" {
-		if projectID != "" && projectID != middleware.GetProjectID(c) {
-			c.JSON(http.StatusForbidden, gin.H{"error": "project_key_mismatch"})
-			return
-		}
-		projectID = middleware.GetProjectID(c)
+	projectID, allowed := middleware.ResolveProjectScope(c, c.Query("project_id"))
+	if !allowed {
+		c.JSON(http.StatusForbidden, gin.H{"error": "project_key_mismatch"})
+		return
 	}
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "80"))
 	rows, err := h.eventsSvc.ListForOrg(c.Request.Context(), orgID, projectID, c.Query("type"), limit)

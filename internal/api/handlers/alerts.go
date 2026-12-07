@@ -25,7 +25,12 @@ func (h *AlertHandler) List(c *gin.Context) {
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "50"))
 	offset, _ := strconv.Atoi(c.DefaultQuery("offset", "0"))
 
-	list, err := h.alertSvc.List(c.Request.Context(), orgID, status, limit, offset)
+	projectID, allowed := middleware.ResolveProjectScope(c, c.Query("project_id"))
+	if !allowed {
+		c.JSON(http.StatusForbidden, gin.H{"error": "project_key_mismatch"})
+		return
+	}
+	list, err := h.alertSvc.List(c.Request.Context(), orgID, projectID, status, limit, offset)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "list_failed"})
 		return

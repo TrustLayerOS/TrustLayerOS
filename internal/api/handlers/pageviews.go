@@ -118,7 +118,11 @@ func (h *PageViewHandler) Analytics(c *gin.Context) {
 		}
 		days = parsed
 	}
-	projectID := c.Query("project_id")
+	projectID, allowed := middleware.ResolveProjectScope(c, c.Query("project_id"))
+	if !allowed {
+		c.JSON(http.StatusForbidden, gin.H{"error": "project_key_mismatch"})
+		return
+	}
 	if projectID != "" {
 		var exists bool
 		if err := h.db.QueryRow(c.Request.Context(),

@@ -177,6 +177,22 @@ func GetProjectID(c *gin.Context) string {
 	return s
 }
 
+// ResolveProjectScope keeps project API keys bound to their project while
+// allowing authenticated organization users to choose an optional scope.
+func ResolveProjectScope(c *gin.Context, requested string) (string, bool) {
+	if GetKeyType(c) == "jwt" {
+		return requested, true
+	}
+	keyProjectID := GetProjectID(c)
+	if keyProjectID == "" {
+		return requested, true
+	}
+	if requested != "" && requested != keyProjectID {
+		return "", false
+	}
+	return keyProjectID, true
+}
+
 func GetKeyType(c *gin.Context) string {
 	keyType, _ := c.Get(ContextKeyType)
 	s, _ := keyType.(string)

@@ -27,10 +27,15 @@ func (h *AnalyticsHandler) Overview(c *gin.Context) {
 		}
 	}
 
+	projectID, allowed := middleware.ResolveProjectScope(c, c.Query("project_id"))
+	if !allowed {
+		c.JSON(http.StatusForbidden, gin.H{"error": "project_key_mismatch"})
+		return
+	}
 	overview, err := h.query.GetProjectOverview(
 		c.Request.Context(),
 		middleware.GetOrgID(c),
-		c.Query("project_id"),
+		projectID,
 		days,
 	)
 	if err != nil {

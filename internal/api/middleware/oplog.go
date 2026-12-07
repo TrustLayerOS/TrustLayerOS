@@ -25,8 +25,13 @@ func Operational(log *security.OpLogger) gin.HandlerFunc {
 		if status == 0 {
 			status = 200
 		}
+		projectID := GetProjectID(c)
+		if projectID == "" {
+			projectID = c.Query("project_id")
+		}
 		log.Write(c.Request.Context(), security.OpEntry{
 			OrganizationID: orgID,
+			ProjectID:      projectID,
 			Method:         c.Request.Method,
 			Route:          route,
 			Status:         status,

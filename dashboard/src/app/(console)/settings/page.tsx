@@ -21,13 +21,17 @@ export default function SettingsPage() {
     secret_key: string;
   } | null>(null);
   const [projectId, setProjectId] = useState("");
-  const { data: projectData } = useSWR("projects", listProjects);
+  const projectsKey = session?.organization.id
+    ? ["projects", session.organization.id]
+    : null;
+  const { data: projectData } = useSWR(projectsKey, listProjects);
 
   useEffect(() => {
-    if (!projectId && projectData?.projects[0]) {
-      setProjectId(projectData.projects[0].id);
+    if (!projectData) return;
+    if (!projectData.projects.some((project) => project.id === projectId)) {
+      setProjectId(projectData.projects[0]?.id ?? "");
     }
-  }, [projectId, projectData?.projects]);
+  }, [projectId, projectData]);
 
   function saveKey(k: string) {
     setApiKey(k);

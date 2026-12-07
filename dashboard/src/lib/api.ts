@@ -276,6 +276,7 @@ export function getSession(sessionId: string) {
 export interface SignalEvent {
   id: string;
   session_id: string;
+  project_id?: string;
   type: string;
   timestamp: string;
   summary: string;
@@ -288,9 +289,11 @@ export function listSessionEvents(sessionId: string) {
   );
 }
 
-export function listSignals(type?: string) {
-  const q = type ? `?type=${encodeURIComponent(type)}&limit=80` : "?limit=80";
-  return request<{ events: SignalEvent[]; count: number }>(`${BASE}/events${q}`);
+export function listSignals(type?: string, projectId?: string) {
+  const q = new URLSearchParams({ limit: "80" });
+  if (type) q.set("type", type);
+  if (projectId) q.set("project_id", projectId);
+  return request<{ events: SignalEvent[]; count: number }>(`${BASE}/events?${q.toString()}`);
 }
 
 export interface MLRuntime {
@@ -366,6 +369,7 @@ export function evaluate(sessionId: string, modules?: string[]) {
 export interface AlertData {
   id: string;
   organization_id: string;
+  project_id?: string;
   session_id?: string;
   user_id?: string;
   severity: "critical" | "high" | "medium" | "low";
@@ -384,10 +388,11 @@ export interface AlertsResponse {
   count: number;
 }
 
-export function listAlerts(params?: { status?: string; limit?: number }) {
+export function listAlerts(params?: { status?: string; limit?: number; project_id?: string }) {
   const q = new URLSearchParams();
   if (params?.status) q.set("status", params.status);
   if (params?.limit)  q.set("limit", String(params.limit));
+  if (params?.project_id) q.set("project_id", params.project_id);
   const qs = q.toString();
   return request<AlertsResponse>(`${BASE}/alerts${qs ? "?" + qs : ""}`);
 }
@@ -519,6 +524,7 @@ export interface AuditEntry {
 
 export interface OperationalLog {
   id: string;
+  project_id?: string;
   method: string;
   route: string;
   status: number;
@@ -526,10 +532,11 @@ export interface OperationalLog {
   created_at: string;
 }
 
-export function listOperationalLogs(params?: { limit?: number; offset?: number }) {
+export function listOperationalLogs(params?: { limit?: number; offset?: number; project_id?: string }) {
   const q = new URLSearchParams();
   if (params?.limit) q.set("limit", String(params.limit));
   if (params?.offset) q.set("offset", String(params.offset));
+  if (params?.project_id) q.set("project_id", params.project_id);
   const qs = q.toString();
   return request<{ logs: OperationalLog[]; count: number }>(
     `${BASE}/logs${qs ? "?" + qs : ""}`
