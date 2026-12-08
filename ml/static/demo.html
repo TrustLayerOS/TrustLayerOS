@@ -718,7 +718,7 @@
 
     function paintEvaluate(j) {
       const el = document.getElementById("evVal");
-      el.textContent = Math.round((j.human_probability || 0) * 100) + "%  " + (j.recommendation || "");
+      el.textContent = Math.round((j.human_probability || 0) * 100) + "/100 session signal score · " + (j.recommendation || "");
       el.className = "val " + (j.recommendation === "allow" ? "good" : j.recommendation === "block" ? "bad" : "warn");
       document.getElementById("evWhy").textContent = (j.reasons || []).slice(0, 8).join(" · ");
       log("evaluate " + JSON.stringify(j));
@@ -1043,7 +1043,7 @@
             const fakeReason = reasons.some((r) => /likely_deepfake|likely_replay|minifas_fail|screen_replay|frozen_photo|voice_clone|clone_risk|synthetic_voice/i.test(r));
             const fake = j.recommendation === "block" && ((j.deepfake_risk || 0) >= 0.8 || fakeReason);
             if (fake) {
-              toast("api", "Blocked — not a live human", "Deepfake risk " + pct(j.deepfake_risk || 0));
+              toast("api", "Blocked by session policy", "Deepfake risk signal " + pct(j.deepfake_risk || 0));
             }
           }
         } catch (e) {

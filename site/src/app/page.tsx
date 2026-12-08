@@ -42,7 +42,7 @@ const CUSTOMERS = [
 const STEPS = [
   { n: "01", title: "Place the check", body: "The company adds TrustLayer to a page it owns: signup, login, payment, review, a call, or an interview." },
   { n: "02", title: "Read the session", body: "Behavior is collected on that page. Camera and voice run only on the flows that need them, and only with consent." },
-  { n: "03", title: "Return a decision", body: "The API returns a recommendation, human probability, deepfake risk, bot probability, and the reasons." },
+  { n: "03", title: "Return a decision", body: "The API returns a policy recommendation, available session signals, module details, and reasons." },
   { n: "04", title: "The product acts", body: "Allow the session, send it to review, or stop it. The rule stays with the company that owns the site." },
 ] as const;
 

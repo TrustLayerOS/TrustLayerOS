@@ -285,7 +285,7 @@ func defaultPolicies() []domain.Policy {
 		},
 		{
 			ID:             "sys_low_human_verify",
-			Name:           "Verify Low Human Probability",
+			Name:           "Verify Low Session Signal",
 			Enabled:        true,
 			Priority:       995,
 			ConditionLogic: "AND",

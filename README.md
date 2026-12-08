@@ -2,7 +2,7 @@
 
 **The TrustLayer backend — session-risk signals as an API.**
 
-TrustLayerOS evaluates available session signals under configured policies. Applications call `POST /v1/evaluate` and receive a recommendation: `allow` · `monitor` · `verify` · `review` · `block`. Scores depend on the signals and model versions available; they are not proof of identity or personhood.
+TrustLayerOS evaluates available session signals under configured policies. Applications call `POST /v1/evaluate` and receive a recommendation: `allow` · `monitor` · `verify` · `review` · `restrict` · `block`. Scores depend on the signals and model versions available; they are not proof of identity or personhood.
 
 It is **not** a KYC document checker, a CAPTCHA, or a global proof-of-personhood network. It scores **this session’s signals** — camera, microphone, behavior, device, and network — under consent and retention controls.
 
@@ -341,7 +341,7 @@ Base path: `/v1`. Probes (no auth): `GET /health`, `GET /ready`, `GET /status`.
 | **Compliance** | consent, export, delete, retention, audit |
 | **Platform HQ** | `/platform/*` (platform admin) |
 
-Full field-level notes for evaluate: see docs in the TrustLayerDocs repo (`06-API/trust-api.md`).
+For the current response shape, recommendation values, provenance, and missing-signal limitations, see the [evaluation contract](docs/evaluation-contract.md).
 
 ---
 
@@ -349,16 +349,14 @@ Full field-level notes for evaluate: see docs in the TrustLayerDocs repo (`06-AP
 
 | Output | Meaning |
 |---|---|
-| `human_probability` | 0–1 blend (not unique personhood) |
-| `deepfake_risk` | 0–1 media / clone risk |
-| `integrity_score` | Interview integrity (higher = better) |
-| `recommendation` | `allow` \| `monitor` \| `verify` \| `review` \| `block` |
-| `modules.*` | Per-shield detail blocks |
-| `modules.marketplace` | Optional buyer / seller heuristic recommendation; escalates but does not weaken policy decisions |
-| `field_provenance` | Source label per field (onnx / rule / calibrated_tabular / blend) |
-| `shadow_scores` | Present only when a registry version is in **shadow** |
+| `human_probability`, `deepfake_risk`, `integrity_score` | Numeric outputs; see the contract for interpretation and evidence limitations |
+| `recommendation` | `allow` \| `monitor` \| `verify` \| `review` \| `restrict` \| `block` |
+| `trust_score`, `risk_score` | Detailed score objects and reasons |
+| `modules.*` | Optional per-module detail blocks, including `marketplace` |
+| `field_provenance` | Optional source label and note per evaluated field; not a signal-coverage indicator |
+| `shadow_scores` | Optional diagnostic outputs; never drive the recommendation |
 
-Threshold table (single source of truth): `internal/calibration/thresholds.json` and `GET /v1/models/thresholds`.
+Threshold table: `internal/calibration/thresholds.json` and `GET /v1/models/thresholds`. Scores and confidence are not universal or calibrated probabilities; validate them for the intended use before applying consequential policy.
 
 ---
 

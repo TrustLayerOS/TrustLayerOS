@@ -94,11 +94,11 @@ export default function SessionDetailPage() {
               <>
                 {session.type} · {session.status}
                 {session.created_at ? ` · ${formatDate(session.created_at)}` : null}
-                {ev ? ` · ${humanPct}% human` : null}
+                {ev ? ` · session signal ${humanPct}%` : null}
                 {ev ? ` · ${actionHint(ev.recommendation)}` : null}
               </>
             ) : (
-              "Human presence check"
+              "Session signals and policy outcome"
             )}
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -161,12 +161,12 @@ export default function SessionDetailPage() {
         <>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="card p-5 flex items-center gap-4">
-              <ScoreRing score={humanPct} size={72} type="trust" label="human" />
+              <ScoreRing score={humanPct} size={72} type="trust" label="signal" />
               <div>
-                <p className="text-xs text-muted uppercase tracking-wider">Human probability</p>
+                <p className="text-xs text-muted uppercase tracking-wider">Session signal</p>
                 <p className="text-2xl font-semibold text-foreground">{humanPct}%</p>
                 <p className="text-[11px] text-muted mt-1">
-                  confidence {Math.round((ev.confidence ?? 0) * 100)}%
+                  confidence indicator {Math.round((ev.confidence ?? 0) * 100)}%
                 </p>
               </div>
             </div>
@@ -185,7 +185,7 @@ export default function SessionDetailPage() {
                 {session?.type === "agent"
                   ? "Agent behavior risk"
                   : session?.type === "user_verification" || session?.type === "transaction"
-                    ? "Bot probability"
+                    ? "Bot signal"
                     : "Integrity"}
               </p>
               <p className="text-2xl font-semibold text-foreground">
@@ -197,6 +197,11 @@ export default function SessionDetailPage() {
               </p>
             </div>
           </div>
+
+          <p role="note" className="text-xs text-muted">
+            Scores reflect available signals and model or rule outputs. Percentages are not calibrated
+            probabilities unless validated for your use case, and do not prove identity or personhood.
+          </p>
 
           <div className="card p-5">
             <div className="flex items-center gap-2 mb-3">
@@ -308,7 +313,7 @@ export default function SessionDetailPage() {
 const REASON_COPY: Record<string, string> = {
   agent_swarm: "Several agents hit the same flow in a short window.",
   agent_page_action: "The page was used without a person moving.",
-  no_interaction_signals: "No mouse or typing came from a person.",
+  no_interaction_signals: "No mouse or typing events were available.",
   scripted_login: "The login looked scripted.",
   insufficient_signals: "There were not enough events to be sure.",
   low_signal_volume: "Only a few events were recorded.",
@@ -318,7 +323,7 @@ const REASON_COPY: Record<string, string> = {
   ml_deepfake_unavailable: "Deepfake ML head failed for this window.",
   ml_voice_unavailable: "Voice ML head failed for this window.",
   ml_liveness_unavailable: "Liveness ML head failed for this window.",
-  calibrated_tabular_v0: "Behavior was scored by the calibrated model.",
+  calibrated_tabular_v0: "Behavior used a supervised v0 tabular model; performance is not validated for every use case.",
   automation_environment: "The browser looked automated.",
   automation_framework_detected: "An automation framework was present.",
   straight_line_path: "The pointer moved in a straight line.",
@@ -436,7 +441,7 @@ function moduleCards(
       warn: impl === "heuristic_fallback" || impl === "mixed",
       lines: [
         `implementation ${impl}`,
-        `p(deepfake) ${modules.deepfake.deepfake_probability ?? "—"}`,
+        `deepfake score ${modules.deepfake.deepfake_probability ?? "—"}`,
         `voice clone ${modules.deepfake.voice_clone_risk ?? "—"}`,
         `liveness ${modules.deepfake.liveness_passed == null ? "—" : modules.deepfake.liveness_passed ? "passed" : "failed"}`,
         `face match ${modules.deepfake.face_match ?? "—"}`,
@@ -453,7 +458,7 @@ function moduleCards(
     cards.push({
       title: "Bot",
       lines: [
-        `p(bot) ${modules.bot.bot_probability ?? "—"}`,
+        `bot score ${modules.bot.bot_probability ?? "—"}`,
         modules.bot.is_bot ? "classified bot" : "not classified bot",
         (modules.bot.signals ?? []).slice(0, 4).join(", ") || "no signals",
       ],
@@ -463,7 +468,7 @@ function moduleCards(
     cards.push({
       title: "Fraud",
       lines: [
-        `p(fraud) ${modules.fraud.fraud_probability ?? "—"}`,
+        `fraud score ${modules.fraud.fraud_probability ?? "—"}`,
         `risk ${modules.fraud.risk_score ?? "—"}`,
         (modules.fraud.factors ?? []).slice(0, 3).join(", ") || "no factors",
       ],
@@ -483,7 +488,7 @@ function moduleCards(
     cards.push({
       title: "Spam",
       lines: [
-        `p(spam) ${modules.spam.spam_probability ?? "—"}`,
+        `spam score ${modules.spam.spam_probability ?? "—"}`,
         `action ${modules.spam.action ?? "—"}`,
         modules.spam.is_spam ? "classified spam" : "not classified spam",
       ],
