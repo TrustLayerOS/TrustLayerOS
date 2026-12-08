@@ -309,7 +309,7 @@ export default function DashboardPage() {
                 </Pie>
                 <Tooltip
                   {...tip}
-                  formatter={(v: number) => [`${v}`, "sessions"]}
+                  formatter={(value) => [`${value ?? 0}`, "sessions"]}
                 />
               </PieChart>
             </ResponsiveContainer>

@@ -1,8 +1,8 @@
 # TrustLayerOS
 
-**The TrustLayer backend — session authenticity as an API.**
+**The TrustLayer backend — session-risk signals as an API.**
 
-TrustLayerOS is the production control plane that scores whether a digital session is a **live human**, not a deepfake, replay, empty bot, or synthetic identity. Applications call `POST /v1/evaluate` and receive an actionable recommendation: `allow` · `monitor` · `verify` · `review` · `block`.
+TrustLayerOS evaluates available session signals under configured policies. Applications call `POST /v1/evaluate` and receive a recommendation: `allow` · `monitor` · `verify` · `review` · `block`. Scores depend on the signals and model versions available; they are not proof of identity or personhood.
 
 It is **not** a KYC document checker, a CAPTCHA, or a global proof-of-personhood network. It scores **this session’s signals** — camera, microphone, behavior, device, and network — under consent and retention controls.
 
@@ -28,8 +28,8 @@ Your app / TrustLayer SDK
 |---|---|
 | **Module** | `github.com/trustlayer/trustlayeros` |
 | **License** | MIT |
-| **Go** | 1.22+ |
-| **Status** | Pilot-ready stack · media models are OSS ONNX · tabular bot/fraud/anomaly are supervised v0 on labeled fixtures |
+| **Go** | 1.27+ |
+| **Status** | Pilot-stage stack · media models are OSS ONNX · tabular bot/fraud/anomaly are supervised v0 on labeled fixtures |
 
 ---
 
@@ -238,7 +238,7 @@ TrustLayerOS/
 ├── ml/                      # FastAPI ONNX service + /demo + eval suite
 │   ├── eval/                # Fixtures, train_tabular, run_eval, drift
 │   └── models/              # Downloaded ONNX weights (gitignored)
-├── dashboard/               # Next.js 14 console + marketing
+├── dashboard/               # Next.js 16 operator console
 ├── migrations/              # Postgres (+ ClickHouse via compose)
 ├── docs/ops/                # secrets, deploy, backup, SLO, incident
 ├── scripts/loadtest/        # RPS / burst load tool
@@ -253,7 +253,7 @@ TrustLayerOS/
 
 ### Prerequisites
 
-- Docker + Docker Compose **or** Go 1.22+, Python 3.11+, Node 20+, Postgres 16, Redis 7  
+- Docker + Docker Compose **or** Go 1.27+, Python 3.11+, Node 24+, Postgres 16, Redis 7
 - ~700 MB disk for ONNX weights (`ml/download_models.py`) if you need media inference  
 
 ### Full stack (recommended)
@@ -384,7 +384,7 @@ Production boot is **fail-closed** on weak secrets, open CORS, and demo surfaces
 
 ## Dashboard
 
-Next.js 14 app in `dashboard/` (port **3000**).
+Next.js 16 app in `dashboard/` (port **3000**). Runtime versions and tested CI ranges are listed in [runtime support policy](docs/ops/runtime-support.md).
 
 | Surface | Purpose |
 |---|---|

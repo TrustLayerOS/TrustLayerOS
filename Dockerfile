@@ -1,5 +1,5 @@
 # ─── Go API server ───────────────────────────────────────────────────────────
-FROM golang:1.22-alpine AS builder
+FROM golang:1.27.4-alpine AS builder
 
 WORKDIR /app
 
@@ -16,7 +16,7 @@ RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /bin/api ./cmd/api
 RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /bin/worker ./cmd/worker
 
 # ─── API runtime image ───────────────────────────────────────────────────────
-FROM alpine:3.19 AS api
+FROM alpine:3.23 AS api
 
 RUN apk add --no-cache ca-certificates tzdata wget
 WORKDIR /app
@@ -27,7 +27,7 @@ EXPOSE 8080
 ENTRYPOINT ["/app/api"]
 
 # ─── Worker runtime image ────────────────────────────────────────────────────
-FROM alpine:3.19 AS worker
+FROM alpine:3.23 AS worker
 
 RUN apk add --no-cache ca-certificates tzdata
 WORKDIR /app
