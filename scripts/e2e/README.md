@@ -9,7 +9,9 @@ docker compose up --build -d
 # wait until api, ml, dashboard are healthy
 ```
 
-Apply `migrations/007_operational_logs.sql` once if the Postgres volume pre-dates that migration.
+Compose applies the initialization migrations to a new PostgreSQL volume. If
+the volume already exists, apply any missing migrations before running the
+tests.
 
 ## Run
 
@@ -31,6 +33,7 @@ Optional overrides: `TRUSTLAYER_API_URL`, `TRUSTLAYER_ML_URL`, `TRUSTLAYER_PUBLI
 | Voice | `voice_liveness` PCM → deepfake path |
 | Image | `face_frame` → deepfake path |
 | SDK batch | Batch events + evaluate contract |
+| Project-scoped SDK flow | Signup → create project + key → create session → batch events → evaluate → verify logs contain only that project |
 | Dossiers Onboard | IDV-passed metadata → face + liveness + voice → **complete** → risk bucket; fails if `implementation=heuristic_fallback` |
 | HTTP logs | Operational request log |
 

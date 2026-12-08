@@ -386,11 +386,128 @@ func TestHTTPOperationalLogs(t *testing.T) {
 	}
 }
 
+func TestProjectScopedSDKToOperationalLogs(t *testing.T) {
+	skipUnlessE2E(t)
+
+	suffix := uuid.NewString()
+	c := newAPI("")
+	code, account := c.do(t, "POST", "/v1/account/signup", map[string]any{
+		"email":    "e2e-" + suffix + "@trustlayer.local",
+		"password": "e2e-temporary-password",
+		"name":     "E2E Integration",
+		"org_name": "E2E " + suffix,
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("signup: %d %#v", code, account)
+	}
+	token, _ := account["token"].(string)
+	if token == "" {
+		t.Fatalf("signup missing token: %#v", account)
+	}
+	userAPI := newAPI(token)
+
+	code, project := userAPI.do(t, "POST", "/v1/projects", map[string]any{
+		"name": "E2E " + suffix,
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create project: %d %#v", code, project)
+	}
+	projectID, _ := project["id"].(string)
+	if projectID == "" {
+		t.Fatalf("create project missing id: %#v", project)
+	}
+
+	code, keys := userAPI.do(t, "POST", "/v1/auth/keys", map[string]any{
+		"project_id": projectID,
+		"name":       "E2E SDK key",
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create project keys: %d %#v", code, keys)
+	}
+	publicKey, _ := keys["public_key"].(string)
+	if publicKey == "" || keys["project_id"] != projectID {
+		t.Fatalf("generated key pair is not bound to project %s: %#v", projectID, keys)
+	}
+	sdkAPI := newAPI(publicKey)
+
+	code, session := sdkAPI.do(t, "POST", "/v1/sessions", map[string]any{
+		"type":     "user_verification",
+		"modules":  []string{"bot"},
+		"metadata": map[string]any{"source": "sdk-e2e", "scene": "project-logs"},
+	})
+	if code != http.StatusCreated && code != http.StatusOK {
+		t.Fatalf("create SDK session: %d %#v", code, session)
+	}
+	sessionID, _ := session["id"].(string)
+	if sessionID == "" || session["project_id"] != projectID {
+		t.Fatalf("SDK session is not bound to project %s: %#v", projectID, session)
+	}
+
+	code, batch := sdkAPI.do(t, "POST", "/v1/events/batch", map[string]any{
+		"events": []map[string]any{
+			{
+				"session_id": sessionID,
+				"type":       "device_change",
+				"data":       map[string]any{"platform": "e2e", "webdriver": false},
+			},
+			{
+				"session_id": sessionID,
+				"type":       "custom",
+				"data":       map[string]any{"sdk": "js", "action": "verifyHuman"},
+			},
+		},
+	})
+	if code != http.StatusAccepted && code != http.StatusOK {
+		t.Fatalf("SDK event batch: %d %#v", code, batch)
+	}
+
+	code, result := sdkAPI.do(t, "POST", "/v1/evaluate", map[string]any{
+		"session_id": sessionID,
+		"modules":    []string{"bot"},
+	})
+	if code != http.StatusOK {
+		t.Fatalf("SDK evaluation: %d %#v", code, result)
+	}
+	if result["recommendation"] == nil {
+		t.Fatalf("evaluation missing recommendation: %#v", result)
+	}
+	if _, ok := result["human_probability"].(float64); !ok {
+		t.Fatalf("evaluation missing human_probability: %#v", result)
+	}
+
+	code, logs := sdkAPI.do(t, "GET", "/v1/logs?limit=100", nil)
+	if code != http.StatusOK {
+		t.Fatalf("project-scoped logs: %d %#v", code, logs)
+	}
+	entries, ok := logs["logs"].([]any)
+	if !ok {
+		t.Fatalf("logs response missing entries: %#v", logs)
+	}
+	seen := map[string]bool{}
+	for _, entry := range entries {
+		row, ok := entry.(map[string]any)
+		if !ok {
+			t.Fatalf("invalid operational log row: %#v", entry)
+		}
+		if row["project_id"] != projectID {
+			t.Fatalf("project-scoped logs included another project: %#v", row)
+		}
+		if route, ok := row["route"].(string); ok {
+			seen[route] = true
+		}
+	}
+	for _, route := range []string{"/v1/sessions", "/v1/events/batch", "/v1/evaluate"} {
+		if !seen[route] {
+			t.Errorf("project-scoped logs are missing %s: %#v", route, logs)
+		}
+	}
+}
+
 func TestAllScenesSequential(t *testing.T) {
 	skipUnlessE2E(t)
 	tests := []struct {
-		name    string
-		fn      func(*testing.T)
+		name     string
+		fn       func(*testing.T)
 		critical bool
 	}{
 		{"bot", TestBotHackAttemptLogging, true},
