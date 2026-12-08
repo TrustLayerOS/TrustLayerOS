@@ -5,10 +5,12 @@ package compliance
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -113,8 +115,15 @@ func (s *Service) HasConsent(ctx context.Context, orgID, userID, consentType str
 		ORDER BY granted_at DESC LIMIT 1`,
 		orgID, userID, consentType,
 	).Scan(&granted)
-	if err != nil {
+	return resolveConsentLookup(granted, err)
+}
+
+func resolveConsentLookup(granted bool, err error) (bool, error) {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil // no record = no consent
+	}
+	if err != nil {
+		return false, fmt.Errorf("querying consent ledger: %w", err)
 	}
 	return granted, nil
 }
@@ -314,7 +323,10 @@ func (s *Service) ExportUserData(ctx context.Context, orgID, userID string) (*Us
 // EnforceRetention deletes data that exceeds the org's configured retention period.
 // This should be run periodically (e.g. daily by a cron job / worker ticker).
 func (s *Service) EnforceRetention(ctx context.Context, orgID string) (deleted int64, err error) {
-	pol, _ := s.GetRetentionPolicy(ctx, orgID)
+	pol, err := s.GetRetentionPolicy(ctx, orgID)
+	if err != nil {
+		return 0, fmt.Errorf("loading retention policy: %w", err)
+	}
 	sessionDays := pol.SessionRetentionDays
 	eventDays := pol.EventRetentionDays
 	if sessionDays <= 0 {
@@ -352,16 +364,18 @@ func (s *Service) EnforceRetention(ctx context.Context, orgID string) (deleted i
 			"DELETE FROM audit_logs WHERE organization_id = $1 AND created_at < $2",
 			orgID, auditCutoff,
 		)
-		if err == nil {
-			deleted += result.RowsAffected()
+		if err != nil {
+			return deleted, fmt.Errorf("deleting old audit logs: %w", err)
 		}
+		deleted += result.RowsAffected()
 		result, err = s.db.Exec(ctx,
 			"DELETE FROM operational_logs WHERE organization_id = $1 AND created_at < $2",
 			orgID, auditCutoff,
 		)
-		if err == nil {
-			deleted += result.RowsAffected()
+		if err != nil {
+			return deleted, fmt.Errorf("deleting old operational logs: %w", err)
 		}
+		deleted += result.RowsAffected()
 	}
 
 	return deleted, nil
@@ -447,12 +461,18 @@ func (s *Service) GetRetentionPolicy(ctx context.Context, orgID string) (*Retent
 		       COALESCE(store_raw_media, false)
 		FROM retention_policies WHERE organization_id = $1`, orgID).
 		Scan(&pol.SessionRetentionDays, &pol.EventRetentionDays, &pol.AuditRetentionDays, &pol.StoreRawMedia)
-	if err != nil {
+	if errors.Is(err, pgx.ErrNoRows) {
 		// Ensure a durable default row for dashboard / worker.
-		_ = s.UpdateRetentionPolicy(ctx, orgID, RetentionPolicy{
+		defaultPolicy := RetentionPolicy{
 			SessionRetentionDays: 90, EventRetentionDays: 90, AuditRetentionDays: 365, StoreRawMedia: false,
-		})
-		return &RetentionPolicy{SessionRetentionDays: 90, EventRetentionDays: 90, AuditRetentionDays: 365, StoreRawMedia: false}, nil
+		}
+		if err := s.UpdateRetentionPolicy(ctx, orgID, defaultPolicy); err != nil {
+			return nil, fmt.Errorf("creating default retention policy: %w", err)
+		}
+		return &defaultPolicy, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("querying retention policy: %w", err)
 	}
 	return pol, nil
 }

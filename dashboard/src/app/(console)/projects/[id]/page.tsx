@@ -56,7 +56,9 @@ export default function ProjectDetailPage() {
   const { data: keys } = useSWR(keysKey, () => listProjectKeys(projectId), {
     refreshInterval: 15000,
   });
-  const { data: sessions } = useSWR(sessionsKey, () => listSessions({ project_id: projectId, limit: 10 }));
+  const { data: sessions } = useSWR(sessionsKey, () => listSessions({ project_id: projectId, limit: 10 }), {
+    refreshInterval: (latest) => (latest?.scored ?? 0) > 0 ? 0 : 15000,
+  });
   const { data: analytics } = useSWR(analyticsKey, () => getAnalyticsOverview(7, projectId));
   const { data: pageViews, error: pageViewsError } = useSWR(
     pageViewsKey,
@@ -161,6 +163,7 @@ export default function ProjectDetailPage() {
   }
 
   const summary = analytics?.summary;
+  const hasScoredSession = (sessions?.scored ?? 0) > 0;
 
   return (
     <div className="space-y-6 max-w-7xl">
@@ -188,7 +191,7 @@ export default function ProjectDetailPage() {
         </p>
       )}
 
-      {!project.archived_at && project.session_count === 0 && (
+      {!project.archived_at && !hasScoredSession && (
         <section className="card overflow-hidden border-accent/30">
           <div className="border-b border-border p-5 sm:p-6">
             <p className="text-xs font-semibold uppercase tracking-[0.14em] text-accent">Project quick start</p>
@@ -201,7 +204,7 @@ export default function ProjectDetailPage() {
               <span className={`rounded-lg bg-surface-2 px-3 py-2 ${project.public_key_count > 0 ? "text-success" : "text-muted"}`}>
                 {project.public_key_count > 0 ? "✓" : "2."} Generate project keys
               </span>
-              <span className="rounded-lg bg-surface-2 px-3 py-2 text-muted">3. Send first session</span>
+              <span className="rounded-lg bg-surface-2 px-3 py-2 text-muted">3. Complete first evaluation</span>
             </div>
           </div>
           <div className="grid gap-5 p-5 sm:p-6 lg:grid-cols-[1fr_auto] lg:items-end">

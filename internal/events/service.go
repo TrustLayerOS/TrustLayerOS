@@ -295,17 +295,13 @@ func (s *Service) authorizeAndMinimize(ctx context.Context, event *domain.Event)
 		// Opt-in via retention_policies.store_raw_media = true.
 		storeRaw := s.consent != nil && event.OrgID != "" && s.consent.StoreRawMedia(ctx, event.OrgID)
 		if !storeRaw {
-			event.Data = SanitizeBiometricData(event.Data, s.enc)
-		} else if s.enc != nil {
-			feats, has := event.Data["ml_features"]
-			if has && feats != nil {
-				if raw, err := json.Marshal(feats); err == nil {
-					if cipher, err := s.enc.Encrypt(raw); err == nil {
-						delete(event.Data, "ml_features")
-						event.Data["ml_features_enc"] = cipher
-					}
-				}
+			data, err := SanitizeBiometricData(event.Data, s.enc)
+			if err != nil {
+				return fmt.Errorf("protecting biometric event data: %w", err)
 			}
+			event.Data = data
+		} else if err := encryptBiometricFeatures(event.Data, s.enc); err != nil {
+			return fmt.Errorf("protecting retained biometric features: %w", err)
 		}
 	}
 	return nil

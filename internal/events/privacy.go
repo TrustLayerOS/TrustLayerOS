@@ -2,6 +2,7 @@ package events
 
 import (
 	"encoding/json"
+	"fmt"
 
 	"github.com/trustlayer/trustlayeros/internal/domain"
 	"github.com/trustlayer/trustlayeros/internal/security"
@@ -69,32 +70,39 @@ func StripClientAuthScores(data map[string]interface{}) {
 	}
 }
 
-// SanitizeBiometricData drops raw AV and optionally encrypts feature vectors.
+// SanitizeBiometricData drops raw AV and encrypts any retained feature vectors.
 // Mutates and returns data.
-func SanitizeBiometricData(data map[string]interface{}, enc *security.Encryptor) map[string]interface{} {
+func SanitizeBiometricData(data map[string]interface{}, enc *security.Encryptor) (map[string]interface{}, error) {
 	if data == nil {
-		return map[string]interface{}{}
+		return map[string]interface{}{}, nil
 	}
 	delete(data, "image_b64")
 	delete(data, "audio_b64")
 	delete(data, "audio_pcm")
 
-	if enc == nil {
-		return data
+	if err := encryptBiometricFeatures(data, enc); err != nil {
+		return nil, err
 	}
+	return data, nil
+}
+
+func encryptBiometricFeatures(data map[string]interface{}, enc *security.Encryptor) error {
 	feats, ok := data["ml_features"]
 	if !ok || feats == nil {
-		return data
+		return nil
+	}
+	if enc == nil {
+		return fmt.Errorf("biometric feature encryption is unavailable")
 	}
 	raw, err := json.Marshal(feats)
 	if err != nil {
-		return data
+		return fmt.Errorf("marshalling biometric features: %w", err)
 	}
 	cipher, err := enc.Encrypt(raw)
 	if err != nil {
-		return data
+		return fmt.Errorf("encrypting biometric features: %w", err)
 	}
 	delete(data, "ml_features")
 	data["ml_features_enc"] = cipher
-	return data
+	return nil
 }

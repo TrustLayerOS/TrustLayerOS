@@ -441,16 +441,20 @@ Fixtures are synthetic (≥50 per class). Replace with private real clips under 
 
 ## Security & privacy
 
-- **Secrets:** production refuses default / short secrets  
-- **Demo surfaces:** `/demo`, seeded demo user/keys only when demo mode is enabled (never production)  
-- **CORS:** allowlist only in production  
-- **Consent:** biometric paths require consent records  
-- **Retention:** per-org policy enforced by worker; optional strip of `image_b64` / `audio_b64` after scoring  
-- **DSAR:** export + delete for a subject ID  
-- **Soft uniqueness:** org-scoped repeat-attacker signal — **not** global personhood  
-- **Threat model:** `docs` / TrustLayerDocs `08-Security/threat-model.md`
+- **Secrets:** production rejects missing, placeholder, or short secrets; operators must supply high-entropy values
+- **Demo surfaces:** `/demo`, seeded demo user/keys only when demo mode is enabled (never production)
+- **CORS:** allowlist only in production
+- **Consent:** biometric paths check stored grants for user-linked events; subjectless scene flows use event-level consent flags
+- **Retention:** per-org policy enforced by worker; raw image/audio/PCM fields are stripped by default after scoring
+- **Feature vectors:** field-encrypted; biometric ingestion fails closed if encryption is unavailable or fails
+- **Raw-media opt-in:** enabling retention stores raw media in event payloads without application-level field encryption; validate storage encryption and access controls first
+- **DSAR:** export + delete for a subject ID
+- **Soft uniqueness:** org-scoped repeat-attacker signal — **not** global personhood
+- **Security/data flow:** [code-level inventory](docs/security/data-flow.md); it is not a completed threat-model review or certification
 
-Default product line: **features and scores by default; raw media only with consent and retention limits.**
+Encryption-key derivation is not KMS-backed or safely rotatable yet. The inventory explains the compatibility risk before changing the current ciphertext format.
+
+Default product line: **session features and scores by default; raw media is disabled unless an organization explicitly opts in and configures appropriate storage controls.**
 
 ---
 
