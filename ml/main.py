@@ -20,6 +20,7 @@ from fastapi.staticfiles import StaticFiles
 from config import (
     legacy_heuristic_path_allowed,
     legacy_heuristics_enabled,
+    validate_legacy_heuristics,
     validate_internal_token,
 )
 from detectors.pipeline import get_pipeline
@@ -66,6 +67,7 @@ def cors_origins() -> list[str]:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     validate_internal_token(ENVIRONMENT, ML_INTERNAL_TOKEN)
+    validate_legacy_heuristics(ENVIRONMENT, ENABLE_LEGACY_HEURISTICS)
     logger.info("TrustLayer ML service starting up (env=%s demo=%s)", ENVIRONMENT, demo_enabled())
     pipe = get_pipeline()
     logger.info("media models: %s", pipe.status())

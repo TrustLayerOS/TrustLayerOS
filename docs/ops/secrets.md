@@ -5,8 +5,8 @@
 | Environment | Behavior |
 |---|---|
 | `development` | Missing secrets fall back to `changeme-*` placeholders (local only) |
-| `staging` / `production` | Process **refuses to start** if `JWT_SECRET`, `WEBHOOK_SECRET`, `API_KEY_SECRET`, or `ENCRYPTION_KEY` are empty, &lt;32 chars, or look like `changeme` / `dev-` / `for-development` |
-| `production` | Also requires `CORS_ORIGINS` (no `*`) and rejects `TRUSTLAYER_ENABLE_DEMO=true` |
+| `staging` / `production` | API **refuses to start** if `JWT_SECRET`, `WEBHOOK_SECRET`, `API_KEY_SECRET`, or `ENCRYPTION_KEY` are empty, &lt;32 chars, or look like `changeme` / `dev-` / `for-development` |
+| `production` | API and ML both require the same strong `TRUSTLAYER_ML_TOKEN`; ML refuses `TRUSTLAYER_ENABLE_LEGACY_HEURISTICS=true`; API also requires `CORS_ORIGINS` (no `*`) and rejects `TRUSTLAYER_ENABLE_DEMO=true` |
 
 Generate secrets:
 
@@ -29,7 +29,7 @@ Well-known demo keys (`tl_public_demodemo12…`) and `demo@trustlayer.local` are
 
 ## Checklist before production cutover
 
-- [ ] All four app secrets rotated from compose defaults
+- [ ] Four app secrets and the shared ML token are unique, high-entropy, and rotated from compose defaults
 - [ ] `CORS_ORIGINS` lists only dashboard / SDK hosts
 - [ ] `TRUSTLAYER_PLATFORM_ADMINS` set explicitly
 - [ ] Demo user / demo keys absent (`SELECT * FROM api_keys WHERE name ILIKE '%demo%'`)

@@ -11,6 +11,7 @@ func TestLoadReadsProductionEnvironment(t *testing.T) {
 	t.Setenv("WEBHOOK_SECRET", "production-webhook-secret-value-32-chars")
 	t.Setenv("API_KEY_SECRET", "production-api-key-secret-value-32-chars")
 	t.Setenv("ENCRYPTION_KEY", "production-encryption-key-value-32-chars")
+	t.Setenv("TRUSTLAYER_ML_TOKEN", "production-ml-token-value-at-least-32-chars")
 	t.Setenv("CORS_ORIGINS", "https://admin.example.com")
 	t.Setenv("TRUSTLAYER_PLATFORM_ADMINS", "admin@example.com")
 
@@ -39,6 +40,7 @@ func TestValidateProductionRejectsChangeme(t *testing.T) {
 		WebhookSecret: "a-strong-webhook-secret-32chars!!",
 		APIKeySecret:  "a-strong-apikey-secret-32chars!!!",
 		EncryptionKey: "a-strong-encryption-key-32chars!",
+		MLToken:       "a-strong-ml-token-secret-value-32chars!",
 		CorsOrigins:   "https://app.example.com",
 	}
 	err := cfg.validate()
@@ -54,6 +56,7 @@ func TestValidateProductionRejectsShortSecret(t *testing.T) {
 		WebhookSecret: "a-strong-webhook-secret-32chars!!",
 		APIKeySecret:  "a-strong-apikey-secret-32chars!!!",
 		EncryptionKey: "a-strong-encryption-key-32chars!",
+		MLToken:       "a-strong-ml-token-secret-value-32chars!",
 		CorsOrigins:   "https://app.example.com",
 	}
 	if err := cfg.validate(); err == nil {
@@ -68,6 +71,7 @@ func TestValidateProductionRequiresCORS(t *testing.T) {
 		WebhookSecret: "a-strong-webhook-secret-32chars!!",
 		APIKeySecret:  "a-strong-apikey-secret-32chars!!!",
 		EncryptionKey: "a-strong-encryption-key-32chars!",
+		MLToken:       "a-strong-ml-token-secret-value-32chars!",
 	}
 	err := cfg.validate()
 	if err == nil || !strings.Contains(err.Error(), "CORS_ORIGINS") {
@@ -82,6 +86,7 @@ func TestValidateProductionRejectsStarCORS(t *testing.T) {
 		WebhookSecret: "a-strong-webhook-secret-32chars!!",
 		APIKeySecret:  "a-strong-apikey-secret-32chars!!!",
 		EncryptionKey: "a-strong-encryption-key-32chars!",
+		MLToken:       "a-strong-ml-token-secret-value-32chars!",
 		CorsOrigins:   "*",
 	}
 	err := cfg.validate()
@@ -97,6 +102,7 @@ func TestValidateProductionRejectsDemoFlag(t *testing.T) {
 		WebhookSecret: "a-strong-webhook-secret-32chars!!",
 		APIKeySecret:  "a-strong-apikey-secret-32chars!!!",
 		EncryptionKey: "a-strong-encryption-key-32chars!",
+		MLToken:       "a-strong-ml-token-secret-value-32chars!",
 		CorsOrigins:   "https://app.example.com",
 		EnableDemo:    true,
 	}
@@ -113,10 +119,26 @@ func TestValidateProductionOK(t *testing.T) {
 		WebhookSecret: "a-strong-webhook-secret-32chars!!",
 		APIKeySecret:  "a-strong-apikey-secret-32chars!!!",
 		EncryptionKey: "a-strong-encryption-key-32chars!",
+		MLToken:       "a-strong-ml-token-secret-value-32chars!",
 		CorsOrigins:   "https://app.example.com,https://admin.example.com",
 	}
 	if err := cfg.validate(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestValidateProductionRequiresMLToken(t *testing.T) {
+	cfg := &Config{
+		Environment:   "production",
+		JWTSecret:     "a-strong-jwt-secret-value-32chars!",
+		WebhookSecret: "a-strong-webhook-secret-32chars!!",
+		APIKeySecret:  "a-strong-apikey-secret-32chars!!!",
+		EncryptionKey: "a-strong-encryption-key-32chars!",
+		CorsOrigins:   "https://app.example.com",
+	}
+	err := cfg.validate()
+	if err == nil || !strings.Contains(err.Error(), "TRUSTLAYER_ML_TOKEN") {
+		t.Fatalf("expected ML token error, got %v", err)
 	}
 }
 

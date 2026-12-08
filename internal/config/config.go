@@ -161,6 +161,9 @@ func (c *Config) validate() error {
 	}
 
 	if c.IsProduction() {
+		if err := requireStrongSecret("TRUSTLAYER_ML_TOKEN", c.MLToken); err != nil {
+			return err
+		}
 		if len(c.CorsOriginList()) == 0 {
 			return fmt.Errorf("CORS_ORIGINS must be set in production (comma-separated allowlist; * is forbidden)")
 		}
