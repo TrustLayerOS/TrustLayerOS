@@ -6,7 +6,7 @@
 |---|---|
 | `development` | Missing secrets fall back to `changeme-*` placeholders (local only) |
 | `staging` / `production` | API **refuses to start** if `JWT_SECRET`, `WEBHOOK_SECRET`, `API_KEY_SECRET`, or `ENCRYPTION_KEY` are empty, &lt;32 chars, or look like `changeme` / `dev-` / `for-development` |
-| `production` | API and ML both require the same strong `TRUSTLAYER_ML_TOKEN`; ML refuses `TRUSTLAYER_ENABLE_LEGACY_HEURISTICS=true`; API also requires `CORS_ORIGINS` (no `*`) and rejects `TRUSTLAYER_ENABLE_DEMO=true` |
+| `production` | API, worker, and ML must share the same strong `TRUSTLAYER_ML_TOKEN`; ML refuses `TRUSTLAYER_ENABLE_LEGACY_HEURISTICS=true`; API also requires `CORS_ORIGINS` (no `*`) and rejects `TRUSTLAYER_ENABLE_DEMO=true` |
 
 Generate secrets:
 
@@ -21,7 +21,7 @@ openssl rand -hex 32
 3. **API_KEY_SECRET** — used for key material derivation helpers; rotating does **not** revoke issued `tl_public_` / `tl_secret_` keys (those are bcrypt-hashed in Postgres). Rotate customer keys via `POST /v1/auth/keys/rotate`.
 4. **WEBHOOK_SECRET** — update OS and every subscriber; deliveries fail until both sides match.
 5. **ENCRYPTION_KEY** — rotating without re-encrypting existing blobs makes old biometric fields unreadable. Schedule a re-encrypt job before rotation, or treat as break-glass.
-6. **TRUSTLAYER_ML_TOKEN** — set the same value on API and ML; rolling restart both.
+6. **TRUSTLAYER_ML_TOKEN** — set the same value on API, worker, and ML; rolling restart all three.
 
 ## Demo keys
 
@@ -29,7 +29,7 @@ Well-known demo keys (`tl_public_demodemo12…`) and `demo@trustlayer.local` are
 
 ## Checklist before production cutover
 
-- [ ] Four app secrets and the shared ML token are unique, high-entropy, and rotated from compose defaults
+- [ ] Four app secrets and the shared ML token are unique, high-entropy, and rotated from compose defaults; the ML token is set on API, worker, and ML
 - [ ] `CORS_ORIGINS` lists only dashboard / SDK hosts
 - [ ] `TRUSTLAYER_PLATFORM_ADMINS` set explicitly
 - [ ] Demo user / demo keys absent (`SELECT * FROM api_keys WHERE name ILIKE '%demo%'`)
