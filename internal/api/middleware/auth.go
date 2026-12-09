@@ -1,6 +1,8 @@
 package middleware
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"strings"
 
@@ -92,9 +94,13 @@ func RequireSecretKey() gin.HandlerFunc {
 	}
 }
 
-// RequireUserJWT ensures the caller authenticated with a dashboard user JWT
-// (not an API key). Used for org/team management.
-func RequireUserJWT() gin.HandlerFunc {
+type membershipReader interface {
+	GetMembership(ctx context.Context, userID, orgID string) (*auth.Membership, error)
+}
+
+// RequireUserJWT ensures the caller has a current organization membership,
+// rather than only a cryptographically valid but stale dashboard token.
+func RequireUserJWT(users membershipReader) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		keyType, _ := c.Get(ContextKeyType)
 		userID := GetUserID(c)
@@ -105,6 +111,31 @@ func RequireUserJWT() gin.HandlerFunc {
 			})
 			return
 		}
+		if users == nil {
+			c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{
+				"error":   "session_validation_unavailable",
+				"message": "Unable to validate this user session",
+			})
+			return
+		}
+
+		membership, err := users.GetMembership(c.Request.Context(), userID, GetOrgID(c))
+		if errors.Is(err, auth.ErrNotFound) {
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{
+				"error":   "invalid_user_session",
+				"message": "Your organization session is no longer valid. Please sign in again.",
+			})
+			return
+		}
+		if err != nil {
+			c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{
+				"error":   "session_validation_failed",
+				"message": "Unable to validate this user session",
+			})
+			return
+		}
+
+		c.Set(ContextRole, auth.NormalizeRole(membership.Role))
 		c.Next()
 	}
 }

@@ -3,7 +3,7 @@
  * In the browser, calls go to /api/v1/* which Next.js proxies to the backend.
  */
 
-import { getAuthHeader } from "@/lib/auth";
+import { clearAuth, getAuthHeader, getToken } from "@/lib/auth";
 
 const BASE = "/api/v1";
 
@@ -29,6 +29,11 @@ async function request<T>(
       ...options.headers,
     },
   });
+
+  if (res.status === 401 && getToken()) {
+    clearAuth();
+    window.location.replace("/login");
+  }
 
   if (!res.ok) {
     const err = await res.json().catch(() => ({ message: res.statusText }));

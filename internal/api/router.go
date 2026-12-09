@@ -74,7 +74,7 @@ func SetupRouter(deps RouterDeps) *gin.Engine {
 
 		// ── Account (user JWT) ────────────────────────────────────────────
 		account := v1.Group("/account")
-		account.Use(middleware.RequireUserJWT())
+		account.Use(middleware.RequireUserJWT(deps.UserSvc))
 		{
 			account.GET("/me", deps.AccountHandler.Me)
 			account.POST("/switch-org", deps.AccountHandler.SwitchOrg)
@@ -82,7 +82,7 @@ func SetupRouter(deps RouterDeps) *gin.Engine {
 
 		// ── Organization / team (user JWT + RBAC) ─────────────────────────
 		org := v1.Group("/org")
-		org.Use(middleware.RequireUserJWT())
+		org.Use(middleware.RequireUserJWT(deps.UserSvc))
 		{
 			org.GET("", deps.OrgHandler.GetOrg)
 			org.GET("/members", middleware.RequireAnyRole(auth.RolesAll...), deps.OrgHandler.ListMembers)
@@ -108,7 +108,7 @@ func SetupRouter(deps RouterDeps) *gin.Engine {
 		// ── Projects ──────────────────────────────────────────────────────
 		if deps.ProjectHandler != nil {
 			projects := v1.Group("/projects")
-			projects.Use(middleware.RequireUserJWT())
+			projects.Use(middleware.RequireUserJWT(deps.UserSvc))
 			{
 				projects.GET("", middleware.RequireAnyRole(auth.RolesAll...), deps.ProjectHandler.List)
 				projects.GET("/:id", middleware.RequireAnyRole(auth.RolesAll...), deps.ProjectHandler.Get)

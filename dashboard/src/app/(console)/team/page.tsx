@@ -79,7 +79,7 @@ export default function TeamPage() {
       if (!res.ok) throw new Error(data.message || "Invite failed");
       setEmail("");
       if (data.email_sent) {
-        setNotice("Invitation emailed. Check Mailpit at http://localhost:8025");
+        setNotice("Invitation sent. Ask the teammate to check their inbox.");
       } else {
         setNotice(
           data.warning ||
@@ -192,17 +192,6 @@ export default function TeamPage() {
               {loading ? "Sending…" : "Send invite"}
             </button>
           </form>
-          <p className="text-[11px] text-muted">
-            Emails go through Mailpit in development — open{" "}
-            <a
-              href="http://localhost:8025"
-              target="_blank"
-              rel="noreferrer"
-              className="text-muted-foreground underline"
-            >
-              localhost:8025
-            </a>
-          </p>
         </div>
       )}
 

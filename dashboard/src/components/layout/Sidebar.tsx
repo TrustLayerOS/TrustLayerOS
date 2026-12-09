@@ -7,7 +7,6 @@ import {
   Shield,
   AlertTriangle,
   BarChart3,
-  Settings,
   Zap,
   Crosshair,
   Webhook,
@@ -15,8 +14,6 @@ import {
   ScrollText,
   Activity,
   Brain,
-  Lock,
-  Users,
   Building2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -57,14 +54,6 @@ export const consoleNav = [
   {
     group: "AI",
     items: [{ href: "/models", label: "ML Models", icon: Brain }],
-  },
-  {
-    group: "Organization",
-    items: [
-      { href: "/team", label: "Team", icon: Users },
-      { href: "/compliance", label: "Compliance", icon: Lock },
-      { href: "/settings", label: "Settings", icon: Settings },
-    ],
   },
 ];
 
