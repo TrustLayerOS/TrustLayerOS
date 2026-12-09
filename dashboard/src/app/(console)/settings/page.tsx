@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import useSWR from "swr";
 import { Key, RefreshCw, Eye, EyeOff, Copy, CheckCheck } from "lucide-react";
@@ -25,13 +25,6 @@ export default function SettingsPage() {
     ? ["projects", session.organization.id]
     : null;
   const { data: projectData } = useSWR(projectsKey, listProjects);
-
-  useEffect(() => {
-    if (!projectData) return;
-    if (!projectData.projects.some((project) => project.id === projectId)) {
-      setProjectId(projectData.projects[0]?.id ?? "");
-    }
-  }, [projectId, projectData]);
 
   function saveKey(k: string) {
     setApiKey(k);
@@ -127,6 +120,9 @@ export default function SettingsPage() {
               className="input flex-1"
               disabled={!projectData?.projects.length}
             >
+              <option value="" disabled>
+                {projectData?.projects.length ? "Choose a project" : "Create a project first"}
+              </option>
               {projectData?.projects.map((project) => (
                 <option key={project.id} value={project.id}>{project.name}</option>
               ))}
@@ -156,7 +152,8 @@ export default function SettingsPage() {
         </h2>
         <p className="text-xs text-muted">
           Creates a public + secret key pair for SDK integrations. Admin or
-          Developer role required. Store the secret key securely — shown once.
+          Developer role required. Choose a project first; keys are never created
+          for an implicit default project. Store the secret key securely — shown once.
         </p>
         {error && (
           <p className="text-sm text-danger rounded-md border border-border bg-surface-2 px-3 py-2">

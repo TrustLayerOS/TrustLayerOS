@@ -230,6 +230,63 @@ func TestDemoLoginAndSignals(t *testing.T) {
 	}
 }
 
+func TestSignupStartsWithoutProjectAndKeysRequireExplicitProject(t *testing.T) {
+	skipUnlessE2E(t)
+	client := newAPI("")
+	email := "scratch-" + uuid.NewString() + "@example.test"
+	code, signup := client.do(t, "POST", "/v1/account/signup", map[string]any{
+		"name":     "Scratch Flow",
+		"email":    email,
+		"password": "scratch-flow-password",
+		"org_name": "Scratch Flow Org",
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("signup: %d %#v", code, signup)
+	}
+	token, _ := signup["token"].(string)
+	if token == "" {
+		t.Fatalf("signup missing token: %#v", signup)
+	}
+	authenticated := newAPI(token)
+
+	code, projects := authenticated.do(t, "GET", "/v1/projects", nil)
+	if code != http.StatusOK {
+		t.Fatalf("list initial projects: %d %#v", code, projects)
+	}
+	if count, _ := projects["count"].(float64); count != 0 {
+		t.Fatalf("signup should not create a project: %#v", projects)
+	}
+
+	code, body := authenticated.do(t, "POST", "/v1/auth/keys", map[string]any{
+		"name": "Without project",
+	})
+	if code != http.StatusBadRequest {
+		t.Fatalf("key generation without a project should fail, got %d %#v", code, body)
+	}
+
+	code, created := authenticated.do(t, "POST", "/v1/projects", map[string]any{
+		"name": "Scratch Website",
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create project: %d %#v", code, created)
+	}
+	projectID, _ := created["id"].(string)
+	if projectID == "" {
+		t.Fatalf("created project missing id: %#v", created)
+	}
+
+	code, keys := authenticated.do(t, "POST", "/v1/auth/keys", map[string]any{
+		"name":       "Scratch Website browser",
+		"project_id": projectID,
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("key generation for explicit project: %d %#v", code, keys)
+	}
+	if got, _ := keys["project_id"].(string); got != projectID {
+		t.Fatalf("keys bound to project %q, want %q", got, projectID)
+	}
+}
+
 func TestBotHackAttemptLogging(t *testing.T) {
 	skipUnlessE2E(t)
 	c := newAPI(publicKey())

@@ -79,9 +79,9 @@ export default function DashboardPage() {
   const activeProjects = projects.filter((project) => !project.archived_at);
   const projectNames = new Map(projects.map((project) => [project.id, project.name]));
   const selectedProject = projects.find((project) => project.id === projectId);
-  const onboardingProject = (selectedProject && !selectedProject.archived_at ? selectedProject : undefined) ??
-    activeProjects.find((project) => project.session_count === 0) ??
-    activeProjects[0];
+  const onboardingProject = selectedProject && !selectedProject.archived_at
+    ? selectedProject
+    : undefined;
   const showOnboarding = Boolean(
     ready &&
     projectList &&
@@ -143,19 +143,23 @@ export default function DashboardPage() {
           <div className="grid gap-5 p-5 md:grid-cols-[1fr_auto] md:items-center md:p-6">
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.14em] text-accent">
-                {activeProjects.length === 0 ? "Start here" : "Project setup"}
+                {activeProjects.length === 0 ? "Start here" : onboardingProject ? "Project setup" : "Choose a project"}
               </p>
               <h2 className="mt-1 text-lg font-semibold text-foreground">
                 {activeProjects.length === 0
                   ? "Create your first project"
-                  : `Connect ${onboardingProject?.name ?? "your project"}`}
+                  : onboardingProject
+                    ? `Connect ${onboardingProject.name}`
+                    : "Select a project to get started"}
               </h2>
               <p className="mt-1 max-w-2xl text-sm text-muted">
-                Keep activity separated by project, create project-scoped keys, then confirm the first session from this dashboard.
+                {onboardingProject
+                  ? "Keep activity separated by project, create project-scoped keys, then confirm the first session from this dashboard."
+                  : "Projects are created explicitly so every integration has its own keys and activity. Choose one from the scope selector or create a new project."}
               </p>
               <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-xs">
-                <span className={activeProjects.length ? "text-success" : "text-muted"}>
-                  {activeProjects.length ? "✓ Project workspace" : "1. Create project"}
+                <span className={onboardingProject ? "text-success" : "text-muted"}>
+                  {onboardingProject ? "✓ Project workspace" : "1. Create or select a project"}
                 </span>
                 <span className={onboardingProject?.public_key_count ? "text-success" : "text-muted"}>
                   {onboardingProject?.public_key_count ? "✓" : "2."} Generate project keys
@@ -166,12 +170,10 @@ export default function DashboardPage() {
               </div>
             </div>
             <Link
-              href={onboardingProject
-                ? `/projects/${encodeURIComponent(onboardingProject.id)}`
-                : "/projects"}
+              href={onboardingProject ? `/projects/${encodeURIComponent(onboardingProject.id)}` : "/projects"}
               className="btn-primary shrink-0"
             >
-              {onboardingProject ? "Continue setup" : "Create a project"}
+              {onboardingProject ? "Continue setup" : activeProjects.length ? "Manage projects" : "Create a project"}
             </Link>
           </div>
         </section>

@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/trustlayer/trustlayeros/internal/api/middleware"
@@ -62,7 +61,7 @@ func (h *AuthHandler) GenerateKeys(c *gin.Context) {
 	orgID := middleware.GetOrgID(c)
 
 	var req struct {
-		ProjectID string `json:"project_id"`
+		ProjectID string `json:"project_id" binding:"required"`
 		Name      string `json:"name" binding:"required"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -71,36 +70,18 @@ func (h *AuthHandler) GenerateKeys(c *gin.Context) {
 	}
 
 	projectID := req.ProjectID
-	if projectID != "" {
-		var exists bool
-		err := h.db.QueryRow(c.Request.Context(),
-			`SELECT EXISTS(SELECT 1 FROM projects WHERE id = $1 AND organization_id = $2 AND archived_at IS NULL)`,
-			projectID, orgID,
-		).Scan(&exists)
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "project_lookup_failed", "message": err.Error()})
-			return
-		}
-		if !exists {
-			c.JSON(http.StatusNotFound, gin.H{"error": "project_not_found"})
-			return
-		}
-	} else {
-		err := h.db.QueryRow(c.Request.Context(),
-			`SELECT id FROM projects WHERE organization_id = $1 AND archived_at IS NULL ORDER BY created_at ASC LIMIT 1`,
-			orgID,
-		).Scan(&projectID)
-		if err == pgx.ErrNoRows {
-			projectID = "proj_" + uuid.NewString()
-			_, err = h.db.Exec(c.Request.Context(),
-				`INSERT INTO projects (id, organization_id, name, created_at) VALUES ($1, $2, 'Default Project', $3)`,
-				projectID, orgID, time.Now().UTC(),
-			)
-		}
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "project_lookup_failed", "message": err.Error()})
-			return
-		}
+	var exists bool
+	err := h.db.QueryRow(c.Request.Context(),
+		`SELECT EXISTS(SELECT 1 FROM projects WHERE id = $1 AND organization_id = $2 AND archived_at IS NULL)`,
+		projectID, orgID,
+	).Scan(&exists)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "project_lookup_failed", "message": err.Error()})
+		return
+	}
+	if !exists {
+		c.JSON(http.StatusNotFound, gin.H{"error": "project_not_found"})
+		return
 	}
 
 	publicKey, secretKey, err := h.apiKeySvc.GenerateKeyPair(
@@ -280,15 +261,29 @@ func (h *AuthHandler) RotateKeys(c *gin.Context) {
 	var req struct {
 		KeyPrefix string `json:"key_prefix" binding:"required"`
 		Name      string `json:"name" binding:"required"`
-		ProjectID string `json:"project_id"`
+		ProjectID string `json:"project_id" binding:"required"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request", "message": err.Error()})
 		return
 	}
 
-	// Revoke existing keys matching the prefix for this org
-	_, err := h.db.Exec(c.Request.Context(), `
+	var exists bool
+	err := h.db.QueryRow(c.Request.Context(),
+		`SELECT EXISTS(SELECT 1 FROM projects WHERE id = $1 AND organization_id = $2 AND archived_at IS NULL)`,
+		req.ProjectID, orgID,
+	).Scan(&exists)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "project_lookup_failed", "message": err.Error()})
+		return
+	}
+	if !exists {
+		c.JSON(http.StatusNotFound, gin.H{"error": "project_not_found"})
+		return
+	}
+
+	// Revoke existing keys only after the requested project has been validated.
+	_, err = h.db.Exec(c.Request.Context(), `
 		UPDATE api_keys
 		SET revoked_at = $1
 		WHERE organization_id = $2 AND key_prefix = $3 AND revoked_at IS NULL`,
@@ -300,10 +295,6 @@ func (h *AuthHandler) RotateKeys(c *gin.Context) {
 	}
 
 	projectID := req.ProjectID
-	if projectID == "" {
-		projectID = "proj_" + uuid.New().String()
-	}
-
 	publicKey, secretKey, err := h.apiKeySvc.GenerateKeyPair(
 		c.Request.Context(), orgID, projectID, req.Name,
 	)

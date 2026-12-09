@@ -116,7 +116,7 @@ func randomToken(nBytes int) (string, error) {
 	return hex.EncodeToString(b), nil
 }
 
-// Signup creates a user, organization, admin membership, and default project.
+// Signup creates a user, organization, and admin membership.
 func (s *UserService) Signup(ctx context.Context, email, password, name, orgName string) (*AuthResult, error) {
 	email = strings.ToLower(strings.TrimSpace(email))
 	name = strings.TrimSpace(name)
@@ -148,7 +148,6 @@ func (s *UserService) Signup(ctx context.Context, email, password, name, orgName
 	userID := newID("usr")
 	orgID := newID("org")
 	memberID := newID("mem")
-	projectID := newID("proj")
 
 	_, err = tx.Exec(ctx, `
 		INSERT INTO users (id, email, password_hash, name, email_verified, created_at, updated_at, last_login_at)
@@ -172,15 +171,6 @@ func (s *UserService) Signup(ctx context.Context, email, password, name, orgName
 		INSERT INTO org_members (id, organization_id, user_id, role, joined_at)
 		VALUES ($1, $2, $3, $4, $5)`,
 		memberID, orgID, userID, RoleAdmin, now,
-	)
-	if err != nil {
-		return nil, err
-	}
-
-	_, err = tx.Exec(ctx, `
-		INSERT INTO projects (id, organization_id, name, created_at)
-		VALUES ($1, $2, $3, $4)`,
-		projectID, orgID, "Default Project", now,
 	)
 	if err != nil {
 		return nil, err
